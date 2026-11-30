@@ -121,6 +121,7 @@ function publicUser(user) {
     fullName: user.fullName,
     bio: user.bio || "",
     avatarUrl: user.avatarUrl || null,
+    status: user.status || "Active",
     studentId: user.studentId || null,
     studentCode: user.studentCode || null,
     groupCode: user.groupCode || null,
