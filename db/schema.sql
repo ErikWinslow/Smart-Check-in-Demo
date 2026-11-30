@@ -126,10 +126,13 @@ CREATE TABLE IF NOT EXISTS attendance_sessions (
     CHECK (qr_rotation_seconds BETWEEN 30 AND 60),
   created_by BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   closed_at TIMESTAMPTZ,
+  finalized_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CHECK (ends_at > starts_at)
 );
+ALTER TABLE attendance_sessions ADD COLUMN IF NOT EXISTS finalized_at TIMESTAMPTZ;
+
 CREATE INDEX IF NOT EXISTS attendance_sessions_group_date_index
   ON attendance_sessions (group_id, starts_at DESC);
 CREATE INDEX IF NOT EXISTS attendance_sessions_lecturer_index
