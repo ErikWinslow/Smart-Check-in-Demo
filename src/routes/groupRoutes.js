@@ -3,6 +3,7 @@ const pool = require("../db/pool");
 const { handleDatabaseError } = require("../utils/databaseErrors");
 
 const { requirePermission } = require("../middleware/auth");
+const { writeAudit } = require("../utils/writeAudit");
 
 const router = express.Router();
 
@@ -134,6 +135,7 @@ router.post("/", requirePermission("groups:write"), async (req, res) => {
     );
 
     const newGroup = await getGroupById(result.rows[0].id);
+    await writeAudit(req.user.id, "group", newGroup.id, "group.created", null, newGroup, "Staff created a group.");
     res.status(201).json(newGroup);
   } catch (error) {
     handleDatabaseError(res, error);
@@ -223,7 +225,9 @@ router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
       return res.status(404).json({ message: "Group not found." });
     }
 
-    res.status(200).json(await getGroupById(id));
+    const updatedGroup = await getGroupById(id);
+    await writeAudit(req.user.id, "group", id, "group.updated", currentGroup, updatedGroup, "Staff updated a group.");
+    res.status(200).json(updatedGroup);
   } catch (error) {
     handleDatabaseError(res, error);
   }
@@ -251,6 +255,7 @@ router.delete("/:id", requirePermission("groups:write"), async (req, res) => {
     }
 
     await pool.query("DELETE FROM groups WHERE id = $1", [id]);
+    await writeAudit(req.user.id, "group", id, "group.deleted", group, null, "Staff deleted a group.");
 
     res.status(200).json({
       message: "Group deleted successfully.",
