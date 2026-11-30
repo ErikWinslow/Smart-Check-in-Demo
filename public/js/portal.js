@@ -296,20 +296,18 @@
   }
 
   function renderGroups() {
+    const canManage = state.user.role === "staff";
     const rows = (state.cache.groups || []).map((group) => `<tr>
       <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
       <td><strong>${escapeHtml(group.program)}</strong></td>
       <td>${escapeHtml(group.studentCount ?? 0)}</td>
       <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
       <td>${statusBadge(group.status)}</td>
-      <td>${entityActions("groups", group)}</td>
+      ${canManage ? `<td>${entityActions("groups", group)}</td>` : ""}
     </tr>`);
-    const action = state.user.role === "staff" ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
-    return `${heading(state.user.role === "staff" ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
-      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(action ? ["ACTIONS"] : [])], rows.map((row) => {
-        if (action) return row;
-        return row.replace(/<td>.*?<\/td>\s*<\/tr>$/, "</tr>");
-      }), "No groups are assigned to this account.")}`;
+    const action = canManage ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
+    return `${heading(canManage ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
+      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["ACTIONS"] : [])], rows, "No groups are assigned to this account.")}`;
   }
 
   function renderUsers() {
