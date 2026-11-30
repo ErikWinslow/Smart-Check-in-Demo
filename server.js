@@ -2,50 +2,100 @@ require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
+const session = require("express-session");
+const connectPgSimple = require("connect-pg-simple");
+const rateLimit = require("express-rate-limit");
 
 const pool = require("./src/db/pool");
 const studentRoutes = require("./src/routes/studentRoutes");
 const groupRoutes = require("./src/routes/groupRoutes");
 const lecturerRoutes = require("./src/routes/lecturerRoutes");
+const authRoutes = require("./src/routes/authRoutes");
+const profileRoutes = require("./src/routes/profileRoutes");
+const userRoutes = require("./src/routes/userRoutes");
+const attendanceRoutes = require("./src/routes/attendanceRoutes");
+const reportRoutes = require("./src/routes/reportRoutes");
+const { requireAuth } = require("./src/middleware/auth");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const isProduction = process.env.NODE_ENV === "production";
+const sessionSecret = process.env.SESSION_SECRET ||
+  (isProduction ? "" : "local-smart-checkin-session-secret-change-before-deploy");
 
-// Parse JSON request bodies.
+if (!sessionSecret) {
+  throw new Error("SESSION_SECRET is required when NODE_ENV=production.");
+}
+
+if (isProduction) {
+  app.set("trust proxy", 1);
+}
+
+app.disable("x-powered-by");
 app.use(express.json({ limit: "20kb" }));
 
-// Health check: confirms that both the API and PostgreSQL are available.
-app.get("/api/health", async (req, res) => {
+// Server-side sessions are persisted in PostgreSQL, not process memory.
+const PgSessionStore = connectPgSimple(session);
+app.use(session({
+  name: "smartcheckin.sid",
+  store: new PgSessionStore({
+    pool,
+    tableName: "user_sessions",
+    createTableIfMissing: false,
+    pruneSessionInterval: 15 * 60,
+  }),
+  secret: sessionSecret,
+  resave: false,
+  saveUninitialized: false,
+  rolling: true,
+  cookie: {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProduction,
+    maxAge: 8 * 60 * 60 * 1000,
+  },
+}));
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Too many sign-in attempts. Try again in 15 minutes." },
+});
+
+// Health check remains public so hosting platforms can monitor the service.
+app.get("/api/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
-    res.status(200).json({
-      status: "ok",
-      database: "connected",
-    });
+    res.status(200).json({ status: "ok", database: "connected" });
   } catch (error) {
     console.error("Health check failed:", error.message);
-    res.status(503).json({
-      status: "error",
-      database: "unavailable",
-    });
+    res.status(503).json({ status: "error", database: "unavailable" });
   }
 });
 
-// REST API routes.
-app.use("/api/students", studentRoutes);
-app.use("/api/groups", groupRoutes);
-app.use("/api/lecturers", lecturerRoutes);
+// Authentication and personal profile endpoints.
+app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth", authRoutes);
+app.use("/api/profile", profileRoutes);
+app.use("/api/users", userRoutes);
 
-// Serve the existing Smart Check-in interface.
+// Protected Academy API. Route modules enforce role permissions and data scope.
+app.use("/api/students", requireAuth, studentRoutes);
+app.use("/api/groups", requireAuth, groupRoutes);
+app.use("/api/lecturers", requireAuth, lecturerRoutes);
+app.use("/api/attendance", requireAuth, attendanceRoutes);
+app.use("/api/reports", requireAuth, reportRoutes);
+
+// Serve the application and uploaded profile images.
 app.use(express.static(path.join(__dirname, "public")));
 
-// Unknown routes return JSON.
 app.use((req, res) => {
   res.status(404).json({ message: "Route not found." });
 });
 
-// Handle malformed JSON and unexpected Express errors.
-app.use((error, req, res, next) => {
+app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError && error.status === 400 && "body" in error) {
     return res.status(400).json({ message: "Request body contains invalid JSON." });
   }
@@ -55,21 +105,17 @@ app.use((error, req, res, next) => {
 });
 
 async function startServer() {
-  // Do not report the application as started if PostgreSQL is unavailable.
   await pool.query("SELECT 1");
 
   app.listen(PORT, () => {
-    console.log(`Smart Check-in is running: http://localhost:${PORT}`);
+    console.log(`Smart Check-In is running: http://localhost:${PORT}`);
     console.log(`Database: connected to ${process.env.DB_NAME || process.env.PGDATABASE || "smart_checkin"}`);
     console.log(`Health check: http://localhost:${PORT}/api/health`);
-    console.log(`Students API: http://localhost:${PORT}/api/students`);
-    console.log(`Groups API: http://localhost:${PORT}/api/groups`);
-    console.log(`Lecturers API: http://localhost:${PORT}/api/lecturers`);
   });
 }
 
 startServer().catch((error) => {
-  console.error("Could not start Smart Check-in:", error.message);
-  console.error("Check PostgreSQL status and your .env settings.");
+  console.error("Could not start Smart Check-In:", error.message);
+  console.error("Check PostgreSQL, .env, and run npm run db:setup.");
   process.exit(1);
 });
