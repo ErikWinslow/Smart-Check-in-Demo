@@ -1,0 +1,53 @@
+# Smart Check-In — Product Remaster Scope
+
+Target branch: `feature/postgresql-crud`. Keep `main` untouched until the feature is reviewed.
+
+## Product direction
+
+Remaster the existing Smart Check-In site to match the approved dark UI Sketch: near-black surfaces, restrained violet accents, compact information density, strong typography, clean data tables, and purposeful micro-interactions. Use Picsart Academy's public identity as context, not as a reason to copy its marketing site. Keep the product recognizable as an Academy operations tool.
+
+The official Academy site emphasizes practice-first education, experienced industry instructors, current curricula, and career support. Reflect that tone through a precise, professional workspace rather than a generic admin template.
+
+## Roles and server-enforced permissions
+
+- **Staff**: academy-wide administration. Full CRUD for students, lecturers, groups, courses/classes, sessions and user accounts; academy-wide attendance management; group reports; audit history.
+- **Lecturer**: access only to assigned groups and their students/sessions. Can open and close their own sessions, review attendance, and correct attendance with a mandatory reason. Cannot delete students, lecturers, or groups, or access unrelated groups.
+- **Student**: access only to their own profile, timetable, check-in flow, and attendance history. Can update permitted profile fields and upload their own avatar. Cannot edit attendance records.
+
+Hiding a button is not authorization. Every protected API route must authenticate the session and check the user's role and resource scope on the server.
+
+## Product workstreams
+
+1. **UI remaster** — shared design tokens, responsive application shell, readable tables/forms, role-specific navigation, accessible focus states, loading/empty/error states, restrained animations, and reduced-motion support.
+2. **PostgreSQL domain model** — users and role links, profiles, courses/groups, class sessions, attendance records, and append-only audit events. Keep existing PostgreSQL CRUD contracts working or document intentional API changes.
+3. **Authentication and RBAC** — secure password hashing, httpOnly session cookies stored in PostgreSQL, login/logout/current-user endpoints, rate limiting, and centralized authorization middleware. Staff provisions accounts; public self-registration is not enabled by default.
+4. **Staff workspace** — student and lecturer CRUD, group/course management, attendance review/correction, session management, group information report, and audit trail.
+5. **Lecturer workspace** — assigned groups/classes, session controls, live attendance view, correction workflow with reason, and personal profile.
+6. **Student workspace** — personal timetable, QR check-in entry point, attendance history, and personal profile.
+7. **Profiles** — separate profile view for Staff, Lecturer, and Student with avatar, full name, email, bio, role/privileges, and role-specific affiliation (assigned groups for lecturers; group/course for students). Users may edit only their own allowed profile fields; staff manage account role and assignments.
+8. **Attendance persistence** — session and attendance data must come from PostgreSQL, not hard-coded browser arrays. Corrections store actor, previous value, new value, reason, and timestamp.
+9. **Design synchronization** — every new screen or material workflow added to the application must also be represented in the updated Smart Check-In UI Sketch.
+
+## Required UI Sketch additions/updates
+
+- Sign in / session-expired state.
+- Staff dashboard and Staff profile.
+- Lecturer dashboard and Lecturer profile.
+- Student portal and Student profile.
+- User account create/edit flow with role assignment.
+- Attendance management and correction-reason dialog.
+- Group detail and printable/exportable group report.
+- Empty, loading, validation-error, permission-denied, and success states where applicable.
+
+## Definition of done
+
+- A clean database setup starts the app without manual SQL edits.
+- Existing Students, Groups, and Lecturers CRUD is verified against PostgreSQL.
+- Staff, Lecturer, and Student test accounts see only their permitted areas.
+- Direct API requests cannot bypass RBAC.
+- Attendance changes persist after restart and create immutable audit entries.
+- Profile edits and avatar uploads persist and respect ownership.
+- Group report reflects database records.
+- UI works on desktop and narrow mobile screens; animations respect `prefers-reduced-motion`.
+- README documents setup, role permissions, demo-account provisioning, API routes, and tests.
+- All work stays on `feature/postgresql-crud` until review.
