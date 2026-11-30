@@ -10,7 +10,7 @@ Smart Check-In is an Academy workspace for students, lecturers and staff. This b
 |---|---|
 | Staff | Academy overview; CRUD for students, lecturers, groups and courses; user-account provisioning; session management; attendance corrections; group reports; audit history |
 | Lecturer | Assigned groups; sessions for assigned groups; attendance review and corrections with a reason; own profile |
-| Student | Personal overview; own attendance history; personal profile and avatar |
+| Student | Personal overview; camera-based QR check-in; own attendance history; personal profile and avatar |
 
 Each account has a separate profile with its name, email, role, bio and profile photo. Student profiles include their student ID and group; Lecturer profiles include assigned groups; Staff profiles show Academy-wide privileges.
 
@@ -25,6 +25,7 @@ The interface no longer uses the old role-preview dropdown as an authorization m
 - File uploads with `multer`
 - Rate limiting for sign-in requests
 - Plain JavaScript, HTML and CSS for the frontend
+- Rotating QR display and in-browser camera scanning (QR renderer and decoder loaded from version-pinned CDN assets)
 
 ## Run locally on Ubuntu
 
@@ -94,6 +95,8 @@ DB_USER=student
 DB_PASSWORD=your_local_password
 SESSION_SECRET=replace_with_a_long_random_secret
 NODE_ENV=development
+# Optional Academy IPv4/CIDR allowlist. Empty means network restriction is not enforced.
+CHECKIN_ALLOWED_CIDRS=
 ```
 
 Do not commit `.env`. It is excluded by `.gitignore`.
@@ -212,7 +215,10 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/attendance/sessions` | List sessions within the current role's scope |
-| POST | `/api/attendance/sessions` | Create a session |
+| POST | `/api/attendance/sessions` | Create a scheduled session |
+| POST | `/api/attendance/sessions/:id/start` | Start a scheduled session and enable live QR check-in |
+| GET | `/api/attendance/sessions/:id/qr` | Get the current signed rotating QR token (Staff / assigned Lecturer) |
+| POST | `/api/attendance/check-in` | Student checks in using the scanned QR token |
 | GET | `/api/attendance/sessions/:id/records` | Read a session roster (Staff / assigned Lecturer) |
 | PATCH | `/api/attendance/records/:id` | Correct a status; reason required |
 | POST | `/api/attendance/sessions/:id/close` | Close a session |
@@ -225,6 +231,19 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 
 Attendance records and corrections are stored in PostgreSQL. Closing a session does not automatically mark pending students absent; a separate finalization action is required and audited. Manual attendance corrections write the actor, old status, new status, reason and timestamp to `audit_events`. Audit rows cannot be updated or deleted through the database trigger.
 
+### QR Check-In flow
+
+1. A Staff member or Lecturer creates a session for a group.
+2. The assigned Lecturer (or Staff) selects **Start session**. The session becomes `Live`.
+3. The **Active QR session** screen displays a QR code and countdown. A signed HMAC token is regenerated at the configured 30-, 45- or 60-second interval.
+4. A Student opens **Scan QR**, grants camera permission, and scans the lecturer's screen. Attendance is recorded against the authenticated Student profile; the browser cannot submit another student's ID.
+5. The server verifies the token signature and expiry, live session, account status, group membership, and optional Academy network allowlist. One unique attendance row per student/session prevents duplicate check-ins. The record is marked `Present` or `Late`, and an immutable audit event is written.
+6. The Lecturer's roster refreshes automatically while the QR screen is open.
+
+Camera access requires a secure browser context. `localhost` works for desktop development; mobile devices must open the application through HTTPS. The browser does not expose the Wi-Fi SSID to ordinary web applications. To restrict check-in to the Academy network, configure `CHECKIN_ALLOWED_CIDRS` with the Academy's public IPv4 address or CIDR ranges. With this setting empty, local development check-in is allowed without a network restriction; the API reports that network verification is not configured. The QR scanner uses camera access plus a QR decoder; if the CDN cannot load, scanning cannot start.
+
+The live roster currently refreshes by short polling (approximately six seconds), not a WebSocket connection.
+
 ## Project structure
 
 ```text
@@ -233,7 +252,8 @@ Attendance records and corrections are stored in PostgreSQL. Closing a session d
 │   ├── schema.sql
 │   └── seed.sql
 ├── docs/
-│   └── REMASTER_SCOPE.md
+│   ├── REMASTER_SCOPE.md
+│   └── Smart Check-in CRUD.postman_collection.json
 ├── public/
 │   ├── css/
 │   │   ├── styles.css
@@ -249,7 +269,10 @@ Attendance records and corrections are stored in PostgreSQL. Closing a session d
 │   ├── db/pool.js
 │   ├── middleware/auth.js
 │   ├── routes/
-│   └── utils/databaseErrors.js
+│   └── utils/
+│       ├── databaseErrors.js
+│       ├── qrTokens.js
+│       └── networkAccess.js
 ├── tests/
 │   └── rbac.test.js
 ├── server.js
@@ -258,7 +281,7 @@ Attendance records and corrections are stored in PostgreSQL. Closing a session d
 
 ## UI Sketch synchronization
 
-The product design source is `Smart-Checkin.free` in Lunacy. New screens and workflows must be reflected in that file as well as in the application. The current screen inventory and acceptance criteria are tracked in [docs/REMASTER_SCOPE.md](docs/REMASTER_SCOPE.md).
+The product design source is `Smart-Checkin.free` in Lunacy. New screens and workflows must be reflected in that file as well as in the application. The current screen inventory and acceptance criteria are tracked in [docs/REMASTER_SCOPE.md](docs/REMASTER_SCOPE.md). The QR workflow adds a Lecturer Active QR screen (large rotating code, expiry countdown, fullscreen action and live roster) and a Student Scan QR screen (camera permission, rear-camera preview, scan state, denied-permission state and check-in success/error states). These additions must also be copied into the Lunacy source document.
 
 The application now has a dedicated sign-in, role-based workspaces, profile views, data-management tables and modal workflows. The updated UI Sketch should include the additional states listed in the scope document: account provisioning, attendance correction, group reports, permission denied, loading, empty, validation-error and success.
 
@@ -268,9 +291,10 @@ This is an active development branch, not a production release. The current work
 
 The following still require end-to-end verification or further implementation before production use:
 
-- QR token signing, rotation and student check-in validation.
-- Academy Wi-Fi verification and trusted network configuration.
-- Complete UI Sketch update in Lunacy and visual QA against every new route/state.
-- Full integration tests against a fresh PostgreSQL instance and role-specific test accounts.
+- Configure `CHECKIN_ALLOWED_CIDRS` with the Academy's real public IPv4/CIDR ranges. The code enforces the allowlist only when configured; an empty value is development-friendly and is not Academy Wi-Fi verification.
+- Complete the actual Lunacy UI Sketch update and visual QA. The application code and this screen inventory are updated, but the binary `.free` source design file is not stored in this repository.
+- Full integration tests against a fresh PostgreSQL instance and role-specific test accounts, including camera scanning on physical iOS and Android devices over HTTPS.
+- Decide whether to replace six-second roster polling with WebSockets for larger live classes.
+- Implement follow-up workflow for repeated absences and any external Core Engine / Retention Radar integration; no connected service or API contract exists in this repository yet.
 - Production-grade avatar content validation and deployment storage strategy.
 - Additional CRUD auditing and tests for delete/modify edge cases.
