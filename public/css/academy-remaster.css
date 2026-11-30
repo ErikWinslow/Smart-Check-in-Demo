@@ -435,3 +435,45 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   .card, .stat-card, .table-wrap { background: white !important; color: black !important; box-shadow: none !important; border-color: #ccc !important; }
   th, td { color: black !important; background: white !important; border-color: #ccc !important; }
 }
+
+.analytics-chart {
+  display: flex; align-items: stretch; justify-content: space-around;
+  gap: 10px; min-height: 190px; padding: 16px 12px 8px;
+  border-bottom: 1px solid rgba(173,151,209,.14);
+  background: linear-gradient(180deg,rgba(139,92,246,.035),transparent);
+}
+.analytics-week {
+  flex: 1; display: flex; min-width: 0; flex-direction: column;
+  align-items: center; justify-content: flex-end; gap: 10px;
+}
+.analytics-bar-track {
+  width: min(100%,32px); height: 142px; display: flex; flex-direction: column;
+  justify-content: flex-end; overflow: hidden; border-radius: 8px;
+  background: rgba(255,255,255,.035);
+}
+.analytics-bar-present { display: block; width: 100%; background: linear-gradient(180deg,#b49aff,#7c3aed); }
+.analytics-bar-other { display: block; width: 100%; background: #4a3d5b; }
+.analytics-week small { color: #8c8497; font-size: 9px; }
+.analytics-legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 15px; color: #a39bac; font-size: 10px; }
+.analytics-legend span { display: flex; align-items: center; gap: 7px; }
+.analytics-legend i { width: 8px; height: 8px; border-radius: 3px; }
+.legend-present { background: #9b74f2; }
+.legend-other { background: #4a3d5b; }
+.analytics-total {
+  display: grid; gap: 2px; padding: 10px 0 16px;
+  border-bottom: 1px solid rgba(173,151,209,.13);
+}
+.analytics-total strong { font-size: 32px; line-height: 1; letter-spacing: -.05em; }
+.analytics-total span { color: #91899c; font-size: 10px; }
+.analytics-stat {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(173,151,209,.10);
+}
+.analytics-stat span { color: #a9a1b3; font-size: 11px; }
+.analytics-stat strong { font-size: 13px; }
+.analytics-footnote { margin-top: 13px; }
+.analytics-layout { align-items: start; }
+@media (max-width: 760px) {
+  .analytics-chart { gap: 5px; padding-left: 4px; padding-right: 4px; }
+  .analytics-bar-track { width: min(100%,25px); }
+}
