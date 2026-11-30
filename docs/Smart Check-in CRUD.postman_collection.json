@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Smart Check-in — Students, Groups and Lecturers CRUD",
-    "description": "REST API requests for the PostgreSQL-backed Students, Groups and Lecturers CRUD.",
+    "name": "Smart Check-In — CRUD, RBAC and QR Check-In",
+    "description": "PostgreSQL CRUD, session lifecycle, rotating QR token API and Student check-in API. Use the web app to test the physical camera scanner.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -193,6 +193,97 @@
           "request": {
             "method": "DELETE",
             "url": "http://localhost:3000/api/lecturers/4"
+          }
+        }
+      ]
+    },
+    {
+      "name": "QR Check-In",
+      "description": "Replace sample session IDs and login credentials with records from your local database. Postman checks the API; scan the QR from the Student workspace to test the actual device camera.",
+      "item": [
+        {
+          "name": "Staff login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"REPLACE_WITH_STAFF_PASSWORD\"\n}"
+            },
+            "url": "http://localhost:3000/api/auth/login"
+          }
+        },
+        {
+          "name": "List attendance sessions",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:3000/api/attendance/sessions"
+          }
+        },
+        {
+          "name": "Start session (replace session ID)",
+          "request": {
+            "method": "POST",
+            "url": "http://localhost:3000/api/attendance/sessions/1/start"
+          }
+        },
+        {
+          "name": "Get current rotating QR token (replace session ID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.token) pm.collectionVariables.set('qrToken', data.token);",
+                  "if (data.expiresAt) pm.collectionVariables.set('qrExpiresAt', data.expiresAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:3000/api/attendance/sessions/1/qr"
+          }
+        },
+        {
+          "name": "Student login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"michael@student.academy\",\n  \"password\": \"REPLACE_WITH_STUDENT_PASSWORD\"\n}"
+            },
+            "url": "http://localhost:3000/api/auth/login"
+          }
+        },
+        {
+          "name": "Submit QR check-in with current token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qrToken}}\"\n}"
+            },
+            "url": "http://localhost:3000/api/attendance/check-in"
           }
         }
       ]
