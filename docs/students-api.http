@@ -25,5 +25,5 @@ Content-Type: application/json
   "group": "JS-03"
 }
 
-### Delete a student
-DELETE {{baseUrl}}/api/students/1
+### Delete a student (use an ID you are ready to remove)
+DELETE {{baseUrl}}/api/students/6
