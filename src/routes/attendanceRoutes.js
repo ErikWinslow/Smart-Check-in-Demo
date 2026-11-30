@@ -367,11 +367,9 @@ router.post("/sessions/:id/close", requirePermission(
       return res.status(409).json({ message: "This session is already closed." });
     }
 
-    const result = await client.query(
-      `UPDATE attendance_records
-       SET status = 'Absent', source = 'System', updated_by = $1, updated_at = NOW()
-       WHERE session_id = $2 AND status = 'Not checked-in'`,
-      [req.user.id, sessionId]
+    const pendingResult = await client.query(
+      "SELECT COUNT(*)::int AS count FROM attendance_records WHERE session_id = $1 AND status = 'Not checked-in'",
+      [sessionId]
     );
 
     await client.query(
@@ -382,14 +380,13 @@ router.post("/sessions/:id/close", requirePermission(
     await client.query(
       `INSERT INTO audit_events
          (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'attendance_session', $2, 'session.closed', $3::jsonb, 'Session closed; remaining check-ins marked absent.')`,
-      [req.user.id, sessionId, JSON.stringify({ markedAbsent: result.rowCount })]
+       VALUES ($1, 'attendance_session', $2, 'session.closed', $3::jsonb, 'Session closed. Pending attendance remains unresolved until explicit finalization.')`,
+      [req.user.id, sessionId, JSON.stringify({ pendingAttendance: pendingResult.rows[0].count })]
     );
-
     await client.query("COMMIT");
     res.status(200).json({
-      message: "Session closed.",
-      markedAbsent: result.rowCount,
+      message: "Session closed. Pending attendance was preserved.",
+      pendingAttendance: pendingResult.rows[0].count,
     });
   } catch (error) {
     await client.query("ROLLBACK");
