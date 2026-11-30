@@ -26,6 +26,7 @@ Hiding a button is not authorization. Every protected API route must authenticat
 6. **Student workspace** — personal timetable, camera-based QR check-in entry point, attendance history, and personal profile.
 7. **Profiles** — separate profile view for Staff, Lecturer, and Student with avatar, full name, email, bio, role/privileges, and role-specific affiliation (assigned groups for lecturers; group/course for students). Users may edit only their own allowed profile fields; staff manage account role and assignments.
 8. **Attendance persistence** — session and attendance data must come from PostgreSQL, not hard-coded browser arrays. Corrections store actor, previous value, new value, reason, and timestamp. QR check-ins must be tied to the authenticated student's linked profile, the live session, and that student's group.
+10. **Retention follow-up** — three consecutive finalized absences create a Staff follow-up item. Resolution must be recorded in the immutable audit history.
 9. **Design synchronization** — every new screen or material workflow added to the application must also be represented in the updated Smart Check-In UI Sketch.
 
 ## Required UI Sketch additions/updates
@@ -41,6 +42,7 @@ Hiding a button is not authorization. Every protected API route must authenticat
 - Session close confirmation and a separate attendance-finalization dialog (including pending, finalized, and audit states).
 - Group detail and printable/exportable group report.
 - Staff analytics view with weekly attendance trends and status breakdown.
+- Staff retention follow-up queue for students with three consecutive absences, including Open and Resolved states.
 - Profile photo upload, profile edit, and role-specific privilege summaries.
 - Staff user-account provisioning and account activation/deactivation states.
 - Empty, loading, validation-error, permission-denied, and success states where applicable.
@@ -55,6 +57,7 @@ Hiding a button is not authorization. Every protected API route must authenticat
 - Students can check in only through a valid unexpired QR token for their own group; duplicate attendance submissions are rejected and audited.
 - Student camera scanner works in secure browser contexts; configured Academy network CIDRs are enforced by the server.
 - Attendance changes persist after restart and create immutable audit entries.
+- Three consecutive finalized absences create one open Student follow-up; Staff resolution is audited.
 - Profile edits and avatar uploads persist and respect ownership.
 - Group report reflects database records.
 - UI works on desktop and narrow mobile screens; animations respect `prefers-reduced-motion`.
@@ -66,7 +69,7 @@ Hiding a button is not authorization. Every protected API route must authenticat
 
 The refreshed web entry point loads `public/js/portal.js` and the shared Academy visual layer. The old local role-preview switcher is no longer used by the active entry point. The role workspaces are generated from the authenticated account.
 
-The current application flows that must be represented in the Lunacy source are: sign-in; Staff dashboard, people/course/group management, user accounts, attendance, PostgreSQL-backed analytics, reports and audit; Lecturer assigned groups, sessions, active QR display with rotation countdown and live roster; Student overview, camera-based Scan QR flow and attendance history; all three personal profile variants; profile editing/avatar upload; attendance correction with a reason; close-session and separate finalization confirmation; group CSV export and print layout.
+The current application flows that must be represented in the Lunacy source are: sign-in; Staff dashboard, people/course/group management, user accounts, attendance, PostgreSQL-backed analytics, reports, three-absence retention follow-up queue and audit; Lecturer assigned groups, sessions, active QR display with rotation countdown and live roster; Student overview, camera-based Scan QR flow and attendance history; all three personal profile variants; profile editing/avatar upload; attendance correction with a reason; close-session and separate finalization confirmation; group CSV export and print layout.
 
 The Lunacy `.free` document remains the design source of truth. This repository document tracks the changes needed in that file; it does not replace the actual visual QA and synchronization pass in Lunacy.
 
@@ -79,4 +82,5 @@ The Lunacy `.free` document remains the design source of truth. This repository 
 - The Lecturer view refreshes its roster approximately every six seconds. This is polling, not a WebSocket transport.
 - Optional Academy network restriction uses `CHECKIN_ALLOWED_CIDRS` with trusted public IPv4 addresses/CIDR ranges. An empty setting does not enforce network restriction and must not be described as verified Academy Wi-Fi.
 - Camera permission requires HTTPS on phones. Localhost is supported for development.
+- Three consecutive finalized absences create an open Staff retention follow-up. Resolving the follow-up writes an audit event.
 - The QR workflow does not replace teacher corrections: manual overrides still require a reason and create audit entries.
