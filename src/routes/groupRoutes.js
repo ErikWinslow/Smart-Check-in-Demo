@@ -19,6 +19,13 @@ async function findLecturerId(name) {
   return result.rows[0]?.id ?? undefined;
 }
 
+
+async function findCourseId(name) {
+  if (!name || !name.trim()) return null;
+  const result = await pool.query("SELECT id FROM courses WHERE LOWER(name) = LOWER($1)", [name.trim()]);
+  return result.rows[0]?.id ?? null;
+}
+
 async function getGroupById(id) {
   const result = await pool.query(
     `SELECT
@@ -118,11 +125,12 @@ router.post("/", requirePermission("groups:write"), async (req, res) => {
       return res.status(400).json({ message: "The selected lecturer does not exist." });
     }
 
+    const courseId = await findCourseId(program);
     const result = await pool.query(
-      `INSERT INTO groups (group_code, program, lecturer_id)
-       VALUES ($1, $2, $3)
+      `INSERT INTO groups (group_code, program, lecturer_id, course_id)
+       VALUES ($1, $2, $3, $4)
        RETURNING id`,
-      [groupId.trim().toUpperCase(), program.trim(), lecturerId]
+      [groupId.trim().toUpperCase(), program.trim(), lecturerId, courseId]
     );
 
     const newGroup = await getGroupById(result.rows[0].id);
@@ -183,20 +191,21 @@ router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
     for (const field of fields) {
       if (field === "lecturer") {
         const lecturerId = await findLecturerId(changes.lecturer);
-
         if (lecturerId === undefined) {
           return res.status(400).json({ message: "The selected lecturer does not exist." });
         }
-
         values.push(lecturerId);
-        setParts.push(`lecturer_id = $${values.length}`);
+        setParts.push(`lecturer_id = ${values.length}`);
+      } else if (field === "program") {
+        const courseId = await findCourseId(changes.program);
+        values.push(courseId);
+        setParts.push(`course_id = ${values.length}`);
+        values.push(changes.program);
+        setParts.push(`program = ${values.length}`);
       } else {
-        const value = field === "groupId"
-          ? changes.groupId.toUpperCase()
-          : changes[field];
-
+        const value = field === "groupId" ? changes.groupId.toUpperCase() : changes[field];
         values.push(value);
-        setParts.push(`${databaseFields[field]} = $${values.length}`);
+        setParts.push(`${databaseFields[field]} = ${values.length}`);
       }
     }
 
