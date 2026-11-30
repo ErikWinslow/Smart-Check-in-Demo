@@ -61,7 +61,14 @@ async function requireAuth(req, res, next) {
        FROM app_users
        LEFT JOIN students ON students.id = app_users.student_id
        LEFT JOIN groups AS student_group ON student_group.id = students.group_id
-       WHERE app_users.id = $1 AND app_users.status = 'Active'`,
+       LEFT JOIN lecturers AS lecturer_profile ON lecturer_profile.id = app_users.lecturer_id
+       WHERE app_users.id = $1
+         AND app_users.status = 'Active'
+         AND (
+           app_users.role = 'staff' OR
+           (app_users.role = 'student' AND students.status = 'Active') OR
+           (app_users.role = 'lecturer' AND lecturer_profile.status = 'Active')
+         )`,
       [userId]
     );
 
