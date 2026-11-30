@@ -166,6 +166,14 @@ router.patch("/:id", requirePermission("students:write"), async (req, res) => {
 
     changes.email = changes.email.toLowerCase();
   }
+  if (changes.email) {
+    try {
+      const conflict = await pool.query("SELECT id FROM app_users WHERE LOWER(email) = LOWER($1) AND student_id <> $2", [changes.email, id]);
+      if (conflict.rowCount > 0) return res.status(409).json({ message: "This email is already used by another login account." });
+    } catch (error) {
+      return handleDatabaseError(res, error);
+    }
+  }
 
   if (changes.status && !["Active", "Inactive"].includes(changes.status)) {
     return res.status(400).json({ message: "Status must be Active or Inactive." });
