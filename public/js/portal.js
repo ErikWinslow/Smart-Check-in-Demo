@@ -931,6 +931,7 @@
       }
     }
     if (page === "sessions" || page === "attendance" || page === "checkin") {
+      if (page === "checkin") state.cache.checkin = true;
       await load("sessions", "/api/attendance/sessions");
       if (user.role === "student") await load("myAttendance", "/api/attendance/mine");
     }
