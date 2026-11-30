@@ -20,7 +20,7 @@ async function findLecturerId(name) {
 async function getGroupById(id) {
   const result = await pool.query(
     `SELECT
-       groups.id,
+       groups.id::int AS id,
        groups.group_code AS "groupId",
        groups.program,
        COUNT(students.id)::int AS "studentCount",
@@ -30,7 +30,7 @@ async function getGroupById(id) {
      LEFT JOIN students ON students.group_id = groups.id
      LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
      WHERE groups.id = $1
-     GROUP BY groups.id, lecturers.full_name`,
+     GROUP BY groups.id::int AS id, lecturers.full_name`,
     [id]
   );
 
@@ -42,7 +42,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
-         groups.id,
+         groups.id::int AS id,
          groups.group_code AS "groupId",
          groups.program,
          COUNT(students.id)::int AS "studentCount",
@@ -51,7 +51,7 @@ router.get("/", async (req, res) => {
        FROM groups
        LEFT JOIN students ON students.group_id = groups.id
        LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
-       GROUP BY groups.id, lecturers.full_name
+       GROUP BY groups.id::int AS id, lecturers.full_name
        ORDER BY groups.id`
     );
 
