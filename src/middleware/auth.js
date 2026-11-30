@@ -9,7 +9,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "courses:read", "courses:write",
     "sessions:read:all", "sessions:write:all",
     "attendance:read:all", "attendance:write:all",
-    "reports:read:all", "audit:read",
+    "reports:read:all", "analytics:read", "audit:read",
     "users:manage",
     "profile:read:own", "profile:update:own",
   ],
