@@ -6,6 +6,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "students:read", "students:write",
     "lecturers:read", "lecturers:write",
     "groups:read", "groups:write",
+    "courses:read", "courses:write",
     "sessions:read:all", "sessions:write:all",
     "attendance:read:all", "attendance:write:all",
     "reports:read:all", "audit:read",
@@ -14,7 +15,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   ],
   lecturer: [
     "dashboard:read",
-    "groups:read:assigned",
+    "groups:read:assigned", "courses:read:assigned",
     "students:read:assigned",
     "sessions:read:assigned", "sessions:write:assigned",
     "attendance:read:assigned", "attendance:write:assigned",
@@ -24,6 +25,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   ],
   student: [
     "dashboard:read:own",
+    "courses:read:assigned",
     "attendance:read:own",
     "checkin:create:own",
     "profile:read:own", "profile:update:own",
