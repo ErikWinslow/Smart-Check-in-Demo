@@ -12,6 +12,17 @@
     cache: {},
     currentSession: null,
     currentReport: null,
+    currentQr: null,
+    qrPollTimer: null,
+    qrRosterTimer: null,
+    qrCountdownTimer: null,
+    scannerStream: null,
+    scanFrameId: null,
+    scannerRunning: false,
+    scannerBusy: false,
+    barcodeDetector: null,
+    checkinResult: null,
+    cameraMessage: "",
     toastTimer: null,
   };
 
@@ -25,6 +36,8 @@
     clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M8 10h8M8 14h8M8 18h5"/>',
     chart: '<path d="M3 3v18h18M8 15l4-4 3 3 6-7"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v2M17 20h4M20 18v3"/>',
+    scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a2 2 0 0 1 2 2v2M20 16v3a2 2 0 0 1-2 2h-2M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
     shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
@@ -105,6 +118,8 @@
     audit: ["Audit log", "Review recorded changes across the Academy."],
     profile: ["My profile", "Your Academy identity and account privileges."],
     session: ["Session attendance", "Review the roster and record justified corrections."],
+    "qr-session": ["Active QR session", "Display the rotating check-in code and monitor attendance live."],
+    checkin: ["Scan QR", "Use your phone camera to check in to the active class."],
     report: ["Group report", "Attendance summary and student-level history."],
   };
 
@@ -130,7 +145,7 @@
     }
 
     return [
-      { label: "STUDENT SPACE", items: [["overview", "Overview", "dashboard"], ["attendance", "My attendance", "clipboard"], ["profile", "My profile", "user"]] },
+      { label: "STUDENT SPACE", items: [["overview", "Overview", "dashboard"], ["checkin", "Scan QR", "scan"], ["attendance", "My attendance", "clipboard"], ["profile", "My profile", "user"]] },
     ];
   }
 
