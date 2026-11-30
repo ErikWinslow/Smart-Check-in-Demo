@@ -141,7 +141,7 @@
 
     if (state.user.role === "lecturer") {
       return [
-        { label: "TEACHING", items: [["overview", "Overview", "dashboard"], ["groups", "My groups", "users"], ["sessions", "Sessions", "calendar"], ["attendance", "Attendance", "clipboard"], ["profile", "My profile", "user"]] },
+        { label: "TEACHING", items: [["overview", "Overview", "dashboard"], ["groups", "My groups", "users"], ["sessions", "QR Check-in", "qr"], ["attendance", "Attendance", "clipboard"], ["profile", "My profile", "user"]] },
       ];
     }
 
@@ -948,7 +948,13 @@
         await load("groups", "/api/groups");
       }
     }
-    if (page === "sessions" || page === "attendance" || page === "checkin") {\n      if (page === "checkin") state.cache.checkin = true;\n      const requests = [load("sessions", "/api/attendance/sessions")];\n      if (page === "sessions" && user.role !== "student") requests.push(load("groups", "/api/groups"));\n      if (user.role === "student") requests.push(load("myAttendance", "/api/attendance/mine"));\n      await Promise.all(requests);\n    }
+    if (page === "sessions" || page === "attendance" || page === "checkin") {
+      if (page === "checkin") state.cache.checkin = true;
+      const requests = [load("sessions", "/api/attendance/sessions")];
+      if (page === "sessions" && user.role !== "student") requests.push(load("groups", "/api/groups"));
+      if (user.role === "student") requests.push(load("myAttendance", "/api/attendance/mine"));
+      await Promise.all(requests);
+    }
     if (page === "reports") await load("groups", "/api/groups");
     if (page === "users") {
       const [users, students, lecturers] = await Promise.all([
