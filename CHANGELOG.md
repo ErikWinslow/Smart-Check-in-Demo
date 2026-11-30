@@ -25,3 +25,15 @@
 - Добавлен `public/js/animations.js`: отслеживает обновления интерфейса и запускает анимации для вновь созданных элементов.
 - Добавлена поддержка системной настройки `prefers-reduced-motion`: при её включении анимации отключаются или сокращаются.
 - Анимации вынесены отдельно от CRUD, REST API и серверных маршрутов. Поведение API не менялось.
+
+
+## 2.3.0 — PostgreSQL persistence
+
+- Added a PostgreSQL connection pool using the `pg` package and environment variables.
+- Added relational tables for lecturers, groups and students, including foreign keys, unique indexes and status constraints.
+- Replaced the three in-memory CRUD route modules with parameterized SQL queries.
+- Added transactional lecturer creation and group assignment updates.
+- Added database health check at `GET /api/health`.
+- Added `npm run db:setup` to create the schema and insert starter records.
+- Documented local PostgreSQL configuration in `.env.example` and `docs/database-setup.md`.
+- Existing Classes, Attendance, Analytics and Audit Log views remain preview data.
