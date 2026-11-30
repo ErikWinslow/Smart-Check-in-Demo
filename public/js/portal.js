@@ -134,7 +134,7 @@
         { label: "WORKSPACE", items: [["overview", "Overview", "dashboard"]] },
         { label: "PEOPLE", items: [["students", "Students", "users"], ["lecturers", "Lecturers", "graduation"], ["users", "User accounts", "shield"]] },
         { label: "ACADEMY", items: [["courses", "Courses", "book"], ["groups", "Groups", "users"]] },
-        { label: "OPERATIONS", items: [["sessions", "Sessions", "calendar"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["analytics", "Analytics", "chart"], ["audit", "Audit log", "clock"]] },
+        { label: "OPERATIONS", items: [["sessions", "QR Check-in", "qr"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["analytics", "Analytics", "chart"], ["audit", "Audit log", "clock"]] },
         { label: "ACCOUNT", items: [["profile", "My profile", "user"]] },
       ];
     }
@@ -364,8 +364,7 @@
       </tr>`;
     });
     const action = state.user.role === "student" ? "" : `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>`;
-    return `${heading("Sessions", "Schedule a class, start live check-in, and display its rotating QR code.", action)}
-      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No class sessions have been scheduled.")}`;
+    return `${heading(state.user.role === "lecturer" ? "QR Check-in" : "Sessions", "Create a class session for an assigned group, start it, then display the rotating QR code.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions scheduled yet. Select Create session, choose your assigned group, and save the class to make its QR code available.")}`;
   }
 
 
@@ -845,7 +844,7 @@
       const groups = state.cache.groups || [];
       const sessions = state.cache.sessions || [];
       const liveSession = sessions.find((item) => item.status === "Live");
-      return `${heading("Welcome back, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your assigned groups, sessions and attendance activity.", liveSession ? `<button class="btn btn-primary" data-action="open-qr" data-id="${liveSession.id}">${icon("qr", 15)} Open live QR</button>` : `<button class="btn btn-primary" data-page="sessions">${icon("calendar", 15)} Manage sessions</button>`)}
+      return `${heading("Welcome back, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your assigned groups, sessions and attendance activity.", liveSession ? `<button class="btn btn-primary" data-action="open-qr" data-id="${liveSession.id}">${icon("qr", 15)} Open live QR</button>` : `<button class="btn btn-primary" data-page="sessions">${icon("qr", 15)} Open QR Check-in</button>`)}
         <div class="grid stats-grid">
           ${statCard("Assigned groups", groups.length, "users", "Groups you teach")}
           ${statCard("Sessions", sessions.length, "calendar", "Recorded class sessions")}
@@ -949,11 +948,7 @@
         await load("groups", "/api/groups");
       }
     }
-    if (page === "sessions" || page === "attendance" || page === "checkin") {
-      if (page === "checkin") state.cache.checkin = true;
-      await load("sessions", "/api/attendance/sessions");
-      if (user.role === "student") await load("myAttendance", "/api/attendance/mine");
-    }
+    if (page === "sessions" || page === "attendance" || page === "checkin") {\n      if (page === "checkin") state.cache.checkin = true;\n      const requests = [load("sessions", "/api/attendance/sessions")];\n      if (page === "sessions" && user.role !== "student") requests.push(load("groups", "/api/groups"));\n      if (user.role === "student") requests.push(load("myAttendance", "/api/attendance/mine"));\n      await Promise.all(requests);\n    }
     if (page === "reports") await load("groups", "/api/groups");
     if (page === "users") {
       const [users, students, lecturers] = await Promise.all([
