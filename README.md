@@ -277,7 +277,9 @@ The live roster currently refreshes by short polling (approximately six seconds)
 │       ├── qrTokens.js
 │       └── networkAccess.js
 ├── tests/
-│   └── rbac.test.js
+│   ├── rbac.test.js
+│   ├── qrTokens.test.js
+│   └── networkAccess.test.js
 ├── server.js
 └── package.json
 ```
