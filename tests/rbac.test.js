@@ -28,6 +28,9 @@ test("role matrix gives staff Academy-wide management permissions", () => {
   assert.ok(ROLE_PERMISSIONS.staff.includes("attendance:write:all"));
   assert.ok(ROLE_PERMISSIONS.staff.includes("users:manage"));
   assert.ok(ROLE_PERMISSIONS.staff.includes("audit:read"));
+  assert.ok(ROLE_PERMISSIONS.staff.includes("analytics:read"));
+  assert.ok(!ROLE_PERMISSIONS.lecturer.includes("analytics:read"));
+  assert.ok(!ROLE_PERMISSIONS.student.includes("analytics:read"));
 });
 
 test("lecturers can correct attendance only in their assigned scope", () => {
