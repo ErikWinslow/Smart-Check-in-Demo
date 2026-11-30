@@ -1,16 +1,22 @@
 {
-  "name": "smart-checkin-lecturers-crud",
-  "version": "2.3.0",
-  "description": "Smart Check-in REST API with PostgreSQL persistence",
+  "name": "smart-checkin-academy",
+  "version": "3.0.0",
+  "description": "Smart Check-In Academy workspace with PostgreSQL, CRUD, authentication and role-based access",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "db:setup": "node scripts/setupDatabase.js"
+    "db:setup": "node scripts/setupDatabase.js",
+    "staff:create": "node scripts/createStaffAccount.js"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "connect-pg-simple": "^10.0.0",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.0.1",
+    "express-session": "^1.18.2",
+    "multer": "^2.0.2",
     "pg": "^8.16.3"
   }
 }
