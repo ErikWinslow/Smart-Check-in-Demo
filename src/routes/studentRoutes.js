@@ -1,102 +1,139 @@
 const express = require("express");
-const { students, getNextStudentId } = require("../data/students");
+const pool = require("../db/pool");
+const { handleDatabaseError, createHttpError } = require("../utils/databaseErrors");
 
 const router = express.Router();
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// READ: return every student.
-// GET /api/students
-router.get("/", (req, res) => {
-  res.status(200).json(students);
+// The interface still receives the same student object as before.
+// The group name is read from the related groups table.
+async function getStudentById(id) {
+  const result = await pool.query(
+    `SELECT
+       students.id,
+       students.full_name AS name,
+       students.student_code AS "studentId",
+       COALESCE(groups.group_code, 'Unassigned') AS "group",
+       students.email,
+       students.status
+     FROM students
+     LEFT JOIN groups ON groups.id = students.group_id
+     WHERE students.id = $1`,
+    [id]
+  );
+
+  return result.rows[0] || null;
+}
+
+// READ: GET /api/students
+router.get("/", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+         students.id,
+         students.full_name AS name,
+         students.student_code AS "studentId",
+         COALESCE(groups.group_code, 'Unassigned') AS "group",
+         students.email,
+         students.status
+       FROM students
+       LEFT JOIN groups ON groups.id = students.group_id
+       ORDER BY students.id`
+    );
+
+    res.status(200).json(result.rows);
+  } catch (error) {
+    handleDatabaseError(res, error);
+  }
 });
 
-// READ: return one student by ID.
-// GET /api/students/1
-router.get("/:id", (req, res) => {
+// READ: GET /api/students/1
+router.get("/:id", async (req, res) => {
   const id = Number(req.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Student ID must be a positive number." });
   }
 
-  const student = students.find((student) => student.id === id);
+  try {
+    const student = await getStudentById(id);
 
-  if (!student) {
-    return res.status(404).json({ message: "Student not found." });
+    if (!student) {
+      return res.status(404).json({ message: "Student not found." });
+    }
+
+    res.status(200).json(student);
+  } catch (error) {
+    handleDatabaseError(res, error);
   }
-
-  res.status(200).json(student);
 });
 
-// CREATE: add a new student to the array.
-// POST /api/students
-router.post("/", (req, res) => {
-  const { name, studentId, group, email } = req.body;
+// CREATE: POST /api/students
+router.post("/", async (req, res) => {
+  const { name, studentId, group, email } = req.body || {};
 
-  // Check that the required fields are non-empty strings.
-  const requiredFields = [name, studentId, email];
-  const hasMissingField = requiredFields.some(
-    (value) => typeof value !== "string" || value.trim() === ""
-  );
+  if (typeof name !== "string" || !name.trim()) {
+    return res.status(400).json({ message: "Student name is required." });
+  }
 
-  if (hasMissingField) {
-    return res.status(400).json({
-      message: "Name, Student ID and email are required.",
-    });
+  if (typeof studentId !== "string" || !studentId.trim()) {
+    return res.status(400).json({ message: "Student ID is required." });
+  }
+
+  if (typeof email !== "string" || !email.trim()) {
+    return res.status(400).json({ message: "Email is required." });
+  }
+
+  if (!emailPattern.test(email.trim())) {
+    return res.status(400).json({ message: "Email format is invalid." });
   }
 
   if (group !== undefined && typeof group !== "string") {
     return res.status(400).json({ message: "Group must be text." });
   }
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    return res.status(400).json({ message: "Email format is invalid." });
+  try {
+    let groupId = null;
+    const groupCode = (group || "Unassigned").trim();
+
+    if (groupCode.toLowerCase() !== "unassigned") {
+      const groupResult = await pool.query(
+        "SELECT id FROM groups WHERE UPPER(group_code) = UPPER($1)",
+        [groupCode]
+      );
+
+      if (groupResult.rowCount === 0) {
+        return res.status(400).json({ message: "The selected group does not exist." });
+      }
+
+      groupId = groupResult.rows[0].id;
+    }
+
+    const result = await pool.query(
+      `INSERT INTO students (full_name, student_code, group_id, email)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id`,
+      [
+        name.trim(),
+        studentId.trim(),
+        groupId,
+        email.trim().toLowerCase(),
+      ]
+    );
+
+    const newStudent = await getStudentById(result.rows[0].id);
+    res.status(201).json(newStudent);
+  } catch (error) {
+    handleDatabaseError(res, error);
   }
-
-  // Do not allow two students to use the same email.
-  const emailAlreadyUsed = students.some(
-    (student) => student.email.toLowerCase() === email.trim().toLowerCase()
-  );
-
-  if (emailAlreadyUsed) {
-    return res.status(409).json({ message: "This email is already in use." });
-  }
-
-  // Do not allow two students to have the same Student ID.
-  const studentIdAlreadyUsed = students.some(
-    (student) => student.studentId.toLowerCase() === studentId.trim().toLowerCase()
-  );
-
-  if (studentIdAlreadyUsed) {
-    return res.status(409).json({ message: "This Student ID is already in use." });
-  }
-
-  const newStudent = {
-    id: getNextStudentId(),
-    name: name.trim(),
-    studentId: studentId.trim(),
-    group: group ? group.trim() : "Unassigned",
-    email: email.trim().toLowerCase(),
-    status: "Active",
-  };
-
-  students.push(newStudent);
-
-  res.status(201).json(newStudent);
 });
 
-// UPDATE: change only the fields sent in the request body.
-// PATCH /api/students/1
-router.patch("/:id", (req, res) => {
+// UPDATE: PATCH /api/students/1
+router.patch("/:id", async (req, res) => {
   const id = Number(req.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Student ID must be a positive number." });
-  }
-
-  const student = students.find((student) => student.id === id);
-
-  if (!student) {
-    return res.status(404).json({ message: "Student not found." });
   }
 
   const changes = req.body || {};
@@ -107,85 +144,117 @@ router.patch("/:id", (req, res) => {
     return res.status(400).json({ message: "Send at least one field to update." });
   }
 
-  // Only allow fields that belong to a student record.
-  const hasUnknownField = fields.some((field) => !allowedFields.includes(field));
-
-  if (hasUnknownField) {
+  if (fields.some((field) => !allowedFields.includes(field))) {
     return res.status(400).json({ message: "One or more fields cannot be updated." });
   }
 
-  // Check the new email only when the request changes the email.
-  if (changes.email) {
-    const emailAlreadyUsed = students.some(
-      (item) => item.id !== id && item.email.toLowerCase() === changes.email.trim().toLowerCase()
-    );
-
-    if (emailAlreadyUsed) {
-      return res.status(409).json({ message: "This email is already in use." });
-    }
-  }
-
-  // Check the new Student ID only when the request changes the Student ID.
-  if (changes.studentId) {
-    const studentIdAlreadyUsed = students.some(
-      (item) => item.id !== id && item.studentId.toLowerCase() === changes.studentId.trim().toLowerCase()
-    );
-
-    if (studentIdAlreadyUsed) {
-      return res.status(409).json({ message: "This Student ID is already in use." });
-    }
-  }
-
-  // Keep text values clean and do not accept empty strings.
   for (const field of fields) {
-    if (typeof changes[field] !== "string" || changes[field].trim() === "") {
+    if (typeof changes[field] !== "string" || !changes[field].trim()) {
       return res.status(400).json({ message: `${field} must not be empty.` });
     }
 
     changes[field] = changes[field].trim();
   }
 
-  if (changes.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(changes.email)) {
-    return res.status(400).json({ message: "Email format is invalid." });
+  if (changes.email) {
+    if (!emailPattern.test(changes.email)) {
+      return res.status(400).json({ message: "Email format is invalid." });
+    }
+
+    changes.email = changes.email.toLowerCase();
   }
 
   if (changes.status && !["Active", "Inactive"].includes(changes.status)) {
     return res.status(400).json({ message: "Status must be Active or Inactive." });
   }
 
-  // Object.assign copies the new values into the existing student object.
-  Object.assign(student, changes);
+  try {
+    const currentStudent = await getStudentById(id);
 
-  if (changes.email) {
-    student.email = changes.email.trim().toLowerCase();
+    if (!currentStudent) {
+      return res.status(404).json({ message: "Student not found." });
+    }
+
+    const databaseFields = {
+      name: "full_name",
+      studentId: "student_code",
+      email: "email",
+      status: "status",
+    };
+
+    const setParts = [];
+    const values = [];
+
+    for (const field of fields) {
+      if (field === "group") {
+        const groupCode = changes.group;
+
+        if (groupCode.toLowerCase() === "unassigned") {
+          values.push(null);
+        } else {
+          const groupResult = await pool.query(
+            "SELECT id FROM groups WHERE UPPER(group_code) = UPPER($1)",
+            [groupCode]
+          );
+
+          if (groupResult.rowCount === 0) {
+            return res.status(400).json({ message: "The selected group does not exist." });
+          }
+
+          values.push(groupResult.rows[0].id);
+        }
+
+        setParts.push(`group_id = $${values.length}`);
+      } else {
+        values.push(changes[field]);
+        setParts.push(`${databaseFields[field]} = $${values.length}`);
+      }
+    }
+
+    values.push(id);
+
+    const result = await pool.query(
+      `UPDATE students
+       SET ${setParts.join(", ")}, updated_at = NOW()
+       WHERE id = $${values.length}
+       RETURNING id`,
+      values
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ message: "Student not found." });
+    }
+
+    res.status(200).json(await getStudentById(id));
+  } catch (error) {
+    handleDatabaseError(res, error);
   }
-
-  res.status(200).json(student);
 });
 
-// DELETE: remove a student from the temporary array.
-// DELETE /api/students/1
-router.delete("/:id", (req, res) => {
+// DELETE: DELETE /api/students/1
+router.delete("/:id", async (req, res) => {
   const id = Number(req.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Student ID must be a positive number." });
   }
 
-  const studentIndex = students.findIndex((student) => student.id === id);
+  try {
+    const student = await getStudentById(id);
 
-  if (studentIndex === -1) {
-    return res.status(404).json({ message: "Student not found." });
+    if (!student) {
+      return res.status(404).json({ message: "Student not found." });
+    }
+
+    await pool.query("DELETE FROM students WHERE id = $1", [id]);
+
+    res.status(200).json({
+      message: "Student deleted successfully.",
+      student,
+    });
+  } catch (error) {
+    handleDatabaseError(res, error);
   }
-
-  // splice removes one item from the array at this position.
-  const deletedStudents = students.splice(studentIndex, 1);
-  const deletedStudent = deletedStudents[0];
-
-  res.status(200).json({
-    message: "Student deleted successfully.",
-    student: deletedStudent,
-  });
 });
 
 module.exports = router;
