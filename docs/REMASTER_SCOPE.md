@@ -36,7 +36,10 @@ Hiding a button is not authorization. Every protected API route must authenticat
 - Student portal and Student profile.
 - User account create/edit flow with role assignment.
 - Attendance management and correction-reason dialog.
+- Session close confirmation and a separate attendance-finalization dialog (including pending, finalized, and audit states).
 - Group detail and printable/exportable group report.
+- Profile photo upload, profile edit, and role-specific privilege summaries.
+- Staff user-account provisioning and account activation/deactivation states.
 - Empty, loading, validation-error, permission-denied, and success states where applicable.
 
 ## Definition of done
@@ -51,3 +54,12 @@ Hiding a button is not authorization. Every protected API route must authenticat
 - UI works on desktop and narrow mobile screens; animations respect `prefers-reduced-motion`.
 - README documents setup, role permissions, demo-account provisioning, API routes, and tests.
 - All work stays on `feature/postgresql-crud` until review.
+
+
+## Implemented application routes and design sync notes
+
+The refreshed web entry point loads `public/js/portal.js` and the shared Academy visual layer. The old local role-preview switcher is no longer used by the active entry point. The role workspaces are generated from the authenticated account.
+
+The current application flows that must be represented in the Lunacy source are: sign-in; Staff dashboard, people/course/group management, user accounts, attendance, reports and audit; Lecturer assigned groups, sessions and attendance; Student overview and attendance history; all three personal profile variants; profile editing/avatar upload; attendance correction with a reason; close-session and separate finalization confirmation; group CSV export and print layout.
+
+The Lunacy `.free` document remains the design source of truth. This repository document tracks the changes needed in that file; it does not replace the actual visual QA and synchronization pass in Lunacy.
