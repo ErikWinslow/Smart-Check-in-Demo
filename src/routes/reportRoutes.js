@@ -31,11 +31,11 @@ async function loadGroupReport(groupId) {
        students.full_name AS "studentName",
        students.email,
        students.status,
-       COUNT(records.id)::int AS "sessionsRecorded",
-       COUNT(*) FILTER (WHERE records.status = 'Present')::int AS present,
-       COUNT(*) FILTER (WHERE records.status = 'Late')::int AS late,
-       COUNT(*) FILTER (WHERE records.status = 'Absent')::int AS absent,
-       COUNT(*) FILTER (WHERE records.status = 'Excused')::int AS excused
+       COUNT(sessions.id)::int AS "sessionsRecorded",
+       COUNT(sessions.id) FILTER (WHERE records.status = 'Present')::int AS present,
+       COUNT(sessions.id) FILTER (WHERE records.status = 'Late')::int AS late,
+       COUNT(sessions.id) FILTER (WHERE records.status = 'Absent')::int AS absent,
+       COUNT(sessions.id) FILTER (WHERE records.status = 'Excused')::int AS excused
      FROM students
      LEFT JOIN attendance_records AS records ON records.student_id = students.id
      LEFT JOIN attendance_sessions AS sessions
