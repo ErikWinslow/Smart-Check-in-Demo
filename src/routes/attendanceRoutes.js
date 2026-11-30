@@ -11,8 +11,12 @@ async function getSessionScope(sessionId) {
        sessions.id::int AS id,
        sessions.group_id::int AS "groupId",
        sessions.lecturer_id::int AS "lecturerId",
+       sessions.title,
+       sessions.starts_at AS "startsAt",
+       sessions.ends_at AS "endsAt",
        sessions.status,
        sessions.finalized_at AS "finalizedAt",
+       groups.program,
        groups.group_code AS "groupCode",
        groups.lecturer_id::int AS "assignedLecturerId"
      FROM attendance_sessions AS sessions
