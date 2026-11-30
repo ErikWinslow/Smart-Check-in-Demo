@@ -234,6 +234,11 @@ router.patch("/:id", requirePermission("lecturers:write"), async (req, res) => {
     return res.status(400).json({ message: "Status must be Active or Inactive." });
   }
 
+  const beforeLecturer = await getLecturerById(id);
+  if (!beforeLecturer) {
+    return res.status(404).json({ message: "Lecturer not found." });
+  }
+
   const client = await pool.connect();
 
   try {
@@ -288,7 +293,7 @@ router.patch("/:id", requirePermission("lecturers:write"), async (req, res) => {
     await client.query("COMMIT");
 
     const updatedLecturer = await getLecturerById(id);
-    await writeAudit(req.user.id, "lecturer", id, "lecturer.updated", { id, ...changes }, updatedLecturer, "Staff updated a lecturer record.");
+    await writeAudit(req.user.id, "lecturer", id, "lecturer.updated", beforeLecturer, updatedLecturer, "Staff updated a lecturer record.");
     res.status(200).json(updatedLecturer);
   } catch (error) {
     await client.query("ROLLBACK");
