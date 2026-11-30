@@ -10,7 +10,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 async function getStudentById(id) {
   const result = await pool.query(
     `SELECT
-       students.id,
+       students.id::int AS id,
        students.full_name AS name,
        students.student_code AS "studentId",
        COALESCE(groups.group_code, 'Unassigned') AS "group",
@@ -30,7 +30,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
-         students.id,
+         students.id::int AS id,
          students.full_name AS name,
          students.student_code AS "studentId",
          COALESCE(groups.group_code, 'Unassigned') AS "group",
