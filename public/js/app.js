@@ -340,11 +340,11 @@ function adminTable(section) {
   const demoTotals = { students: 248, lecturers: 18, groups: 16, classes: 32 };
   const total = ['students', 'groups', 'lecturers'].includes(section) ? rows.length : demoTotals[section];
   const dataSourceLabel = section === 'students'
-    ? (studentsApiReady ? 'REST API connected' : 'API data loading')
+    ? (studentsApiReady ? 'PostgreSQL connected' : 'API data loading')
     : section === 'groups'
-      ? (groupsApiReady ? 'REST API connected' : 'API data loading')
+      ? (groupsApiReady ? 'PostgreSQL connected' : 'API data loading')
       : section === 'lecturers'
-        ? (lecturersApiReady ? 'REST API connected' : 'API data loading')
+        ? (lecturersApiReady ? 'PostgreSQL connected' : 'API data loading')
         : 'Demo data';
 
   return `
@@ -433,16 +433,16 @@ async function deleteStudent(studentId) {
     return;
   }
 
-  const confirmed = window.confirm(`Delete ${student[0]} from this in-memory demo?`);
+  const confirmed = window.confirm(`Delete ${student[0]} from the PostgreSQL database?`);
   if (!confirmed) return;
 
   try {
     await StudentApi.remove(studentId);
 
-    addStudentAuditEntry(student[0], 'Deleted', 'Student removed through the REST API demo.');
+    addStudentAuditEntry(student[0], 'Deleted', 'Student deleted through the PostgreSQL-backed REST API.');
     await loadStudentsFromApi(false);
     render();
-    toast('Student deleted from the in-memory list.');
+    toast('Student deleted from the database.');
   } catch (error) {
     console.error('Delete student failed:', error);
     toast(error.message || 'Could not connect to the Students API.');
@@ -457,7 +457,7 @@ async function deleteGroup(groupId) {
     return;
   }
 
-  const confirmed = window.confirm(`Delete group ${group[0]} from this in-memory demo?`);
+  const confirmed = window.confirm(`Delete group ${group[0]} from the PostgreSQL database?`);
   if (!confirmed) return;
 
   try {
@@ -466,12 +466,12 @@ async function deleteGroup(groupId) {
     addGroupAuditEntry(
       group[0],
       'Deleted',
-      'Group deleted through the Groups REST API demo.'
+      'Group deleted through the PostgreSQL-backed REST API.'
     );
 
     await loadGroupsFromApi(false);
     render();
-    toast('Group deleted from the in-memory list.');
+    toast('Group deleted from the database.');
   } catch (error) {
     console.error('Delete group failed:', error);
     toast(error.message || 'Could not connect to the Groups API.');
@@ -486,7 +486,7 @@ async function deleteLecturer(lecturerId) {
     return;
   }
 
-  const confirmed = window.confirm(`Delete ${lecturer[0]} from this in-memory demo?`);
+  const confirmed = window.confirm(`Delete ${lecturer[0]} from the PostgreSQL database?`);
   if (!confirmed) return;
 
   try {
@@ -500,7 +500,7 @@ async function deleteLecturer(lecturerId) {
 
     await loadLecturersFromApi(false);
     render();
-    toast('Lecturer deleted from the in-memory list.');
+    toast('Lecturer deleted from the database.');
   } catch (error) {
     console.error('Delete lecturer failed:', error);
     toast(error.message || 'Could not connect to the Lecturers API.');
