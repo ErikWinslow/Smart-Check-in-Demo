@@ -340,18 +340,33 @@
 
   function renderSessions() {
     const sessions = state.cache.sessions || [];
-    const rows = sessions.map((session) => `<tr>
-      <td><strong>${escapeHtml(session.title)}</strong><small class="cell-subtitle">${escapeHtml(session.program || "")}</small></td>
-      <td><span class="code-pill">${escapeHtml(session.groupCode)}</span></td>
-      <td>${escapeHtml(formatDate(session.startsAt))}</td>
-      <td>${statusBadge(session.status)}</td>
-      <td>${escapeHtml(session.present + session.late)} / ${escapeHtml(session.studentCount)}</td>
-      <td><div class="actions"><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>${session.status !== "Closed" && state.user.role !== "student" ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>` : session.status === "Closed" && !session.finalizedAt && state.user.role !== "student" ? `<button class="btn btn-ghost btn-sm" data-action="finalize-session" data-id="${session.id}">Finalize</button>` : session.finalizedAt ? statusBadge("Finalized") : ""}</div></td>
-    </tr>`);
+    const rows = sessions.map((session) => {
+      let sessionAction = "";
+      if (state.user.role !== "student" && session.status === "Scheduled") {
+        sessionAction = `<button class="btn btn-primary btn-sm" data-action="start-session" data-id="${session.id}">Start session</button>`;
+      } else if (state.user.role !== "student" && session.status === "Live") {
+        sessionAction = `<button class="btn btn-primary btn-sm" data-action="open-qr" data-id="${session.id}">${icon("qr", 14)} Show QR</button>`;
+      }
+      const rosterAction = state.user.role === "student" ? "" : `<button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>`;
+      const closeAction = state.user.role !== "student" && session.status === "Live"
+        ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>`
+        : session.status === "Closed" && !session.finalizedAt && state.user.role !== "student"
+          ? `<button class="btn btn-ghost btn-sm" data-action="finalize-session" data-id="${session.id}">Finalize</button>`
+          : session.finalizedAt ? statusBadge("Finalized") : "";
+      return `<tr>
+        <td><strong>${escapeHtml(session.title)}</strong><small class="cell-subtitle">${escapeHtml(session.program || "")}</small></td>
+        <td><span class="code-pill">${escapeHtml(session.groupCode)}</span></td>
+        <td>${escapeHtml(formatDate(session.startsAt))}</td>
+        <td>${statusBadge(session.status)}</td>
+        <td>${escapeHtml(Number(session.present || 0) + Number(session.late || 0))} / ${escapeHtml(session.studentCount)}</td>
+        <td><div class="actions">${sessionAction}${rosterAction}${closeAction}</div></td>
+      </tr>`;
+    });
     const action = state.user.role === "student" ? "" : `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>`;
-    return `${heading("Sessions", "Class sessions and their attendance status.", action)}
+    return `${heading("Sessions", "Schedule a class, start live check-in, and display its rotating QR code.", action)}
       ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No class sessions have been scheduled.")}`;
   }
+
 
   function renderAttendance() {
     const sessions = state.cache.sessions || [];
@@ -389,7 +404,7 @@
       <td>${escapeHtml(record.source)}</td>
       <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
     </tr>`);
-    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
+    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">${icon("qr", 15)} Show live QR</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
       <div class="grid stats-grid session-summary">
         ${statCard("Students", records.length, "users", "Active group roster")}
@@ -397,9 +412,10 @@
         ${statCard("Late", records.filter((x) => x.status === "Late").length, "clock", "Late arrivals", "warning")}
         ${statCard("Not checked in", records.filter((x) => x.status === "Not checked-in").length, "alert", "Awaiting check-in")}
       </div>
-      <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${session.status === "Closed" ? statusBadge("Closed") : statusBadge(session.status)}</div>
+      <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
       ${table(["STUDENT", "ATTENDANCE", "CHECK-IN TIME", "SOURCE", "ACTIONS"], rows, "This group has no active students.")}`;
   }
+
 
   function renderReports() {
     const groups = state.cache.groups || [];
