@@ -1,42 +1,96 @@
 const express = require("express");
-const { groups, getNextGroupId } = require("../data/groups");
+const pool = require("../db/pool");
+const { handleDatabaseError } = require("../utils/databaseErrors");
 
 const router = express.Router();
 
-// READ: get all groups.
-// GET /api/groups
-router.get("/", (req, res) => {
-  res.status(200).json(groups);
+async function findLecturerId(name) {
+  if (!name || name.trim().toLowerCase() === "unassigned") {
+    return null;
+  }
+
+  const result = await pool.query(
+    "SELECT id FROM lecturers WHERE LOWER(full_name) = LOWER($1)",
+    [name.trim()]
+  );
+
+  return result.rows[0]?.id ?? undefined;
+}
+
+async function getGroupById(id) {
+  const result = await pool.query(
+    `SELECT
+       groups.id,
+       groups.group_code AS "groupId",
+       groups.program,
+       COUNT(students.id)::int AS "studentCount",
+       COALESCE(lecturers.full_name, 'Unassigned') AS lecturer,
+       groups.status
+     FROM groups
+     LEFT JOIN students ON students.group_id = groups.id
+     LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
+     WHERE groups.id = $1
+     GROUP BY groups.id, lecturers.full_name`,
+    [id]
+  );
+
+  return result.rows[0] || null;
+}
+
+// READ: GET /api/groups
+router.get("/", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+         groups.id,
+         groups.group_code AS "groupId",
+         groups.program,
+         COUNT(students.id)::int AS "studentCount",
+         COALESCE(lecturers.full_name, 'Unassigned') AS lecturer,
+         groups.status
+       FROM groups
+       LEFT JOIN students ON students.group_id = groups.id
+       LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
+       GROUP BY groups.id, lecturers.full_name
+       ORDER BY groups.id`
+    );
+
+    res.status(200).json(result.rows);
+  } catch (error) {
+    handleDatabaseError(res, error);
+  }
 });
 
-// READ: get one group by its numeric ID.
-// GET /api/groups/1
-router.get("/:id", (req, res) => {
+// READ: GET /api/groups/1
+router.get("/:id", async (req, res) => {
   const id = Number(req.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Group ID must be a positive number." });
   }
 
-  const group = groups.find((group) => group.id === id);
+  try {
+    const group = await getGroupById(id);
 
-  if (!group) {
-    return res.status(404).json({ message: "Group not found." });
+    if (!group) {
+      return res.status(404).json({ message: "Group not found." });
+    }
+
+    res.status(200).json(group);
+  } catch (error) {
+    handleDatabaseError(res, error);
   }
-
-  res.status(200).json(group);
 });
 
-// CREATE: add a new group.
-// POST /api/groups
-router.post("/", (req, res) => {
+// CREATE: POST /api/groups
+router.post("/", async (req, res) => {
   const { groupId, program, lecturer } = req.body || {};
 
-  if (typeof groupId !== "string" || groupId.trim() === "") {
+  if (typeof groupId !== "string" || !groupId.trim()) {
     return res.status(400).json({ message: "Group ID is required." });
   }
 
-  if (typeof program !== "string" || program.trim() === "") {
+  if (typeof program !== "string" || !program.trim()) {
     return res.status(400).json({ message: "Program name is required." });
   }
 
@@ -44,41 +98,33 @@ router.post("/", (req, res) => {
     return res.status(400).json({ message: "Lecturer must be text." });
   }
 
-  const groupIdAlreadyUsed = groups.some(
-    (group) => group.groupId.toLowerCase() === groupId.trim().toLowerCase()
-  );
+  try {
+    const lecturerId = await findLecturerId(lecturer);
 
-  if (groupIdAlreadyUsed) {
-    return res.status(409).json({ message: "This Group ID is already in use." });
+    if (lecturerId === undefined) {
+      return res.status(400).json({ message: "The selected lecturer does not exist." });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO groups (group_code, program, lecturer_id)
+       VALUES ($1, $2, $3)
+       RETURNING id`,
+      [groupId.trim().toUpperCase(), program.trim(), lecturerId]
+    );
+
+    const newGroup = await getGroupById(result.rows[0].id);
+    res.status(201).json(newGroup);
+  } catch (error) {
+    handleDatabaseError(res, error);
   }
-
-  const newGroup = {
-    id: getNextGroupId(),
-    groupId: groupId.trim().toUpperCase(),
-    program: program.trim(),
-    studentCount: 0,
-    lecturer: lecturer ? lecturer.trim() : "Unassigned",
-    status: "Active",
-  };
-
-  groups.push(newGroup);
-
-  res.status(201).json(newGroup);
 });
 
-// UPDATE: change only the fields sent in the request body.
-// PATCH /api/groups/1
-router.patch("/:id", (req, res) => {
+// UPDATE: PATCH /api/groups/1
+router.patch("/:id", async (req, res) => {
   const id = Number(req.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Group ID must be a positive number." });
-  }
-
-  const group = groups.find((group) => group.id === id);
-
-  if (!group) {
-    return res.status(404).json({ message: "Group not found." });
   }
 
   const changes = req.body || {};
@@ -89,64 +135,108 @@ router.patch("/:id", (req, res) => {
     return res.status(400).json({ message: "Send at least one field to update." });
   }
 
-  const hasUnknownField = fields.some((field) => !allowedFields.includes(field));
-
-  if (hasUnknownField) {
+  if (fields.some((field) => !allowedFields.includes(field))) {
     return res.status(400).json({ message: "One or more fields cannot be updated." });
   }
 
   for (const field of fields) {
-    if (typeof changes[field] !== "string" || changes[field].trim() === "") {
+    if (typeof changes[field] !== "string" || !changes[field].trim()) {
       return res.status(400).json({ message: `${field} must not be empty.` });
     }
 
     changes[field] = changes[field].trim();
   }
 
-  if (changes.groupId) {
-    const groupIdAlreadyUsed = groups.some(
-      (item) =>
-        item.id !== id &&
-        item.groupId.toLowerCase() === changes.groupId.toLowerCase()
-    );
-
-    if (groupIdAlreadyUsed) {
-      return res.status(409).json({ message: "This Group ID is already in use." });
-    }
-
-    changes.groupId = changes.groupId.toUpperCase();
-  }
-
   if (changes.status && !["Active", "Inactive"].includes(changes.status)) {
     return res.status(400).json({ message: "Status must be Active or Inactive." });
   }
 
-  Object.assign(group, changes);
+  try {
+    const currentGroup = await getGroupById(id);
 
-  res.status(200).json(group);
+    if (!currentGroup) {
+      return res.status(404).json({ message: "Group not found." });
+    }
+
+    const databaseFields = {
+      groupId: "group_code",
+      program: "program",
+      status: "status",
+    };
+
+    const setParts = [];
+    const values = [];
+
+    for (const field of fields) {
+      if (field === "lecturer") {
+        const lecturerId = await findLecturerId(changes.lecturer);
+
+        if (lecturerId === undefined) {
+          return res.status(400).json({ message: "The selected lecturer does not exist." });
+        }
+
+        values.push(lecturerId);
+        setParts.push(`lecturer_id = $${values.length}`);
+      } else {
+        const value = field === "groupId"
+          ? changes.groupId.toUpperCase()
+          : changes[field];
+
+        values.push(value);
+        setParts.push(`${databaseFields[field]} = $${values.length}`);
+      }
+    }
+
+    values.push(id);
+
+    const result = await pool.query(
+      `UPDATE groups
+       SET ${setParts.join(", ")}, updated_at = NOW()
+       WHERE id = $${values.length}
+       RETURNING id`,
+      values
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ message: "Group not found." });
+    }
+
+    res.status(200).json(await getGroupById(id));
+  } catch (error) {
+    handleDatabaseError(res, error);
+  }
 });
 
-// DELETE: remove a group from the temporary array.
-// DELETE /api/groups/1
-router.delete("/:id", (req, res) => {
+// DELETE: a group cannot be removed while students are assigned to it.
+router.delete("/:id", async (req, res) => {
   const id = Number(req.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Group ID must be a positive number." });
   }
 
-  const groupIndex = groups.findIndex((group) => group.id === id);
+  try {
+    const group = await getGroupById(id);
 
-  if (groupIndex === -1) {
-    return res.status(404).json({ message: "Group not found." });
+    if (!group) {
+      return res.status(404).json({ message: "Group not found." });
+    }
+
+    if (group.studentCount > 0) {
+      return res.status(409).json({
+        message: "Cannot delete this group while students are assigned to it. Reassign the students first.",
+      });
+    }
+
+    await pool.query("DELETE FROM groups WHERE id = $1", [id]);
+
+    res.status(200).json({
+      message: "Group deleted successfully.",
+      group,
+    });
+  } catch (error) {
+    handleDatabaseError(res, error);
   }
-
-  const deletedGroup = groups.splice(groupIndex, 1)[0];
-
-  res.status(200).json({
-    message: "Group deleted successfully.",
-    group: deletedGroup,
-  });
 });
 
 module.exports = router;
