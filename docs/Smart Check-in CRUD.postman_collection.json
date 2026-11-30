@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Smart Check-in — Students, Groups and Lecturers CRUD",
-    "description": "REST API requests for the in-memory CRUD learning project.",
+    "description": "REST API requests for the PostgreSQL-backed Students, Groups and Lecturers CRUD.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -57,7 +57,7 @@
       "name": "Delete student",
       "request": {
         "method": "DELETE",
-        "url": "http://localhost:3000/api/students/1"
+        "url": "http://localhost:3000/api/students/6"
       }
     },
     {
