@@ -1,91 +1,142 @@
-# Smart Check-in — PostgreSQL CRUD
+# Smart Check-In — Picsart Academy
 
-Smart Check-in — учебный проект на Node.js, Express и PostgreSQL. Основные записи Students, Groups и Lecturers теперь сохраняются в настоящей базе данных и не пропадают после перезапуска сервера.
+Smart Check-In is an Academy workspace for students, lecturers and staff. This branch is the ongoing product remaster: dark graphite surfaces, restrained violet accents, Academy-branded sign-in, role-specific navigation, PostgreSQL-backed records and server-enforced role permissions.
 
-## Что подключено к PostgreSQL
+> Active development branch: `feature/postgresql-crud`. Keep `main` untouched until this branch has been reviewed and the acceptance checks pass.
 
-- **Students** — создание, просмотр списка и одной записи, частичное обновление и удаление.
-- **Groups** — полный CRUD. Количество студентов вычисляется запросом к базе данных.
-- **Lecturers** — полный CRUD. Назначенные группы хранятся через связь с таблицей Groups.
+## Product areas
 
-Ключевые правила проверяются на двух уровнях: в Express и ограничениями самой базы данных. Email и Student ID уникальны без учёта регистра. Нельзя удалить группу, пока в ней есть студенты. При удалении преподавателя его группы сохраняются, но становятся неназначенными.
+| Workspace | Main capabilities |
+|---|---|
+| Staff | Academy overview; CRUD for students, lecturers, groups and courses; user-account provisioning; session management; attendance corrections; group reports; audit history |
+| Lecturer | Assigned groups; sessions for assigned groups; attendance review and corrections with a reason; own profile |
+| Student | Personal overview; own attendance history; personal profile and avatar |
 
-## Запуск на Ubuntu
+Each account has a separate profile with its name, email, role, bio and profile photo. Student profiles include their student ID and group; Lecturer profiles include assigned groups; Staff profiles show Academy-wide privileges.
 
-### 1. Перейди на ветку с PostgreSQL
+The interface no longer uses the old role-preview dropdown as an authorization mechanism. Users sign in with an account provided by Academy staff. Navigation is selected from the authenticated server-side identity.
 
-Если проект уже клонирован и подключён к GitHub:
+## Technology
+
+- Node.js and Express 5
+- PostgreSQL with `pg`
+- Server-side sessions with `express-session` and `connect-pg-simple`
+- Password hashing with `bcryptjs`
+- File uploads with `multer`
+- Rate limiting for sign-in requests
+- Plain JavaScript, HTML and CSS for the frontend
+
+## Run locally on Ubuntu
+
+### 1. Get the feature branch
 
 ```bash
 git fetch origin
 git switch --track origin/feature/postgresql-crud
 ```
 
-Если локальная ветка уже создана:
+If you already have the branch locally:
 
 ```bash
+git switch feature/postgresql-crud
 git pull
 ```
 
-### 2. Установи зависимости
+### 2. Install dependencies
 
 ```bash
 npm install
 ```
 
-### 3. Создай файл настроек
+### 3. Configure PostgreSQL
+
+Create a local database user if you do not already have one:
+
+```bash
+sudo -u postgres createuser --interactive
+```
+
+Use the name `student` for the local development setup, and enable login when prompted. Then assign a password:
+
+```bash
+sudo -u postgres psql
+```
+
+In the PostgreSQL prompt:
+
+```sql
+ALTER USER student WITH PASSWORD 'your_local_password';
+\q
+```
+
+Create the project database:
+
+```bash
+sudo -u postgres createdb -O student smart_checkin
+```
+
+If the user or database already exists, do not create it again.
+
+### 4. Configure environment variables
 
 ```bash
 cp .env.example .env
 nano .env
 ```
 
-Укажи пароль пользователя PostgreSQL `student` — тот, который ты только что установил:
+Set your local database password and a long random session secret:
 
 ```env
 DB_HOST=127.0.0.1
 DB_PORT=5432
 DB_NAME=smart_checkin
 DB_USER=student
-DB_PASSWORD=ТВОЙ_ЛОКАЛЬНЫЙ_ПАРОЛЬ
+DB_PASSWORD=your_local_password
+SESSION_SECRET=replace_with_a_long_random_secret
+NODE_ENV=development
 ```
 
-Не добавляй кавычки вокруг значений и не отправляй файл `.env` в GitHub. Он уже исключён через `.gitignore`.
+Do not commit `.env`. It is excluded by `.gitignore`.
 
-### 4. Создай отдельную базу данных
-
-Оставим базу `ecommerce` для другого проекта. Создай отдельную базу Smart Check-in, владельцем будет пользователь `student`:
-
-```bash
-sudo -u postgres createdb -O student smart_checkin
-```
-
-Если база уже существует, повторно создавать её не нужно.
-
-### 5. Создай таблицы и начальные записи
+### 5. Create or update the database schema
 
 ```bash
 npm run db:setup
 ```
 
-Команда выполняет:
+This creates the PostgreSQL tables and adds the starter Students, Groups, Lecturers and Courses data. The setup script is designed to be re-run without duplicating the seed records.
 
-1. `db/schema.sql` — создаёт таблицы, внешние ключи, ограничения и индексы.
-2. `db/seed.sql` — добавляет демонстрационных студентов, группы и преподавателей.
+The schema includes:
 
-Начальные данные можно добавлять повторно: существующие записи не дублируются.
+- `students`, `groups`, `lecturers`, `courses`
+- `app_users` and `user_sessions`
+- `attendance_sessions` and `attendance_records`
+- `audit_events` with an append-only database trigger
 
-### 6. Запусти сервер
+### 6. Create the first Staff account
+
+There is intentionally no public Staff registration page. Create the first Staff login from the terminal:
+
+```bash
+npm run staff:create
+```
+
+Enter the Staff member's full name, email and a password of at least 12 characters. The password is hashed before it is stored.
+
+Staff can provision Student and Lecturer logins from **User accounts** in the application. The login is linked to an existing student or lecturer profile. Staff accounts are created through the trusted bootstrap command.
+
+### 7. Start the application
 
 ```bash
 npm start
 ```
 
-Открой сайт: http://localhost:3000
+Open:
 
-Проверка подключения к БД: http://localhost:3000/api/health
+- Application: http://localhost:3000
+- Database health check: http://localhost:3000/api/health
 
-Ожидаемый ответ:
+The health endpoint should return:
 
 ```json
 {
@@ -94,126 +145,130 @@ npm start
 }
 ```
 
-## Структура backend
+Run the built-in permission tests:
+
+```bash
+npm test
+```
+
+## Role-based access control
+
+RBAC is enforced on the Express API. Hiding a navigation item or button is not considered authorization.
+
+| Capability | Staff | Lecturer | Student |
+|---|---:|---:|---:|
+| Academy-wide student CRUD | Yes | No | No |
+| Lecturer CRUD | Yes | No | No |
+| Group and course management | Yes | No | No |
+| Read assigned groups | Yes | Yes | Own only |
+| Create sessions | Any group | Assigned groups | No |
+| Review session attendance | Any group | Assigned groups | Own history |
+| Correct attendance | Any group | Assigned groups | No |
+| Change attendance with mandatory reason | Yes | Yes | No |
+| View/export group reports | All groups | Assigned groups | No |
+| Manage login accounts | Yes | No | No |
+| Edit own profile and photo | Yes | Yes | Yes |
+| Read Academy audit history | Yes | No | No |
+
+The server reloads the active account from PostgreSQL for authenticated requests. Session cookies are HTTP-only and use `SameSite=Lax`; production cookies are marked Secure. Sign-in requests are rate-limited.
+
+## API outline
+
+### Authentication
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/auth/login` | Sign in |
+| POST | `/api/auth/logout` | Sign out |
+| GET | `/api/auth/me` | Current authenticated account |
+
+### Profiles and user accounts
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/profile` | Read own profile and privileges |
+| PATCH | `/api/profile` | Update own name and bio |
+| POST | `/api/profile/avatar` | Upload own JPG, PNG or WebP avatar (max 3 MB) |
+| GET | `/api/users` | Staff: list accounts |
+| POST | `/api/users` | Staff: provision Student or Lecturer login |
+| PATCH | `/api/users/:id/status` | Staff: activate/deactivate an account |
+
+### Academy records
+
+Students, Groups, Lecturers and Courses expose REST CRUD endpoints. Example for Students:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/students` | List students |
+| GET | `/api/students/:id` | Read one student |
+| POST | `/api/students` | Create student |
+| PATCH | `/api/students/:id` | Update student |
+| DELETE | `/api/students/:id` | Delete student |
+
+The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/courses`. Staff-only writes and role-scoped reads are checked on the server.
+
+### Attendance and reports
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/attendance/sessions` | List sessions within the current role's scope |
+| POST | `/api/attendance/sessions` | Create a session |
+| GET | `/api/attendance/sessions/:id/records` | Read a session roster (Staff / assigned Lecturer) |
+| PATCH | `/api/attendance/records/:id` | Correct a status; reason required |
+| POST | `/api/attendance/sessions/:id/close` | Close a session |
+| GET | `/api/attendance/mine` | Read own Student attendance |
+| GET | `/api/reports/groups/:id` | Read a group report |
+| GET | `/api/reports/groups/:id.csv` | Export a group report |
+| GET | `/api/audit` | Staff: read audit events |
+
+Attendance records and corrections are stored in PostgreSQL. Manual attendance corrections write the actor, old status, new status, reason and timestamp to `audit_events`. Audit rows cannot be updated or deleted through the database trigger.
+
+## Project structure
 
 ```text
-src/
+.
 ├── db/
-│   └── pool.js                # Пул подключений PostgreSQL
-├── routes/
-│   ├── studentRoutes.js       # Students CRUD
-│   ├── groupRoutes.js         # Groups CRUD
-│   └── lecturerRoutes.js      # Lecturers CRUD
-└── utils/
-    └── databaseErrors.js      # Преобразование ошибок БД в HTTP-ответы
-
-db/
-├── schema.sql                 # Структура таблиц
-└── seed.sql                   # Начальные данные
-
-scripts/
-└── setupDatabase.js           # npm run db:setup
-
-public/
-├── css/
-└── js/
-    ├── api/                   # Fetch-клиенты для REST API
-    └── app.js                 # Существующий интерфейс
+│   ├── schema.sql
+│   └── seed.sql
+├── docs/
+│   └── REMASTER_SCOPE.md
+├── public/
+│   ├── css/
+│   │   ├── styles.css
+│   │   ├── animations.css
+│   │   └── academy-remaster.css
+│   ├── js/
+│   │   └── portal.js
+│   └── uploads/avatars/
+├── scripts/
+│   ├── setupDatabase.js
+│   └── createStaffAccount.js
+├── src/
+│   ├── db/pool.js
+│   ├── middleware/auth.js
+│   ├── routes/
+│   └── utils/databaseErrors.js
+├── tests/
+│   └── rbac.test.js
+├── server.js
+└── package.json
 ```
 
-## Связи таблиц
+## UI Sketch synchronization
 
-- Один преподаватель может вести несколько групп.
-- У одной группы может быть один преподаватель.
-- Одна группа может содержать много студентов.
-- У студента может быть одна группа или статус Unassigned.
+The product design source is `Smart-Checkin.free` in Lunacy. New screens and workflows must be reflected in that file as well as in the application. The current screen inventory and acceptance criteria are tracked in [docs/REMASTER_SCOPE.md](docs/REMASTER_SCOPE.md).
 
-`students.group_id` ссылается на `groups.id`.
-`groups.lecturer_id` ссылается на `lecturers.id`.
+The application now has a dedicated sign-in, role-based workspaces, profile views, data-management tables and modal workflows. The updated UI Sketch should include the additional states listed in the scope document: account provisioning, attendance correction, group reports, permission denied, loading, empty, validation-error and success.
 
-## REST API
+## Current implementation boundaries
 
-Для каждого из трёх ресурсов доступны пять маршрутов:
+This is an active development branch, not a production release. The current work adds the real login/session foundation, role permission middleware, PostgreSQL user/profile/attendance schema, CRUD-backed records, attendance correction, CSV group reports and a remastered application shell.
 
-| Метод | Endpoint | Действие |
-|---|---|---|
-| GET | `/api/students` | Получить всех студентов |
-| GET | `/api/students/:id` | Получить одного студента |
-| POST | `/api/students` | Создать студента |
-| PATCH | `/api/students/:id` | Обновить поля студента |
-| DELETE | `/api/students/:id` | Удалить студента |
-| GET | `/api/groups` | Получить все группы |
-| GET | `/api/groups/:id` | Получить одну группу |
-| POST | `/api/groups` | Создать группу |
-| PATCH | `/api/groups/:id` | Обновить группу |
-| DELETE | `/api/groups/:id` | Удалить группу |
-| GET | `/api/lecturers` | Получить всех преподавателей |
-| GET | `/api/lecturers/:id` | Получить преподавателя |
-| POST | `/api/lecturers` | Создать преподавателя |
-| PATCH | `/api/lecturers/:id` | Обновить преподавателя |
-| DELETE | `/api/lecturers/:id` | Удалить преподавателя |
+The following still require end-to-end verification or further implementation before production use:
 
-### Пример создания студента
-
-`POST /api/students`
-
-```json
-{
-  "name": "Robert Taylor",
-  "studentId": "ST-250",
-  "group": "JS-02",
-  "email": "robert.taylor@student.academy"
-}
-```
-
-### Пример обновления студента
-
-`PATCH /api/students/1`
-
-```json
-{
-  "group": "JS-03",
-  "status": "Inactive"
-}
-```
-
-### Пример создания группы
-
-`POST /api/groups`
-
-```json
-{
-  "groupId": "WD-01",
-  "program": "Web Development",
-  "lecturer": "John Doe"
-}
-```
-
-### Пример создания преподавателя
-
-`POST /api/lecturers`
-
-```json
-{
-  "name": "Maria Green",
-  "email": "maria@academy.edu",
-  "groups": "Unassigned"
-}
-```
-
-Чтобы назначить преподавателю несколько существующих групп, передай их коды через запятую, например `"groups": "WD-01, JS-04"`. Группа не может быть одновременно назначена двум преподавателям.
-
-## HTTP-статусы
-
-- `200 OK` — чтение, обновление или удаление успешно.
-- `201 Created` — запись создана.
-- `400 Bad Request` — неверные данные или ID.
-- `404 Not Found` — запись не найдена.
-- `409 Conflict` — дубликат или нарушение связи между записями.
-- `500 Internal Server Error` — внутренняя ошибка сервера или базы данных.
-
-## Важно
-
-PostgreSQL сейчас используется для Students, Groups и Lecturers. Разделы Classes, Attendance, Analytics и Audit Log пока содержат демонстрационные данные интерфейса и ещё не являются полноценными DB-backed модулями.
-
-Анимации находятся отдельно: `public/css/animations.css` и `public/js/animations.js`.
+- QR token signing, rotation and student check-in validation.
+- Academy Wi-Fi verification and trusted network configuration.
+- Complete UI Sketch update in Lunacy and visual QA against every new route/state.
+- Full integration tests against a fresh PostgreSQL instance and role-specific test accounts.
+- Production-grade avatar content validation and deployment storage strategy.
+- Additional CRUD auditing and tests for delete/modify edge cases.
