@@ -1,0 +1,26 @@
+name: Smart Check-In CI
+
+on:
+  push:
+    branches: [feature/postgresql-crud]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          find src scripts public/js tests -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run permission tests
+        run: npm test
