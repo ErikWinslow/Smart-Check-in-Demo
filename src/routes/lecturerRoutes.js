@@ -279,6 +279,9 @@ router.patch("/:id", requirePermission("lecturers:write"), async (req, res) => {
       await syncLecturerGroups(client, id, changes.groups);
     }
 
+    const linkedProfile = await client.query("SELECT full_name, email FROM lecturers WHERE id = $1", [id]);
+    await client.query("UPDATE app_users SET full_name = $1, email = $2, updated_at = NOW() WHERE lecturer_id = $3", [linkedProfile.rows[0].full_name, linkedProfile.rows[0].email, id]);
+
     await client.query("COMMIT");
 
     res.status(200).json(await getLecturerById(id));
