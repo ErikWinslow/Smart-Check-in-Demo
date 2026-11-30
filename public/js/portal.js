@@ -100,6 +100,7 @@
     sessions: ["Sessions", "Create class sessions and review attendance progress."],
     attendance: ["Attendance", "Review session rosters and correct attendance records."],
     reports: ["Group reports", "Review attendance summaries and export group information."],
+    analytics: ["Analytics", "Academy-wide attendance and activity trends."],
     users: ["User accounts", "Provision access and manage account status."],
     audit: ["Audit log", "Review recorded changes across the Academy."],
     profile: ["My profile", "Your Academy identity and account privileges."],
@@ -117,7 +118,7 @@
         { label: "WORKSPACE", items: [["overview", "Overview", "dashboard"]] },
         { label: "PEOPLE", items: [["students", "Students", "users"], ["lecturers", "Lecturers", "graduation"], ["users", "User accounts", "shield"]] },
         { label: "ACADEMY", items: [["courses", "Courses", "book"], ["groups", "Groups", "users"]] },
-        { label: "OPERATIONS", items: [["sessions", "Sessions", "calendar"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["audit", "Audit log", "clock"]] },
+        { label: "OPERATIONS", items: [["sessions", "Sessions", "calendar"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["analytics", "Analytics", "chart"], ["audit", "Audit log", "clock"]] },
         { label: "ACCOUNT", items: [["profile", "My profile", "user"]] },
       ];
     }
@@ -422,6 +423,41 @@
       ${table(["STUDENT", "SESSIONS", "PRESENT", "LATE", "ABSENT", "EXCUSED"], students, "No student attendance records in this group yet.")}`;
   }
 
+  function renderAnalytics() {
+    const data = state.cache.analytics || { summary: {}, weeklyAttendance: [] };
+    const summary = data.summary || {};
+    const weeks = data.weeklyAttendance || [];
+    const max = Math.max(1, ...weeks.map((week) => Number(week.present) + Number(week.late) + Number(week.absent) + Number(week.excused)));
+    const bars = weeks.map((week) => {
+      const total = Number(week.present) + Number(week.late) + Number(week.absent) + Number(week.excused);
+      const height = Math.max(5, Math.round((total / max) * 100));
+      const attended = Number(week.present) + Number(week.late);
+      const attendedHeight = total ? Math.round((attended / total) * height) : 0;
+      return `<div class="analytics-week"><div class="analytics-bar-track" title="${total} attendance records"><span class="analytics-bar-present" style="height:${attendedHeight}%"></span><span class="analytics-bar-other" style="height:${Math.max(0,height-attendedHeight)}%"></span></div><small>${escapeHtml(week.week.slice(5))}</small></div>`;
+    }).join("");
+    return `${heading("Academy analytics", "Attendance activity and Academy participation based on persisted records.")}
+      <div class="grid stats-grid">
+        ${statCard("Active students", summary.students ?? 0, "users", "Current student records")}
+        ${statCard("Active lecturers", summary.lecturers ?? 0, "graduation", "Current teaching staff")}
+        ${statCard("Active groups", summary.groups ?? 0, "book", "Current cohorts")}
+        ${statCard("Attendance rate", `${summary.attendanceRate ?? 0}%`, "chart", "Present and late / all records", "success")}
+      </div>
+      <div class="section two-col analytics-layout">
+        <section class="card"><div class="card-title-row"><div><h2 class="h2">Weekly attendance</h2><p class="muted tiny">Previous eight weeks · Present and Late compared with remaining statuses</p></div><span class="badge purple">PostgreSQL</span></div>
+          <div class="analytics-chart">${bars || '<div class="empty">Attendance data will appear after the first sessions.</div>'}</div>
+          <div class="analytics-legend"><span><i class="legend-present"></i>Present / Late</span><span><i class="legend-other"></i>Absent / Excused</span></div>
+        </section>
+        <section class="card"><div class="card-title-row"><h2 class="h2">Attendance breakdown</h2></div>
+          <div class="analytics-total"><strong>${(summary.present ?? 0) + (summary.late ?? 0) + (summary.absent ?? 0) + (summary.excused ?? 0) + (summary.pending ?? 0)}</strong><span>attendance records</span></div>
+          <div class="analytics-stat"><span>Present</span><strong>${summary.present ?? 0}</strong></div>
+          <div class="analytics-stat"><span>Late</span><strong>${summary.late ?? 0}</strong></div>
+          <div class="analytics-stat"><span>Absent</span><strong>${summary.absent ?? 0}</strong></div>
+          <div class="analytics-stat"><span>Excused</span><strong>${summary.excused ?? 0}</strong></div>
+          <div class="analytics-stat"><span>Not checked-in</span><strong>${summary.pending ?? 0}</strong></div>
+        </section>
+      </div>
+      <p class="muted tiny analytics-footnote">Generated ${escapeHtml(formatDate(data.generatedAt))}. Analytics are calculated from stored session attendance, not sample browser data.</p>`;
+  }
   function renderAudit() {
     const events = state.cache.audit || [];
     const rows = events.map((event) => `<tr>
@@ -548,6 +584,7 @@
       case "reports": return renderReports();
       case "report": return renderReport();
       case "users": return renderUsers();
+      case "analytics": return renderAnalytics();
       case "audit": return renderAudit();
       case "profile": return renderProfile();
       default: return renderOverview();
@@ -598,6 +635,7 @@
       state.cache.students = students;
       state.cache.lecturers = lecturers;
     }
+    if (page === "analytics") await load("analytics", "/api/analytics/overview");
     if (page === "audit") await load("audit", "/api/audit");
     if (page === "profile") {
       state.cache.profile = await api("/api/profile");
