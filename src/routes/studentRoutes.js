@@ -2,6 +2,8 @@ const express = require("express");
 const pool = require("../db/pool");
 const { handleDatabaseError } = require("../utils/databaseErrors");
 
+const { requirePermission } = require("../middleware/auth");
+
 const router = express.Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -26,7 +28,7 @@ async function getStudentById(id) {
 }
 
 // READ: GET /api/students
-router.get("/", async (req, res) => {
+router.get("/", requirePermission("students:read"), async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -48,7 +50,7 @@ router.get("/", async (req, res) => {
 });
 
 // READ: GET /api/students/1
-router.get("/:id", async (req, res) => {
+router.get("/:id", requirePermission("students:read"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
@@ -69,7 +71,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // CREATE: POST /api/students
-router.post("/", async (req, res) => {
+router.post("/", requirePermission("students:write"), async (req, res) => {
   const { name, studentId, group, email } = req.body || {};
 
   if (typeof name !== "string" || !name.trim()) {
@@ -129,7 +131,7 @@ router.post("/", async (req, res) => {
 });
 
 // UPDATE: PATCH /api/students/1
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", requirePermission("students:write"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
@@ -232,7 +234,7 @@ router.patch("/:id", async (req, res) => {
 });
 
 // DELETE: DELETE /api/students/1
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requirePermission("students:write"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
