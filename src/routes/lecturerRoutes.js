@@ -24,7 +24,7 @@ function parseGroupCodes(value) {
 async function getLecturerById(id) {
   const result = await pool.query(
     `SELECT
-       lecturers.id,
+       lecturers.id::int AS id,
        lecturers.full_name AS name,
        lecturers.email,
        COALESCE(
@@ -94,7 +94,7 @@ router.get("/", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
-         lecturers.id,
+         lecturers.id::int AS id,
          lecturers.full_name AS name,
          lecturers.email,
          COALESCE(
