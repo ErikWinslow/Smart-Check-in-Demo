@@ -722,6 +722,14 @@
     const data = state.cache.analytics || { summary: {}, weeklyAttendance: [] };
     const summary = data.summary || {};
     const weeks = data.weeklyAttendance || [];
+    const followUps = data.followUps || [];
+    const followUpRows = followUps.map((item) => `<tr>
+      <td><strong>${escapeHtml(item.studentName)}</strong><small class="cell-subtitle">${escapeHtml(item.studentCode)} · ${escapeHtml(item.email)}</small></td>
+      <td><span class="code-pill">${escapeHtml(item.groupCode)}</span></td>
+      <td>${escapeHtml(item.consecutiveAbsences)} consecutive absences</td>
+      <td>${escapeHtml(item.summary)}</td>
+      <td><button class="btn btn-secondary btn-sm" data-action="resolve-followup" data-id="${item.id}">Resolve</button></td>
+    </tr>`).join("");
     const max = Math.max(1, ...weeks.map((week) => Number(week.present) + Number(week.late) + Number(week.absent) + Number(week.excused)));
     const bars = weeks.map((week) => {
       const total = Number(week.present) + Number(week.late) + Number(week.absent) + Number(week.excused);
@@ -751,6 +759,10 @@
           <div class="analytics-stat"><span>Not checked-in</span><strong>${summary.pending ?? 0}</strong></div>
         </section>
       </div>
+      <section class="section card followup-section">
+        <div class="card-title-row"><div><h2 class="h2">Retention follow-ups</h2><p class="muted tiny">Students with three consecutive finalized absences · ${followUps.length} open</p></div><span class="badge warning">ATTENTION</span></div>
+        ${table(["STUDENT", "GROUP", "TRIGGER", "FOLLOW-UP NOTE", "ACTION"], followUpRows, "No open retention follow-ups. Students are added here after three consecutive finalized absences.")}
+      </section>
       <p class="muted tiny analytics-footnote">Generated ${escapeHtml(formatDate(data.generatedAt))}. Analytics are calculated from stored session attendance, not sample browser data.</p>`;
   }
   function renderAudit() {
@@ -1297,6 +1309,16 @@
     }
   }
 
+  async function resolveFollowup(id) {
+    try {
+      await api(`/api/analytics/follow-ups/${id}/resolve`, { method: "POST" });
+      await navigate("analytics");
+      toast("Retention follow-up resolved and added to the audit history.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
   async function logout() {
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* local sign-out still follows */ }
     stopQrMonitoring();
@@ -1348,6 +1370,7 @@
       if (record) openCorrectionForm(record);
     }
     if (action === "open-report") await openReport(id);
+    if (action === "resolve-followup") await resolveFollowup(id);
     if (action === "edit-profile") openProfileForm();
     if (action === "print-report") window.print();
   });
