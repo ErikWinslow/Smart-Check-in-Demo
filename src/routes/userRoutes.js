@@ -58,7 +58,7 @@ router.post("/", async (req, res) => {
 
     const table = role === "student" ? "students" : "lecturers";
     const profileResult = await client.query(
-      `SELECT id, full_name AS "fullName", email FROM ${table} WHERE id = $1 FOR UPDATE`,
+      `SELECT id, full_name AS "fullName", email FROM ${table} WHERE id = $1 AND status = 'Active' FOR UPDATE`,
       [profileId]
     );
 
