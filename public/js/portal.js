@@ -805,7 +805,7 @@
       const sessions = state.cache.sessions || [];
       const present = records.filter((record) => record.status === "Present").length;
       const nextSession = sessions.find((session) => session.status !== "Closed");
-      return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your classes and attendance at a glance.")}
+      return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your classes and attendance at a glance.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
         <div class="grid stats-grid">
           ${statCard("Recorded sessions", records.length, "calendar", "Your attendance history")}
           ${statCard("Present", present, "check", "Recorded as present", "success")}
@@ -825,7 +825,8 @@
     if (state.user.role === "lecturer") {
       const groups = state.cache.groups || [];
       const sessions = state.cache.sessions || [];
-      return `${heading("Welcome back, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your assigned groups, sessions and attendance activity.")}
+      const liveSession = sessions.find((item) => item.status === "Live");
+      return `${heading("Welcome back, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your assigned groups, sessions and attendance activity.", liveSession ? `<button class="btn btn-primary" data-action="open-qr" data-id="${liveSession.id}">${icon("qr", 15)} Open live QR</button>` : `<button class="btn btn-primary" data-page="sessions">${icon("calendar", 15)} Manage sessions</button>`)}
         <div class="grid stats-grid">
           ${statCard("Assigned groups", groups.length, "users", "Groups you teach")}
           ${statCard("Sessions", sessions.length, "calendar", "Recorded class sessions")}
@@ -876,6 +877,8 @@
       case "sessions": return renderSessions();
       case "attendance": return renderAttendance();
       case "session": return renderSession();
+      case "qr-session": return renderQrSession();
+      case "checkin": return renderCheckin();
       case "reports": return renderReports();
       case "report": return renderReport();
       case "users": return renderUsers();
@@ -927,7 +930,7 @@
         await load("groups", "/api/groups");
       }
     }
-    if (page === "sessions" || page === "attendance") {
+    if (page === "sessions" || page === "attendance" || page === "checkin") {
       await load("sessions", "/api/attendance/sessions");
       if (user.role === "student") await load("myAttendance", "/api/attendance/mine");
     }
@@ -950,12 +953,12 @@
 
   async function navigate(page) {
     const allowedPages = navigation().flatMap((section) => section.items.map((item) => item[0]));
-    if (!allowedPages.includes(page) && !["session", "report"].includes(page)) return;
-
+    if (!allowedPages.includes(page) && !["session", "report", "qr-session"].includes(page)) return;
+    if (page !== "qr-session") stopQrMonitoring();
+    if (page !== "checkin") stopCamera();
     state.page = page;
     state.loading = true;
     renderShell(renderPage());
-
     try {
       await loadPageData(page);
     } catch (error) {
@@ -963,9 +966,11 @@
     } finally {
       state.loading = false;
       renderShell(renderPage());
+      if (page === "qr-session") drawQrCode();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
+
 
   function render() {
     if (!state.user) return renderLogin();
@@ -1293,8 +1298,12 @@
 
   async function logout() {
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* local sign-out still follows */ }
+    stopQrMonitoring();
+    stopCamera();
     state.user = null;
     state.cache = {};
+    state.currentQr = null;
+    state.checkinResult = null;
     state.page = "overview";
     renderLogin("You have signed out.");
   }
