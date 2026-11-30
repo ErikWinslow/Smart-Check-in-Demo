@@ -15,6 +15,7 @@ const profileRoutes = require("./src/routes/profileRoutes");
 const userRoutes = require("./src/routes/userRoutes");
 const attendanceRoutes = require("./src/routes/attendanceRoutes");
 const reportRoutes = require("./src/routes/reportRoutes");
+const auditRoutes = require("./src/routes/auditRoutes");
 const { requireAuth } = require("./src/middleware/auth");
 
 const app = express();
@@ -87,6 +88,7 @@ app.use("/api/groups", requireAuth, groupRoutes);
 app.use("/api/lecturers", requireAuth, lecturerRoutes);
 app.use("/api/attendance", requireAuth, attendanceRoutes);
 app.use("/api/reports", requireAuth, reportRoutes);
+app.use("/api/audit", requireAuth, auditRoutes);
 
 // Serve the application and uploaded profile images.
 app.use(express.static(path.join(__dirname, "public")));
