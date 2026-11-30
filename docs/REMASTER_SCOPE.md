@@ -23,9 +23,9 @@ Hiding a button is not authorization. Every protected API route must authenticat
 3. **Authentication and RBAC** — secure password hashing, httpOnly session cookies stored in PostgreSQL, login/logout/current-user endpoints, rate limiting, and centralized authorization middleware. Staff provisions accounts; public self-registration is not enabled by default.
 4. **Staff workspace** — student and lecturer CRUD, group/course management, attendance review/correction, session management, group information report, and audit trail.
 5. **Lecturer workspace** — assigned groups/classes, session controls, live attendance view, correction workflow with reason, and personal profile.
-6. **Student workspace** — personal timetable, QR check-in entry point, attendance history, and personal profile.
+6. **Student workspace** — personal timetable, camera-based QR check-in entry point, attendance history, and personal profile.
 7. **Profiles** — separate profile view for Staff, Lecturer, and Student with avatar, full name, email, bio, role/privileges, and role-specific affiliation (assigned groups for lecturers; group/course for students). Users may edit only their own allowed profile fields; staff manage account role and assignments.
-8. **Attendance persistence** — session and attendance data must come from PostgreSQL, not hard-coded browser arrays. Corrections store actor, previous value, new value, reason, and timestamp.
+8. **Attendance persistence** — session and attendance data must come from PostgreSQL, not hard-coded browser arrays. Corrections store actor, previous value, new value, reason, and timestamp. QR check-ins must be tied to the authenticated student's linked profile, the live session, and that student's group.
 9. **Design synchronization** — every new screen or material workflow added to the application must also be represented in the updated Smart Check-In UI Sketch.
 
 ## Required UI Sketch additions/updates
@@ -33,7 +33,9 @@ Hiding a button is not authorization. Every protected API route must authenticat
 - Sign in / session-expired state.
 - Staff dashboard, analytics and Staff profile.
 - Lecturer dashboard and Lecturer profile.
-- Student portal and Student profile.
+- Student portal, Student QR camera scanner and Student profile.
+- Lecturer Active QR session display with rotation countdown, fullscreen mode, and live roster.
+- Student camera permission, scanner, invalid/expired QR, network denied, duplicate check-in, and successful check-in states.
 - User account create/edit flow with role assignment.
 - Attendance management and correction-reason dialog.
 - Session close confirmation and a separate attendance-finalization dialog (including pending, finalized, and audit states).
@@ -49,6 +51,9 @@ Hiding a button is not authorization. Every protected API route must authenticat
 - Existing Students, Groups, and Lecturers CRUD is verified against PostgreSQL.
 - Staff, Lecturer, and Student test accounts see only their permitted areas.
 - Direct API requests cannot bypass RBAC.
+- Lecturer/Staff can start only sessions within their permitted group scope and see a signed rotating QR.
+- Students can check in only through a valid unexpired QR token for their own group; duplicate attendance submissions are rejected and audited.
+- Student camera scanner works in secure browser contexts; configured Academy network CIDRs are enforced by the server.
 - Attendance changes persist after restart and create immutable audit entries.
 - Profile edits and avatar uploads persist and respect ownership.
 - Group report reflects database records.
@@ -61,6 +66,17 @@ Hiding a button is not authorization. Every protected API route must authenticat
 
 The refreshed web entry point loads `public/js/portal.js` and the shared Academy visual layer. The old local role-preview switcher is no longer used by the active entry point. The role workspaces are generated from the authenticated account.
 
-The current application flows that must be represented in the Lunacy source are: sign-in; Staff dashboard, people/course/group management, user accounts, attendance, PostgreSQL-backed analytics, reports and audit; Lecturer assigned groups, sessions and attendance; Student overview and attendance history; all three personal profile variants; profile editing/avatar upload; attendance correction with a reason; close-session and separate finalization confirmation; group CSV export and print layout.
+The current application flows that must be represented in the Lunacy source are: sign-in; Staff dashboard, people/course/group management, user accounts, attendance, PostgreSQL-backed analytics, reports and audit; Lecturer assigned groups, sessions, active QR display with rotation countdown and live roster; Student overview, camera-based Scan QR flow and attendance history; all three personal profile variants; profile editing/avatar upload; attendance correction with a reason; close-session and separate finalization confirmation; group CSV export and print layout.
 
 The Lunacy `.free` document remains the design source of truth. This repository document tracks the changes needed in that file; it does not replace the actual visual QA and synchronization pass in Lunacy.
+
+
+## QR check-in contract
+
+- Session lifecycle: `Scheduled → Live → Closed → Finalized`. Starting a session switches it to `Live`; closing stops new check-ins; finalization remains a separate audited action.
+- The Lecturer/Staff Active QR view requests the current server-signed token. Tokens are HMAC-signed with `SESSION_SECRET`, bound to a session and rotation interval, and rotate every 30, 45 or 60 seconds with only a short expiry grace.
+- Student Scan QR requests the rear-facing camera when available. The browser sends only the scanned token; the authenticated session identifies the Student profile. The server checks account status, group membership, live session status, token signature/expiry and duplicate attendance before writing a QR-sourced record and audit event.
+- The Lecturer view refreshes its roster approximately every six seconds. This is polling, not a WebSocket transport.
+- Optional Academy network restriction uses `CHECKIN_ALLOWED_CIDRS` with trusted public IPv4 addresses/CIDR ranges. An empty setting does not enforce network restriction and must not be described as verified Academy Wi-Fi.
+- Camera permission requires HTTPS on phones. Localhost is supported for development.
+- The QR workflow does not replace teacher corrections: manual overrides still require a reason and create audit entries.
