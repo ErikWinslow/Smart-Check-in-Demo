@@ -13,7 +13,7 @@ Content-Type: application/json
 {
   "name": "Maria Green",
   "email": "maria@academy.edu",
-  "groups": "WD-01, JS-04"
+  "groups": "Unassigned"
 }
 
 ### Update a lecturer
@@ -21,7 +21,7 @@ PATCH {{baseUrl}}/api/lecturers/1
 Content-Type: application/json
 
 {
-  "groups": "JS-02, JS-03, WD-01"
+  "groups": "Unassigned"
 }
 
 ### Deactivate a lecturer
