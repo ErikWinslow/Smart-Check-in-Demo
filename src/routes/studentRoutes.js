@@ -1,6 +1,6 @@
 const express = require("express");
 const pool = require("../db/pool");
-const { handleDatabaseError, createHttpError } = require("../utils/databaseErrors");
+const { handleDatabaseError } = require("../utils/databaseErrors");
 
 const router = express.Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
