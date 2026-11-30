@@ -621,7 +621,17 @@
     if (page === "students") await load("students", "/api/students");
     if (page === "lecturers") await load("lecturers", "/api/lecturers");
     if (page === "courses") await load("courses", "/api/courses");
-    if (page === "groups") await load("groups", "/api/groups");
+    if (page === "groups") {
+      if (user.role === "staff") {
+        await Promise.all([
+          load("groups", "/api/groups"),
+          load("courses", "/api/courses"),
+          load("lecturers", "/api/lecturers"),
+        ]);
+      } else {
+        await load("groups", "/api/groups");
+      }
+    }
     if (page === "sessions" || page === "attendance") {
       await load("sessions", "/api/attendance/sessions");
       if (user.role === "student") await load("myAttendance", "/api/attendance/mine");
@@ -720,7 +730,8 @@
 
     if (kind === "groups") {
       formFields.push(field("Group code", "groupId", record?.groupId || "", "text", 'required maxlength="30"'));
-      formFields.push(field("Course / program", "program", record?.program || "", "text", 'required maxlength="160"'));
+      const courseOptions = (state.cache.courses || []).map((course) => [course.name, course.name]);
+      formFields.push(selectField("Course", "program", courseOptions, record?.program || courseOptions[0]?.[0]));
       const lecturerOptions = [["Unassigned", "Unassigned"], ...(state.cache.lecturers || []).map((l) => [l.name, l.name])];
       formFields.push(selectField("Lecturer", "lecturer", lecturerOptions, record?.lecturer || "Unassigned"));
       if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
