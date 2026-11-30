@@ -1328,6 +1328,17 @@
     if (action === "delete") await removeEntity(kind, id);
     if (action === "create-account") openAccountForm();
     if (action === "create-session") openSessionForm();
+    if (action === "start-session") await startSession(id);
+    if (action === "open-qr") await openQrSession(id);
+    if (action === "start-camera") await startCamera();
+    if (action === "stop-camera") stopCamera();
+    if (action === "toggle-fullscreen") {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is unavailable in this browser.", true));
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
     if (action === "open-session") await openSession(id);
     if (action === "close-session") await closeSession(id);
     if (action === "finalize-session") openFinalizeForm(id);
@@ -1341,6 +1352,9 @@
   });
 
   document.addEventListener("submit", handleFormSubmit);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && state.scannerRunning) stopCamera();
+  });
 
   document.addEventListener("change", async (event) => {
     if (event.target.id === "avatar-input") {
