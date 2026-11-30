@@ -417,6 +417,270 @@
   }
 
 
+
+  function renderQrSession() {
+    const session = state.currentSession?.session || state.currentQr?.session;
+    const records = state.currentSession?.records || [];
+    if (!session) return emptyState("No active session", "Start a scheduled session to generate its rotating QR code.");
+    const checked = records.filter((item) => ["Present", "Late"].includes(item.status)).length;
+    const waiting = records.filter((item) => item.status === "Not checked-in").length;
+    const rows = records.map((record) => `<div class="qr-attendee-row">
+      <div class="qr-attendee-person"><span class="avatar">${escapeHtml(initials(record.studentName))}</span><div><strong>${escapeHtml(record.studentName)}</strong><small>${escapeHtml(record.studentCode || "")}</small></div></div>
+      <div class="qr-attendee-status">${statusBadge(record.status)}<small>${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Waiting")}</small></div>
+    </div>`).join("");
+    const actions = `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`;
+    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. The QR code rotates automatically; attendance refreshes every few seconds.", actions)}
+      <div class="qr-session-grid">
+        <section class="card qr-stage-card">
+          <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">STUDENT CHECK-IN CODE</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
+          <div class="qr-code-surface"><div id="session-qr-code" aria-label="Rotating attendance QR code"></div></div>
+          <div class="qr-stage-copy"><h2 class="h2">Scan to check in</h2><p class="muted small">Students open Smart Check-In on their phones, tap Scan QR, and point the camera at this code.</p></div>
+          <div class="qr-security-line">${icon("shield", 16)} Signed token · One check-in per student · Expires automatically</div>
+        </section>
+        <section class="qr-roster-column">
+          <div class="grid qr-metrics">
+            ${statCard("Checked in", checked, "check", "Present + late", "success")}
+            ${statCard("Awaiting", waiting, "clock", "Not checked in", "warning")}
+          </div>
+          <section class="card qr-roster-card"><div class="card-title-row"><div><h2 class="h2">Live attendance</h2><p class="muted tiny">Roster refreshes automatically</p></div><span class="badge success">LIVE</span></div>
+            <div class="qr-attendee-list">${rows || emptyState("No students in this group", "Add active students to the group to take attendance.")}</div>
+          </section>
+        </section>
+      </div>`;
+  }
+
+  function renderCheckin() {
+    const result = state.checkinResult;
+    const activeSessions = (state.cache.sessions || []).filter((item) => item.status === "Live");
+    return `${heading("Scan QR to check in", "Use your phone camera to scan the code currently displayed by your lecturer.")}
+      ${result ? `<section class="card checkin-success-card"><div class="checkin-success-icon">${icon("check", 26)}</div><div><div class="eyebrow">ATTENDANCE RECORDED</div><h2 class="h2">${escapeHtml(result.attendance.sessionTitle)}</h2><p class="muted small">${escapeHtml(result.attendance.groupCode)} · ${escapeHtml(formatDate(result.attendance.checkedInAt))}</p>${statusBadge(result.attendance.status)}<p class="muted tiny">${escapeHtml(result.message)}</p></div><button class="btn btn-secondary" data-page="attendance">View attendance history</button></section>` : ""}
+      <div class="checkin-page-grid">
+        <section class="card checkin-camera-card">
+          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">Point your camera at the QR code</h2></div><span class="badge purple">QR CHECK-IN</span></div>
+          <div class="scan-camera-frame">
+            <video id="checkin-video" autoplay playsinline muted hidden></video>
+            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access to scan the lecturer’s live QR code.</span></div>
+            <div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          </div>
+          <canvas id="checkin-canvas" hidden></canvas>
+          <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap Enable camera to begin.")}</p>
+          <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} Enable camera</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
+          <p class="muted tiny checkin-camera-help">On mobile, camera access requires HTTPS and your permission. Localhost works for desktop testing.</p>
+        </section>
+        <aside class="checkin-side-column">
+          <section class="card"><div class="card-title-row"><h2 class="h2">How check-in works</h2>${icon("shield", 19)}</div>
+            <div class="checkin-step"><span>01</span><div><strong>Lecturer starts the class</strong><small>A new signed QR token is displayed and automatically rotated.</small></div></div>
+            <div class="checkin-step"><span>02</span><div><strong>Scan with your camera</strong><small>Keep the code inside the camera frame until it is recognized.</small></div></div>
+            <div class="checkin-step"><span>03</span><div><strong>Wait for confirmation</strong><small>The server checks token expiry, your profile and group membership.</small></div></div>
+          </section>
+          <section class="card"><div class="card-title-row"><h2 class="h2">Your live class</h2><span class="badge success">${activeSessions.length ? "LIVE" : "WAITING"}</span></div>
+            ${activeSessions.map((item) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(item.title)}</strong><div class="muted tiny">${escapeHtml(item.groupCode)} · ${escapeHtml(item.lecturerName || "Academy Lecturer")}</div></div>${statusBadge(item.status)}</div>`).join("") || '<p class="muted small">No live session for your group right now. Your lecturer’s QR will appear here when class starts.</p>'}
+          </section>
+        </aside>
+      </div>`;
+  }
+
+  function drawQrCode() {
+    const target = document.getElementById("session-qr-code");
+    if (!target || !state.currentQr?.token) return;
+    target.replaceChildren();
+    if (typeof window.QRCode !== "function") {
+      target.innerHTML = '<p class="qr-library-error">QR renderer did not load. Check your internet connection and reload.</p>';
+      return;
+    }
+    new window.QRCode(target, {
+      text: state.currentQr.token, width: 260, height: 260,
+      colorDark: "#09090d", colorLight: "#ffffff",
+      correctLevel: window.QRCode.CorrectLevel.H,
+    });
+  }
+
+  function updateQrCountdown() {
+    const label = document.getElementById("qr-countdown");
+    if (!label || !state.currentQr?.expiresAt) return;
+    const remaining = Math.max(0, Math.ceil((new Date(state.currentQr.expiresAt).getTime() - Date.now()) / 1000));
+    label.textContent = remaining > 0 ? `New code in ${remaining}s` : "Refreshing code…";
+  }
+
+  function stopQrMonitoring() {
+    clearInterval(state.qrPollTimer);
+    clearInterval(state.qrRosterTimer);
+    clearInterval(state.qrCountdownTimer);
+    state.qrPollTimer = state.qrRosterTimer = state.qrCountdownTimer = null;
+  }
+
+  async function refreshQrToken() {
+    const session = state.currentSession?.session;
+    if (!session || state.page !== "qr-session") return;
+    try {
+      const next = await api(`/api/attendance/sessions/${session.id}/qr`);
+      if (next.token !== state.currentQr?.token) {
+        state.currentQr = next;
+        drawQrCode();
+      }
+      updateQrCountdown();
+    } catch (error) {
+      stopQrMonitoring();
+      toast(error.message, true);
+      await navigate("sessions");
+    }
+  }
+
+  async function refreshQrRoster() {
+    const session = state.currentSession?.session;
+    if (!session || state.page !== "qr-session") return;
+    try {
+      state.currentSession = await api(`/api/attendance/sessions/${session.id}/records`);
+      if (state.page === "qr-session") {
+        renderShell(renderQrSession());
+        drawQrCode();
+        updateQrCountdown();
+      }
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function openQrSession(id) {
+    stopQrMonitoring();
+    stopCamera();
+    try {
+      const [qr, roster] = await Promise.all([
+        api(`/api/attendance/sessions/${id}/qr`),
+        api(`/api/attendance/sessions/${id}/records`),
+      ]);
+      state.currentQr = qr;
+      state.currentSession = roster;
+      state.page = "qr-session";
+      renderShell(renderQrSession());
+      drawQrCode();
+      updateQrCountdown();
+      state.qrPollTimer = setInterval(refreshQrToken, 2000);
+      state.qrRosterTimer = setInterval(refreshQrRoster, 6000);
+      state.qrCountdownTimer = setInterval(updateQrCountdown, 1000);
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function startSession(id) {
+    try {
+      await api(`/api/attendance/sessions/${id}/start`, { method: "POST" });
+      toast("Session is live. Rotating QR check-in is enabled.");
+      await openQrSession(id);
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  function stopCamera() {
+    state.scannerRunning = false;
+    if (state.scanFrameId) cancelAnimationFrame(state.scanFrameId);
+    state.scanFrameId = null;
+    if (state.scannerStream) state.scannerStream.getTracks().forEach((track) => track.stop());
+    state.scannerStream = null;
+    const video = document.getElementById("checkin-video");
+    if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
+    document.getElementById("scan-camera-placeholder")?.classList.remove("is-hidden");
+    const stopButton = document.querySelector('[data-action="stop-camera"]');
+    if (stopButton) stopButton.disabled = true;
+  }
+
+  async function submitQrCheckin(token) {
+    if (state.scannerBusy) return;
+    state.scannerBusy = true;
+    stopCamera();
+    try {
+      const result = await api("/api/attendance/check-in", { method: "POST", body: JSON.stringify({ token }) });
+      state.checkinResult = result;
+      state.cameraMessage = "";
+      renderShell(renderCheckin());
+      toast("Your attendance has been recorded.");
+    } catch (error) {
+      state.cameraMessage = error.message;
+      renderShell(renderCheckin());
+      toast(error.message, true);
+    } finally {
+      state.scannerBusy = false;
+    }
+  }
+
+  async function scanCameraFrame() {
+    if (!state.scannerRunning) return;
+    const video = document.getElementById("checkin-video");
+    const canvas = document.getElementById("checkin-canvas");
+    if (!video || !canvas || video.readyState < 2) {
+      state.scanFrameId = requestAnimationFrame(scanCameraFrame);
+      return;
+    }
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    let decoded = null;
+    if (typeof window.jsQR === "function") {
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      decoded = window.jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: "dontInvert" });
+    } else if ("BarcodeDetector" in window) {
+      try {
+        if (!state.barcodeDetector) state.barcodeDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        const codes = await state.barcodeDetector.detect(video);
+        decoded = codes[0] || null;
+      } catch { decoded = null; }
+    } else {
+      state.cameraMessage = "QR scanner is unavailable. Reload after checking your internet connection.";
+      stopCamera();
+      renderShell(renderCheckin());
+      return;
+    }
+    if (decoded?.data) { await submitQrCheckin(decoded.data); return; }
+    state.scanFrameId = requestAnimationFrame(scanCameraFrame);
+  }
+
+  async function startCamera() {
+    state.checkinResult = null;
+    state.cameraMessage = "";
+    if (!window.isSecureContext) {
+      state.cameraMessage = "Camera access needs HTTPS on mobile. Open the HTTPS app address, or use localhost for desktop testing.";
+      renderShell(renderCheckin());
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      state.cameraMessage = "This browser does not support camera access.";
+      renderShell(renderCheckin());
+      return;
+    }
+    try {
+      stopCamera();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      state.scannerStream = stream;
+      state.scannerRunning = true;
+      const video = document.getElementById("checkin-video");
+      if (!video) { stopCamera(); return; }
+      video.srcObject = stream;
+      video.hidden = false;
+      document.getElementById("scan-camera-placeholder")?.classList.add("is-hidden");
+      const status = document.getElementById("camera-status");
+      if (status) status.textContent = "Camera is active. Hold the QR code in the frame.";
+      const stopButton = document.querySelector('[data-action="stop-camera"]');
+      if (stopButton) stopButton.disabled = false;
+      await video.play();
+      state.scanFrameId = requestAnimationFrame(scanCameraFrame);
+    } catch (error) {
+      stopCamera();
+      state.cameraMessage = error.name === "NotAllowedError"
+        ? "Camera permission was denied. Allow camera access in browser settings and try again."
+        : error.name === "NotFoundError"
+          ? "No camera was found on this device."
+          : "Could not start the camera. Check camera permission and try again.";
+      renderShell(renderCheckin());
+    }
+  }
+
+
   function renderReports() {
     const groups = state.cache.groups || [];
     const rows = groups.map((group) => `<tr>
