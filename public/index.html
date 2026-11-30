@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#09090D" />
     <meta
       name="description"
-      content="Smart Check-in workspace for Picsart Academy students, lecturers and staff."
+      content="Smart Check-In workspace for Picsart Academy students, lecturers and staff."
     />
     <title>Smart Check-In — Picsart Academy</title>
     <link rel="stylesheet" href="/css/styles.css" />
@@ -15,17 +15,10 @@
   </head>
   <body>
     <div id="app"></div>
-    <div
-      id="modal"
-      class="modal-backdrop"
-      onclick="if (event.target === this) closeModal()"
-    ></div>
+    <div id="modal" class="modal-backdrop"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script src="/js/api/studentsApi.js" defer></script>
-    <script src="/js/api/groupsApi.js" defer></script>
-    <script src="/js/api/lecturersApi.js" defer></script>
     <script src="/js/animations.js" defer></script>
-    <script src="/js/app.js" defer></script>
+    <script src="/js/portal.js" defer></script>
   </body>
 </html>
