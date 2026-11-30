@@ -20,8 +20,8 @@ function handleDatabaseError(res, error) {
     });
   }
 
-  // PostgreSQL CHECK constraint violation.
-  if (error.code === "23514") {
+  // Invalid values: CHECK, NOT NULL, invalid type or value too long.
+  if (["23514", "23502", "22001", "22P02"].includes(error.code)) {
     return res.status(400).json({
       message: "One or more values are not allowed.",
     });
