@@ -230,7 +230,7 @@
 
   function statusBadge(status) {
     const styles = {
-      Active: "success", Present: "success", Closed: "neutral", Scheduled: "warning",
+      Active: "success", Present: "success", Closed: "neutral", Finalized: "success", Scheduled: "warning",
       Live: "success", Late: "warning", Absent: "danger", Excused: "info",
       Inactive: "danger", "Not checked-in": "neutral",
     };
@@ -330,7 +330,7 @@
       <td>${escapeHtml(formatDate(session.startsAt))}</td>
       <td>${statusBadge(session.status)}</td>
       <td>${escapeHtml(session.present + session.late)} / ${escapeHtml(session.studentCount)}</td>
-      <td><div class="actions"><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>${session.status !== "Closed" && state.user.role !== "student" ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>` : ""}</div></td>
+      <td><div class="actions"><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>${session.status !== "Closed" && state.user.role !== "student" ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>` : session.status === "Closed" && !session.finalizedAt && state.user.role !== "student" ? `<button class="btn btn-ghost btn-sm" data-action="finalize-session" data-id="${session.id}">Finalize</button>` : session.finalizedAt ? statusBadge("Finalized") : ""}</div></td>
     </tr>`);
     const action = state.user.role === "student" ? "" : `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>`;
     return `${heading("Sessions", "Class sessions and their attendance status.", action)}
@@ -373,7 +373,7 @@
       <td>${escapeHtml(record.source)}</td>
       <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
     </tr>`);
-    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>`;
+    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
       <div class="grid stats-grid session-summary">
         ${statCard("Students", records.length, "users", "Active group roster")}
@@ -817,11 +817,21 @@
     }
   }
 
+  function openFinalizeForm(id) {
+    showModal(`
+      <form class="modal" data-form="finalize" data-id="${id}">
+        <div class="modal-head"><div><div class="eyebrow">ATTENDANCE FINALIZATION</div><h2 class="h2">Finalize session</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <p class="muted small">All remaining “Not checked-in” records will become Absent. This is a separate, audited action and cannot be undone from the interface.</p>
+        <label class="field-label" for="form-finalize-reason">Finalization reason</label>
+        <textarea id="form-finalize-reason" name="reason" required minlength="5" maxlength="500" placeholder="Confirm why remaining attendance is being finalized."></textarea>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Finalize attendance</button></div>
+      </form>`);
+  }
   async function closeSession(id) {
-    if (!window.confirm("Close this session? Students who have not checked in will be marked Absent.")) return;
+    if (!window.confirm("Close this session? Students who have not checked in will remain unresolved until you explicitly finalize attendance.")) return;
     try {
       const result = await api(`/api/attendance/sessions/${id}/close`, { method: "POST" });
-      toast(`Session closed. ${result.markedAbsent} students marked absent.`);
+      toast(`Session closed. ${result.pendingAttendance} attendance records remain pending.`);
       await navigate("sessions");
     } catch (error) {
       toast(error.message, true);
@@ -883,6 +893,14 @@
         return;
       }
 
+      if (form.dataset.form === "finalize") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        const result = await api(`/api/attendance/sessions/${form.dataset.id}/finalize`, { method: "POST", body: JSON.stringify(data) });
+        closeModal();
+        toast(`Attendance finalized. ${result.markedAbsent} students marked absent.`);
+        await navigate("sessions");
+        return;
+      }
       if (form.dataset.form === "profile") {
         const data = Object.fromEntries(new FormData(form).entries());
         const result = await api("/api/profile", { method: "PATCH", body: JSON.stringify(data) });
@@ -959,6 +977,7 @@
     if (action === "create-session") openSessionForm();
     if (action === "open-session") await openSession(id);
     if (action === "close-session") await closeSession(id);
+    if (action === "finalize-session") openFinalizeForm(id);
     if (action === "correct-attendance") {
       const record = state.currentSession?.records.find((item) => Number(item.id) === Number(id));
       if (record) openCorrectionForm(record);
