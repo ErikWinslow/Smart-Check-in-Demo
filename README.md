@@ -8,7 +8,7 @@ Smart Check-In is an Academy workspace for students, lecturers and staff. This b
 
 | Workspace | Main capabilities |
 |---|---|
-| Staff | Academy overview; CRUD for students, lecturers, groups and courses; user-account provisioning; session management; attendance corrections; group reports; audit history |
+| Staff | Academy overview; CRUD for students, lecturers, groups and courses; user-account provisioning; session management; attendance corrections; three-absence retention follow-ups; group reports; audit history |
 | Lecturer | Assigned groups; sessions for assigned groups; attendance review and corrections with a reason; own profile |
 | Student | Personal overview; camera-based QR check-in; own attendance history; personal profile and avatar |
 
@@ -226,7 +226,8 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 | GET | `/api/attendance/mine` | Read own Student attendance |
 | GET | `/api/reports/groups/:id` | Read a group report |
 | GET | `/api/reports/groups/:id.csv` | Export a group report |
-| GET | `/api/analytics/overview` | Staff: read PostgreSQL-backed attendance analytics |
+| GET | `/api/analytics/overview` | Staff: read PostgreSQL-backed attendance analytics and open retention follow-ups |
+| POST | `/api/analytics/follow-ups/:id/resolve` | Staff: resolve a retention follow-up and audit the action |
 | GET | `/api/audit` | Staff: read audit events |
 
 Attendance records and corrections are stored in PostgreSQL. Closing a session does not automatically mark pending students absent; a separate finalization action is required and audited. Manual attendance corrections write the actor, old status, new status, reason and timestamp to `audit_events`. Audit rows cannot be updated or deleted through the database trigger.
@@ -241,6 +242,8 @@ Attendance records and corrections are stored in PostgreSQL. Closing a session d
 6. The Lecturer's roster refreshes automatically while the QR screen is open.
 
 Camera access requires a secure browser context. `localhost` works for desktop development; mobile devices must open the application through HTTPS. The browser does not expose the Wi-Fi SSID to ordinary web applications. To restrict check-in to the Academy network, configure `CHECKIN_ALLOWED_CIDRS` with the Academy's public IPv4 address or CIDR ranges. With this setting empty, local development check-in is allowed without a network restriction; the API reports that network verification is not configured. The QR scanner uses camera access plus a QR decoder; if the CDN cannot load, scanning cannot start.
+
+After each attendance finalization, the server checks each student's three most recent finalized sessions. Three consecutive `Absent` records create one open `retention_followups` item for Staff. Staff can resolve it from Analytics; the resolution is recorded in the audit log.
 
 The live roster currently refreshes by short polling (approximately six seconds), not a WebSocket connection.
 
@@ -295,6 +298,6 @@ The following still require end-to-end verification or further implementation be
 - Complete the actual Lunacy UI Sketch update and visual QA. The application code and this screen inventory are updated, but the binary `.free` source design file is not stored in this repository.
 - Full integration tests against a fresh PostgreSQL instance and role-specific test accounts, including camera scanning on physical iOS and Android devices over HTTPS.
 - Decide whether to replace six-second roster polling with WebSockets for larger live classes.
-- Implement follow-up workflow for repeated absences and any external Core Engine / Retention Radar integration; no connected service or API contract exists in this repository yet.
+- Connect the local retention-follow-up queue to an external Core Engine / Retention Radar service once that service's API contract and credentials are supplied; the current app records and surfaces follow-up tasks internally.
 - Production-grade avatar content validation and deployment storage strategy.
 - Additional CRUD auditing and tests for delete/modify edge cases.
