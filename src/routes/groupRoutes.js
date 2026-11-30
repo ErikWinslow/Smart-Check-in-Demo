@@ -2,6 +2,8 @@ const express = require("express");
 const pool = require("../db/pool");
 const { handleDatabaseError } = require("../utils/databaseErrors");
 
+const { requirePermission } = require("../middleware/auth");
+
 const router = express.Router();
 
 async function findLecturerId(name) {
@@ -21,6 +23,7 @@ async function getGroupById(id) {
   const result = await pool.query(
     `SELECT
        groups.id::int AS id,
+       groups.lecturer_id::int AS "lecturerId",
        groups.group_code AS "groupId",
        groups.program,
        COUNT(students.id)::int AS "studentCount",
@@ -30,7 +33,7 @@ async function getGroupById(id) {
      LEFT JOIN students ON students.group_id = groups.id
      LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
      WHERE groups.id = $1
-     GROUP BY groups.id::int AS id, lecturers.full_name`,
+     GROUP BY groups.id, lecturers.full_name`,
     [id]
   );
 
@@ -38,11 +41,14 @@ async function getGroupById(id) {
 }
 
 // READ: GET /api/groups
-router.get("/", async (req, res) => {
+router.get("/", requirePermission("groups:read", "groups:read:assigned"), async (req, res) => {
   try {
+    const scope = req.user.role === "lecturer" ? "WHERE groups.lecturer_id = $1" : "";
+    const values = req.user.role === "lecturer" ? [req.user.lecturerId] : [];
     const result = await pool.query(
       `SELECT
          groups.id::int AS id,
+         groups.lecturer_id::int AS "lecturerId",
          groups.group_code AS "groupId",
          groups.program,
          COUNT(students.id)::int AS "studentCount",
@@ -51,8 +57,10 @@ router.get("/", async (req, res) => {
        FROM groups
        LEFT JOIN students ON students.group_id = groups.id
        LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
-       GROUP BY groups.id::int AS id, lecturers.full_name
-       ORDER BY groups.id`
+       ${scope}
+       GROUP BY groups.id, lecturers.full_name
+       ORDER BY groups.id`,
+      values
     );
 
     res.status(200).json(result.rows);
@@ -62,7 +70,7 @@ router.get("/", async (req, res) => {
 });
 
 // READ: GET /api/groups/1
-router.get("/:id", async (req, res) => {
+router.get("/:id", requirePermission("groups:read", "groups:read:assigned"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
@@ -76,6 +84,11 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ message: "Group not found." });
     }
 
+    if (req.user.role === "lecturer" &&
+      Number(group.lecturerId) !== Number(req.user.lecturerId)) {
+      return res.status(403).json({ message: "You can view only your assigned groups." });
+    }
+
     res.status(200).json(group);
   } catch (error) {
     handleDatabaseError(res, error);
@@ -83,7 +96,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // CREATE: POST /api/groups
-router.post("/", async (req, res) => {
+router.post("/", requirePermission("groups:write"), async (req, res) => {
   const { groupId, program, lecturer } = req.body || {};
 
   if (typeof groupId !== "string" || !groupId.trim()) {
@@ -120,7 +133,7 @@ router.post("/", async (req, res) => {
 });
 
 // UPDATE: PATCH /api/groups/1
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
@@ -208,7 +221,7 @@ router.patch("/:id", async (req, res) => {
 });
 
 // DELETE: a group cannot be removed while students are assigned to it.
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requirePermission("groups:write"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
