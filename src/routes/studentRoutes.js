@@ -28,48 +28,49 @@ async function getStudentById(id) {
 }
 
 // READ: GET /api/students
-router.get("/", requirePermission("students:read"), async (req, res) => {
+router.get("/", requirePermission("students:read", "students:read:assigned"), async (req, res) => {
   try {
+    const lecturerScope = req.user.role === "lecturer" ? req.user.lecturerId : null;
     const result = await pool.query(
       `SELECT
          students.id::int AS id,
          students.full_name AS name,
          students.student_code AS "studentId",
-         COALESCE(groups.group_code, 'Unassigned') AS "group",
+         COALESCE(groups.group_code, 'Unassigned') AS group,
          students.email,
          students.status
        FROM students
        LEFT JOIN groups ON groups.id = students.group_id
-       ORDER BY students.id`
+       WHERE ($1::bigint IS NULL OR groups.lecturer_id = $1)
+       ORDER BY students.id`,
+      [lecturerScope]
     );
-
     res.status(200).json(result.rows);
   } catch (error) {
     handleDatabaseError(res, error);
   }
 });
-
 // READ: GET /api/students/1
-router.get("/:id", requirePermission("students:read"), async (req, res) => {
+router.get("/:id", requirePermission("students:read", "students:read:assigned"), async (req, res) => {
   const id = Number(req.params.id);
-
   if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Student ID must be a positive number." });
   }
-
   try {
     const student = await getStudentById(id);
-
-    if (!student) {
-      return res.status(404).json({ message: "Student not found." });
+    if (!student) return res.status(404).json({ message: "Student not found." });
+    if (req.user.role === "lecturer") {
+      const access = await pool.query(
+        "SELECT 1 FROM students JOIN groups ON groups.id = students.group_id WHERE students.id = $1 AND groups.lecturer_id = $2",
+        [id, req.user.lecturerId]
+      );
+      if (access.rowCount === 0) return res.status(403).json({ message: "You can view only students in your assigned groups." });
     }
-
     res.status(200).json(student);
   } catch (error) {
     handleDatabaseError(res, error);
   }
 });
-
 // CREATE: POST /api/students
 router.post("/", requirePermission("students:write"), async (req, res) => {
   const { name, studentId, group, email } = req.body || {};
