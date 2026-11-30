@@ -1026,7 +1026,9 @@
   });
 
   modal.addEventListener("click", (event) => {
-    if (event.target === modal) closeModal();
+    if (event.target === modal || event.target.closest('[data-action="close-modal"]')) {
+      closeModal();
+    }
   });
 
   async function boot() {
