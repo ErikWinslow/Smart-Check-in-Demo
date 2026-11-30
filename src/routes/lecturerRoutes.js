@@ -5,6 +5,8 @@ const {
   createHttpError,
 } = require("../utils/databaseErrors");
 
+const { requirePermission } = require("../middleware/auth");
+
 const router = express.Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -90,7 +92,7 @@ async function syncLecturerGroups(client, lecturerId, groupsValue) {
 }
 
 // READ: GET /api/lecturers
-router.get("/", async (req, res) => {
+router.get("/", requirePermission("lecturers:read"), async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -116,7 +118,7 @@ router.get("/", async (req, res) => {
 });
 
 // READ: GET /api/lecturers/1
-router.get("/:id", async (req, res) => {
+router.get("/:id", requirePermission("lecturers:read", "lecturers:read:own"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
@@ -130,6 +132,10 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ message: "Lecturer not found." });
     }
 
+    if (req.user.role === "lecturer" && Number(req.user.lecturerId) !== id) {
+      return res.status(403).json({ message: "You can view only your own lecturer profile." });
+    }
+
     res.status(200).json(lecturer);
   } catch (error) {
     handleDatabaseError(res, error);
@@ -137,7 +143,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // CREATE: POST /api/lecturers
-router.post("/", async (req, res) => {
+router.post("/", requirePermission("lecturers:write"), async (req, res) => {
   const { name, email, groups } = req.body || {};
 
   if (typeof name !== "string" || !name.trim()) {
@@ -186,7 +192,7 @@ router.post("/", async (req, res) => {
 });
 
 // UPDATE: PATCH /api/lecturers/1
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", requirePermission("lecturers:write"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
@@ -286,7 +292,7 @@ router.patch("/:id", async (req, res) => {
 
 // DELETE: DELETE /api/lecturers/1
 // Assigned groups remain; their lecturer_id becomes NULL automatically.
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requirePermission("lecturers:write"), async (req, res) => {
   const id = Number(req.params.id);
 
   if (!Number.isSafeInteger(id) || id <= 0) {
