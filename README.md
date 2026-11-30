@@ -1,140 +1,209 @@
-# Smart Check-in — учебный REST CRUD
+# Smart Check-in — PostgreSQL CRUD
 
-В проекте есть интерфейс Smart Check-in и простой Backend на Node.js + Express. База данных **не используется**: записи хранятся в JavaScript-массивах и сбрасываются после перезапуска сервера.
+Smart Check-in — учебный проект на Node.js, Express и PostgreSQL. Основные записи Students, Groups и Lecturers теперь сохраняются в настоящей базе данных и не пропадают после перезапуска сервера.
+
+## Что подключено к PostgreSQL
+
+- **Students** — создание, просмотр списка и одной записи, частичное обновление и удаление.
+- **Groups** — полный CRUD. Количество студентов вычисляется запросом к базе данных.
+- **Lecturers** — полный CRUD. Назначенные группы хранятся через связь с таблицей Groups.
+
+Ключевые правила проверяются на двух уровнях: в Express и ограничениями самой базы данных. Email и Student ID уникальны без учёта регистра. Нельзя удалить группу, пока в ней есть студенты. При удалении преподавателя его группы сохраняются, но становятся неназначенными.
 
 ## Запуск на Ubuntu
 
+### 1. Перейди на ветку с PostgreSQL
+
+Если проект уже клонирован и подключён к GitHub:
+
+```bash
+git fetch origin
+git switch --track origin/feature/postgresql-crud
+```
+
+Если локальная ветка уже создана:
+
+```bash
+git pull
+```
+
+### 2. Установи зависимости
+
 ```bash
 npm install
+```
+
+### 3. Создай файл настроек
+
+```bash
+cp .env.example .env
+nano .env
+```
+
+Укажи пароль пользователя PostgreSQL `student` — тот, который ты только что установил:
+
+```env
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_NAME=ecommerce
+DB_USER=student
+DB_PASSWORD=ТВОЙ_ЛОКАЛЬНЫЙ_ПАРОЛЬ
+```
+
+Не добавляй кавычки вокруг значений и не отправляй файл `.env` в GitHub. Он уже исключён через `.gitignore`.
+
+### 4. Создай таблицы и начальные записи
+
+```bash
+npm run db:setup
+```
+
+Команда выполняет:
+
+1. `db/schema.sql` — создаёт таблицы, внешние ключи, ограничения и индексы.
+2. `db/seed.sql` — добавляет демонстрационных студентов, группы и преподавателей.
+
+Начальные данные можно добавлять повторно: существующие записи не дублируются.
+
+### 5. Запусти сервер
+
+```bash
 npm start
 ```
 
-Открой `http://localhost:3000`. Для разработки с автоматическим перезапуском используй `npm run dev`.
+Открой сайт: http://localhost:3000
 
-## Структура проекта
+Проверка подключения к БД: http://localhost:3000/api/health
 
-```text
-smart_checkin_lecturers_crud/
-├── public/
-│   ├── index.html
-│   ├── css/styles.css
-│   └── js/
-│       ├── app.js
-│       └── api/
-│           ├── studentsApi.js
-│           ├── groupsApi.js
-│           └── lecturersApi.js
-├── src/
-│   ├── data/
-│   │   ├── students.js
-│   │   ├── groups.js
-│   │   └── lecturers.js
-│   └── routes/
-│       ├── studentRoutes.js
-│       ├── groupRoutes.js
-│       └── lecturerRoutes.js
-├── docs/
-│   ├── students-api.http
-│   ├── groups-api.http
-│   ├── lecturers-api.http
-│   └── Smart Check-in CRUD.postman_collection.json
-├── server.js
-└── package.json
+Ожидаемый ответ:
+
+```json
+{
+  "status": "ok",
+  "database": "connected"
+}
 ```
 
-## Как читать код
+## Структура backend
 
-Чтобы понять, как работает один ресурс, проследи его путь в таком порядке:
+```text
+src/
+├── db/
+│   └── pool.js                # Пул подключений PostgreSQL
+├── routes/
+│   ├── studentRoutes.js       # Students CRUD
+│   ├── groupRoutes.js         # Groups CRUD
+│   └── lecturerRoutes.js      # Lecturers CRUD
+└── utils/
+    └── databaseErrors.js      # Преобразование ошибок БД в HTTP-ответы
 
-1. `src/data/lecturers.js` — обычный массив с начальными данными.
-2. `src/routes/lecturerRoutes.js` — пять REST-маршрутов. Здесь читаем и меняем массив.
-3. `server.js` — подключает маршруты к адресу `/api/lecturers`.
-4. `public/js/api/lecturersApi.js` — браузер отправляет HTTP-запросы через `fetch`.
-5. `public/js/app.js` — связывает форму и таблицу с методами `LecturerApi`.
+db/
+├── schema.sql                 # Структура таблиц
+└── seed.sql                   # Начальные данные
 
-Пример потока создания: форма Admin → `LecturerApi.create()` → `POST /api/lecturers` → маршрут Express → `lecturers.push()` → JSON-ответ → обновление таблицы.
+scripts/
+└── setupDatabase.js           # npm run db:setup
+
+public/
+├── css/
+└── js/
+    ├── api/                   # Fetch-клиенты для REST API
+    └── app.js                 # Существующий интерфейс
+```
+
+## Связи таблиц
+
+- Один преподаватель может вести несколько групп.
+- У одной группы может быть один преподаватель.
+- Одна группа может содержать много студентов.
+- У студента может быть одна группа или статус Unassigned.
+
+`students.group_id` ссылается на `groups.id`.
+`groups.lecturer_id` ссылается на `lecturers.id`.
 
 ## REST API
 
-### Students
+Для каждого из трёх ресурсов доступны пять маршрутов:
 
 | Метод | Endpoint | Действие |
 |---|---|---|
-| GET | `/api/students` | Все студенты |
-| GET | `/api/students/:id` | Один студент |
+| GET | `/api/students` | Получить всех студентов |
+| GET | `/api/students/:id` | Получить одного студента |
 | POST | `/api/students` | Создать студента |
-| PATCH | `/api/students/:id` | Изменить поля |
+| PATCH | `/api/students/:id` | Обновить поля студента |
 | DELETE | `/api/students/:id` | Удалить студента |
-
-### Groups
-
-| Метод | Endpoint | Действие |
-|---|---|---|
-| GET | `/api/groups` | Все группы |
-| GET | `/api/groups/:id` | Одна группа |
+| GET | `/api/groups` | Получить все группы |
+| GET | `/api/groups/:id` | Получить одну группу |
 | POST | `/api/groups` | Создать группу |
-| PATCH | `/api/groups/:id` | Изменить поля |
+| PATCH | `/api/groups/:id` | Обновить группу |
 | DELETE | `/api/groups/:id` | Удалить группу |
-
-### Lecturers
-
-| Метод | Endpoint | Действие |
-|---|---|---|
-| GET | `/api/lecturers` | Все преподаватели |
-| GET | `/api/lecturers/:id` | Один преподаватель |
+| GET | `/api/lecturers` | Получить всех преподавателей |
+| GET | `/api/lecturers/:id` | Получить преподавателя |
 | POST | `/api/lecturers` | Создать преподавателя |
-| PATCH | `/api/lecturers/:id` | Изменить поля |
+| PATCH | `/api/lecturers/:id` | Обновить преподавателя |
 | DELETE | `/api/lecturers/:id` | Удалить преподавателя |
 
-Пример `POST /api/lecturers`:
+### Пример создания студента
+
+`POST /api/students`
+
+```json
+{
+  "name": "Robert Taylor",
+  "studentId": "ST-250",
+  "group": "JS-02",
+  "email": "robert.taylor@student.academy"
+}
+```
+
+### Пример обновления студента
+
+`PATCH /api/students/1`
+
+```json
+{
+  "group": "JS-03",
+  "status": "Inactive"
+}
+```
+
+### Пример создания группы
+
+`POST /api/groups`
+
+```json
+{
+  "groupId": "WD-01",
+  "program": "Web Development",
+  "lecturer": "John Doe"
+}
+```
+
+### Пример создания преподавателя
+
+`POST /api/lecturers`
 
 ```json
 {
   "name": "Maria Green",
   "email": "maria@academy.edu",
-  "groups": "WD-01, JS-04"
+  "groups": "Unassigned"
 }
 ```
 
-Пример `PATCH /api/lecturers/1`:
-
-```json
-{
-  "status": "Inactive"
-}
-```
-
-Для преподавателей проверяются обязательные имя и email, формат email, уникальность email и допустимые статусы `Active` / `Inactive`.
-
-## Проверка запросов
-
-- Импортируй `docs/Smart Check-in CRUD.postman_collection.json` в Postman.
-- Или открой `docs/lecturers-api.http` в VS Code с расширением REST Client.
-
-Для проверки ошибок попробуй создать двух преподавателей с одним email (ожидается `409 Conflict`), запросить ID `999` (ожидается `404 Not Found`) или отправить пустое имя (ожидается `400 Bad Request`).
+Чтобы назначить преподавателю несколько существующих групп, передай их коды через запятую, например `"groups": "WD-01, JS-04"`. Группа не может быть одновременно назначена двум преподавателям.
 
 ## HTTP-статусы
 
-- `200 OK` — чтение, изменение или удаление выполнено.
+- `200 OK` — чтение, обновление или удаление успешно.
 - `201 Created` — запись создана.
 - `400 Bad Request` — неверные данные или ID.
 - `404 Not Found` — запись не найдена.
-- `409 Conflict` — email уже используется.
+- `409 Conflict` — дубликат или нарушение связи между записями.
+- `500 Internal Server Error` — внутренняя ошибка сервера или базы данных.
 
-## Важные ограничения учебной версии
+## Важно
 
-- Данные существуют только в памяти процесса Node.js и сбрасываются при перезапуске.
-- Авторизация и права доступа пока не реализованы.
-- Удаление преподавателя пока не проверяет, назначен ли он на существующие группы или занятия.
-- Это учебный CRUD, а не production-система посещаемости.
+PostgreSQL сейчас используется для Students, Groups и Lecturers. Разделы Classes, Attendance, Analytics и Audit Log пока содержат демонстрационные данные интерфейса и ещё не являются полноценными DB-backed модулями.
 
-
-## Анимации интерфейса
-
-Визуальные эффекты находятся отдельно от бизнес-логики:
-
-- `public/css/animations.css` — анимации, плавные переходы, состояния наведения и нажатия.
-- `public/js/animations.js` — добавляет анимации к новым элементам после переключения разделов и открытия окон.
-
-Анимированы появление содержимого, карточки статистики, кнопки и навигация, графики и прогресс-бары, таблицы, модальные окна, уведомления, QR-дисплей и экран успешной отметки. Учитывается системная настройка уменьшения движения (`prefers-reduced-motion`).
-# Smart-Check-in-Demo
+Анимации находятся отдельно: `public/css/animations.css` и `public/js/animations.js`.
