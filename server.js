@@ -16,6 +16,7 @@ const userRoutes = require("./src/routes/userRoutes");
 const attendanceRoutes = require("./src/routes/attendanceRoutes");
 const reportRoutes = require("./src/routes/reportRoutes");
 const auditRoutes = require("./src/routes/auditRoutes");
+const courseRoutes = require("./src/routes/courseRoutes");
 const { requireAuth } = require("./src/middleware/auth");
 
 const app = express();
@@ -85,6 +86,7 @@ app.use("/api/users", userRoutes);
 // Protected Academy API. Route modules enforce role permissions and data scope.
 app.use("/api/students", requireAuth, studentRoutes);
 app.use("/api/groups", requireAuth, groupRoutes);
+app.use("/api/courses", requireAuth, courseRoutes);
 app.use("/api/lecturers", requireAuth, lecturerRoutes);
 app.use("/api/attendance", requireAuth, attendanceRoutes);
 app.use("/api/reports", requireAuth, reportRoutes);
