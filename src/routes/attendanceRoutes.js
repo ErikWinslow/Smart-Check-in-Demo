@@ -12,6 +12,7 @@ async function getSessionScope(sessionId) {
        sessions.group_id::int AS "groupId",
        sessions.lecturer_id::int AS "lecturerId",
        sessions.status,
+       sessions.finalized_at AS "finalizedAt",
        groups.group_code AS "groupCode",
        groups.lecturer_id::int AS "assignedLecturerId"
      FROM attendance_sessions AS sessions
@@ -86,6 +87,7 @@ router.get("/sessions", requirePermission(
          sessions.starts_at AS "startsAt",
          sessions.ends_at AS "endsAt",
          sessions.status,
+         sessions.finalized_at AS "finalizedAt",
          sessions.qr_rotation_seconds AS "qrRotationSeconds",
          groups.id::int AS "groupId",
          groups.group_code AS "groupCode",
