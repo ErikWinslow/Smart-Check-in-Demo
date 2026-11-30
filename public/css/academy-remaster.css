@@ -653,3 +653,7 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   .checkin-success-card > .btn { grid-column: 1 / -1; width: 100%; }
   .scan-camera-frame, .scan-camera-frame video { min-height: 260px; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-pill i { animation: none !important; }
+}
