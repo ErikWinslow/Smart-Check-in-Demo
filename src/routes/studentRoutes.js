@@ -36,7 +36,7 @@ router.get("/", requirePermission("students:read", "students:read:assigned"), as
          students.id::int AS id,
          students.full_name AS name,
          students.student_code AS "studentId",
-         COALESCE(groups.group_code, 'Unassigned') AS group,
+         COALESCE(groups.group_code, 'Unassigned') AS "group",
          students.email,
          students.status
        FROM students
