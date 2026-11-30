@@ -8,15 +8,25 @@ pg_lsclusters
 
 В колонке Status должен быть статус `online`.
 
-## Убедиться, что пользователь может подключиться
+## Создать отдельную базу проекта
+
+Не будем использовать `ecommerce`, чтобы не смешивать данные разных проектов. Один раз выполни:
+
+```bash
+sudo -u postgres createdb -O student smart_checkin
+```
+
+Если PostgreSQL сообщает, что база уже существует, повторно создавать её не нужно.
+
+## Проверить подключение
 
 ```bash
 psql -h 127.0.0.1 -p 5432 -U student -d smart_checkin
 ```
 
-После ввода пароля ожидается приглашение `ecommerce=>`.
+После ввода пароля ожидается приглашение `smart_checkin=>`.
 
-## Создать отдельную базу проекта\n\nНе будем использовать `ecommerce`, чтобы не смешивать данные разных проектов. Один раз выполни:\n\n```bash\nsudo -u postgres createdb -O student smart_checkin\n```\n\nЕсли PostgreSQL сообщает, что база уже существует, переходи к следующему шагу.\n\n## Подготовить Smart Check-in
+## Подготовить Smart Check-in
 
 В корне проекта:
 
@@ -33,13 +43,13 @@ npm start
 ## Проверить таблицы вручную
 
 ```bash
-psql -h 127.0.0.1 -p 5432 -U student -d ecommerce
+psql -h 127.0.0.1 -p 5432 -U student -d smart_checkin
 ```
 
 Внутри psql:
 
 ```sql
-\\dt
+\dt
 SELECT * FROM lecturers;
 SELECT * FROM groups;
 SELECT * FROM students;
@@ -48,7 +58,7 @@ SELECT * FROM students;
 Завершить psql:
 
 ```sql
-\\q
+\q
 ```
 
 Скрипт `npm run db:setup` выполняет `db/schema.sql` и `db/seed.sql`. Он не удаляет существующие таблицы и не очищает существующие записи.
