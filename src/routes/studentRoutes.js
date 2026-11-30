@@ -227,7 +227,15 @@ router.patch("/:id", requirePermission("students:write"), async (req, res) => {
       return res.status(404).json({ message: "Student not found." });
     }
 
-    res.status(200).json(await getStudentById(id));
+    const updatedStudent = await getStudentById(id);
+    await pool.query(
+      `UPDATE app_users
+       SET email = $1, full_name = $2, updated_at = NOW()
+       WHERE student_id = $3`,
+      [updatedStudent.email, updatedStudent.name, id]
+    );
+
+    res.status(200).json(updatedStudent);
   } catch (error) {
     handleDatabaseError(res, error);
   }
