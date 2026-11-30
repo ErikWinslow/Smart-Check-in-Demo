@@ -1,0 +1,13 @@
+{
+  "name": "smart-checkin-lecturers-crud",
+  "version": "2.2.0",
+  "description": "Smart Check-in learning project with REST CRUD and animated interface",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

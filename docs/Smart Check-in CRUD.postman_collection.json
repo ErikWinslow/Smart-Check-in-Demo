@@ -1,0 +1,201 @@
+{
+  "info": {
+    "name": "Smart Check-in — Students, Groups and Lecturers CRUD",
+    "description": "REST API requests for the in-memory CRUD learning project.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Read all students",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:3000/api/students"
+      }
+    },
+    {
+      "name": "Read one student",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:3000/api/students/1"
+      }
+    },
+    {
+      "name": "Create student",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Robert Taylor\",\n  \"studentId\": \"ST-250\",\n  \"group\": \"JS-02\",\n  \"email\": \"robert.taylor@student.academy\"\n}"
+        },
+        "url": "http://localhost:3000/api/students"
+      }
+    },
+    {
+      "name": "Update student",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"group\": \"JS-03\"\n}"
+        },
+        "url": "http://localhost:3000/api/students/1"
+      }
+    },
+    {
+      "name": "Delete student",
+      "request": {
+        "method": "DELETE",
+        "url": "http://localhost:3000/api/students/1"
+      }
+    },
+    {
+      "name": "Groups",
+      "item": [
+        {
+          "name": "Read all groups",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:3000/api/groups"
+          }
+        },
+        {
+          "name": "Read one group",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:3000/api/groups/1"
+          }
+        },
+        {
+          "name": "Create group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"groupId\": \"WD-01\",\n  \"program\": \"Web Development\",\n  \"lecturer\": \"John Doe\"\n}"
+            },
+            "url": "http://localhost:3000/api/groups"
+          }
+        },
+        {
+          "name": "Update group",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lecturer\": \"Anna Smith\"\n}"
+            },
+            "url": "http://localhost:3000/api/groups/1"
+          }
+        },
+        {
+          "name": "Delete group",
+          "request": {
+            "method": "DELETE",
+            "url": "http://localhost:3000/api/groups/4"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lecturers",
+      "item": [
+        {
+          "name": "Get all lecturers",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:3000/api/lecturers"
+          }
+        },
+        {
+          "name": "Get one lecturer",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:3000/api/lecturers/1"
+          }
+        },
+        {
+          "name": "Create lecturer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Maria Green\",\n  \"email\": \"maria@academy.edu\",\n  \"groups\": \"WD-01, JS-04\"\n}"
+            },
+            "url": "http://localhost:3000/api/lecturers"
+          }
+        },
+        {
+          "name": "Update lecturer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"groups\": \"JS-02, JS-03, WD-01\"\n}"
+            },
+            "url": "http://localhost:3000/api/lecturers/1"
+          }
+        },
+        {
+          "name": "Deactivate lecturer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Inactive\"\n}"
+            },
+            "url": "http://localhost:3000/api/lecturers/2"
+          }
+        },
+        {
+          "name": "Delete lecturer",
+          "request": {
+            "method": "DELETE",
+            "url": "http://localhost:3000/api/lecturers/4"
+          }
+        }
+      ]
+    }
+  ]
+}

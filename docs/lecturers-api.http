@@ -1,0 +1,36 @@
+@baseUrl = http://localhost:3000
+
+### Get all lecturers
+GET {{baseUrl}}/api/lecturers
+
+### Get one lecturer
+GET {{baseUrl}}/api/lecturers/1
+
+### Create a lecturer
+POST {{baseUrl}}/api/lecturers
+Content-Type: application/json
+
+{
+  "name": "Maria Green",
+  "email": "maria@academy.edu",
+  "groups": "WD-01, JS-04"
+}
+
+### Update a lecturer
+PATCH {{baseUrl}}/api/lecturers/1
+Content-Type: application/json
+
+{
+  "groups": "JS-02, JS-03, WD-01"
+}
+
+### Deactivate a lecturer
+PATCH {{baseUrl}}/api/lecturers/2
+Content-Type: application/json
+
+{
+  "status": "Inactive"
+}
+
+### Delete a lecturer (use an ID that exists)
+DELETE {{baseUrl}}/api/lecturers/4

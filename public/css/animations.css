@@ -1,0 +1,164 @@
+/* Motion layer for Smart Check-in 2.2 */
+:root {
+  --motion-fast: 160ms;
+  --motion-normal: 260ms;
+  --motion-smooth: cubic-bezier(.2, .75, .25, 1);
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: radial-gradient(ellipse at 82% -12%, rgba(108,62,166,.16), transparent 38%), var(--bg);
+}
+
+/* Brand, navigation and interactive controls */
+.brand-mark {
+  position: relative;
+  isolation: isolate;
+  transition: transform var(--motion-normal) var(--motion-smooth), box-shadow var(--motion-normal) ease;
+  animation: brandBreathe 5s ease-in-out infinite;
+}
+.brand-mark::after {
+  content: ""; position: absolute; inset: -5px; z-index: -1;
+  border: 1px solid rgba(167,139,250,.25); border-radius: 15px;
+  opacity: 0; animation: brandHalo 4s ease-out infinite;
+}
+.brand:hover .brand-mark { transform: rotate(-7deg) scale(1.06); box-shadow: 0 10px 30px rgba(124,58,237,.42); }
+.nav-item {
+  position: relative; overflow: hidden;
+  transition: color var(--motion-fast) ease, background var(--motion-fast) ease, transform var(--motion-fast) var(--motion-smooth);
+}
+.nav-item::before {
+  content: ""; position: absolute; top: 9px; bottom: 9px; left: 0; width: 3px;
+  border-radius: 0 4px 4px 0; background: var(--accent);
+  transform: scaleY(0); transition: transform var(--motion-normal) var(--motion-smooth);
+}
+.nav-item.active::before { transform: scaleY(1); }
+.nav-item:hover { transform: translateX(3px); }
+.icon-btn, .tab, .badge, .field, .select, textarea, .student-nav button,
+.quick-card, .stat-card, .card, .student-card, .student-stat, .flow-box, .qr-demo, .table-wrap {
+  transition: background-color var(--motion-normal) ease, border-color var(--motion-normal) ease,
+    box-shadow var(--motion-normal) ease, color var(--motion-normal) ease,
+    transform var(--motion-normal) var(--motion-smooth);
+}
+.icon-btn:hover { transform: translateY(-2px) rotate(-3deg); box-shadow: 0 7px 20px rgba(0,0,0,.22); }
+.icon-btn:active, .tab:active, .student-nav button:active { transform: scale(.94); }
+
+/* Button hover sheen and press feedback */
+.btn {
+  position: relative; isolation: isolate; overflow: hidden;
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease, transform var(--motion-fast) var(--motion-smooth),
+    box-shadow var(--motion-fast) ease;
+}
+.btn::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 20%, rgba(255,255,255,.16) 48%, transparent 75%);
+  transform: translateX(-130%); transition: transform .55s ease;
+}
+.btn:hover:not(:disabled)::after { transform: translateX(130%); }
+.btn-primary:hover:not(:disabled) { box-shadow: 0 8px 22px rgba(124,58,237,.25); transform: translateY(-2px); }
+.btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(.975); }
+
+/* Cards and dashboard surfaces */
+.stat-card, .card, .quick-card, .student-card, .student-stat, .flow-box { transform: translateZ(0); }
+.stat-card:hover, .card:hover, .quick-card:hover, .student-stat:hover {
+  border-color: #514064; box-shadow: 0 12px 32px rgba(0,0,0,.19), 0 0 0 1px rgba(167,139,250,.035);
+}
+.stat-card:hover, .quick-card:hover, .student-stat:hover { transform: translateY(-4px); }
+.card:hover { transform: translateY(-2px); }
+.stat-icon { transition: transform var(--motion-normal) var(--motion-smooth), border-color var(--motion-normal) ease, background var(--motion-normal) ease; }
+.stat-card:hover .stat-icon { transform: translateY(-2px) rotate(7deg) scale(1.06); border-color: #64478C; background: #282036; }
+.quick-card .ico { transition: transform var(--motion-normal) var(--motion-smooth), color var(--motion-normal) ease; }
+.quick-card:hover .ico { transform: translateY(-3px) rotate(-7deg) scale(1.08); color: #D1B8FF; }
+.badge .dot { animation: dotPulse 2.2s ease-in-out infinite; }
+
+/* Inputs and table rows */
+.field, .select, textarea { transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background var(--motion-fast) ease; }
+.field:focus, .select:focus, textarea:focus {
+  box-shadow: 0 0 0 3px rgba(124,58,237,.17), 0 5px 18px rgba(0,0,0,.12); background: #14121C;
+}
+tbody tr { transition: background-color var(--motion-fast) ease; }
+tbody tr:hover td { color: #F3ECFF; }
+
+/* Charts and progress indicators */
+.chart-bar { transform-origin: bottom center; animation: chartRise .9s var(--motion-smooth) both; }
+.chart-col:nth-child(2) .chart-bar { animation-delay: 70ms; }
+.chart-col:nth-child(3) .chart-bar { animation-delay: 140ms; }
+.chart-col:nth-child(4) .chart-bar { animation-delay: 210ms; }
+.chart-col:nth-child(5) .chart-bar { animation-delay: 280ms; }
+.chart-col:nth-child(6) .chart-bar { animation-delay: 350ms; }
+.chart-col:nth-child(7) .chart-bar { animation-delay: 420ms; }
+.chart-col:nth-child(8) .chart-bar { animation-delay: 490ms; }
+.progress > span {
+  transform: scaleX(0); transform-origin: left center;
+  animation: progressFill 850ms var(--motion-smooth) 120ms both;
+  transition: width .7s var(--motion-smooth); position: relative; overflow: hidden;
+}
+.progress > span::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent);
+  transform: translateX(-100%); animation: progressShine 2.8s ease-in-out 1s infinite;
+}
+.donut { animation: donutPop .75s var(--motion-smooth) both; }
+
+/* Modal and toast feedback */
+.modal-backdrop.open { animation: backdropIn 180ms ease-out both; }
+.modal-backdrop.open .modal { transform-origin: center; animation: modalIn 260ms var(--motion-smooth) both; }
+.toast { will-change: transform, opacity; }
+.toast.show { animation: toastIn 260ms var(--motion-smooth) both; }
+
+/* Student mobile experience */
+.student-viewport {
+  background: radial-gradient(ellipse at 50% -25%, rgba(67,38,96,.72) 0%, transparent 52%), #09090D;
+}
+.student-card { box-shadow: 0 12px 35px rgba(0,0,0,.16); }
+.student-nav button { transition: color var(--motion-fast) ease, transform var(--motion-fast) var(--motion-smooth); }
+.student-nav button:hover { color: #D5BFFF; transform: translateY(-3px); }
+.student-nav button.active .ico { filter: drop-shadow(0 0 7px rgba(167,139,250,.55)); animation: navIconPop 260ms var(--motion-smooth) both; }
+.success-mark { position: relative; animation: successPop 600ms var(--motion-smooth) both; }
+.success-mark::after {
+  content: ""; position: absolute; inset: -7px; border: 1px solid rgba(74,222,128,.25);
+  border-radius: inherit; animation: successRing 1.6s ease-out 350ms both;
+}
+
+/* QR display: motion remains subtle so the code stays readable */
+.qr-demo { animation: qrFloat 5s ease-in-out infinite; }
+.qr-demo:hover { transform: translateY(-4px) scale(1.015); box-shadow: 0 22px 90px rgba(124,58,237,.25); }
+.qr-count .stat-icon svg { animation: gentleSpin 8s linear infinite; }
+.qr-count .progress > span { animation: none; transform: none; }
+.qr-count .progress > span::after { animation: progressShine 2.8s ease-in-out infinite; }
+
+/* JS adds this class when a new page or modal is rendered */
+.motion-in { animation: riseIn 560ms var(--motion-smooth) var(--motion-delay, 0ms) both; }
+[data-motion-row].motion-in { animation-name: rowFadeIn; animation-duration: 360ms; }
+
+@keyframes riseIn { from { opacity: 0; transform: translate3d(0,15px,0) scale(.992); } to { opacity: 1; transform: translate3d(0,0,0) scale(1); } }
+@keyframes rowFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes chartRise { from { transform: scaleY(.04); opacity: .45; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes progressFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes progressShine { 0%,55% { transform: translateX(-110%); } 100% { transform: translateX(110%); } }
+@keyframes donutPop { from { opacity: 0; transform: scale(.82) rotate(-18deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalIn { from { opacity: 0; transform: translateY(13px) scale(.975); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%,14px) scale(.97); } to { opacity: 1; transform: translate(-50%,0) scale(1); } }
+@keyframes brandBreathe { 0%,100% { box-shadow: 0 8px 24px rgba(110,53,198,.25); } 50% { box-shadow: 0 8px 30px rgba(110,53,198,.42); } }
+@keyframes brandHalo { 0% { opacity: .35; transform: scale(.92); } 75%,100% { opacity: 0; transform: scale(1.28); } }
+@keyframes dotPulse { 0%,100% { opacity: 1; } 50% { opacity: .48; } }
+@keyframes navIconPop { from { transform: scale(.78); } to { transform: scale(1); } }
+@keyframes successPop { 0% { opacity: 0; transform: scale(.72); } 68% { opacity: 1; transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes successRing { 0% { opacity: .65; transform: scale(.88); } 100% { opacity: 0; transform: scale(1.3); } }
+@keyframes qrFloat { 0%,100% { box-shadow: 0 16px 80px rgba(124,58,237,.16); } 50% { box-shadow: 0 22px 90px rgba(124,58,237,.28); } }
+@keyframes gentleSpin { to { transform: rotate(360deg); } }
+
+@media (hover: none) {
+  .stat-card:hover, .card:hover, .quick-card:hover, .student-stat:hover, .qr-demo:hover { transform: none; box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important; transition-duration: .01ms !important;
+  }
+  .motion-in { opacity: 1 !important; transform: none !important; }
+}

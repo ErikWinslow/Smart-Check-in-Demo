@@ -1,0 +1,28 @@
+@baseUrl = http://localhost:3000
+
+### Read all groups
+GET {{baseUrl}}/api/groups
+
+### Read one group
+GET {{baseUrl}}/api/groups/1
+
+### Create a group
+POST {{baseUrl}}/api/groups
+Content-Type: application/json
+
+{
+  "groupId": "WD-01",
+  "program": "Web Development",
+  "lecturer": "John Doe"
+}
+
+### Update a group
+PATCH {{baseUrl}}/api/groups/1
+Content-Type: application/json
+
+{
+  "lecturer": "Anna Smith"
+}
+
+### Delete a group
+DELETE {{baseUrl}}/api/groups/4
