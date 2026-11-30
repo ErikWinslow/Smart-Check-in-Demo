@@ -216,12 +216,13 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 | GET | `/api/attendance/sessions/:id/records` | Read a session roster (Staff / assigned Lecturer) |
 | PATCH | `/api/attendance/records/:id` | Correct a status; reason required |
 | POST | `/api/attendance/sessions/:id/close` | Close a session |
+| POST | `/api/attendance/sessions/:id/finalize` | Finalize remaining attendance after close; reason required |
 | GET | `/api/attendance/mine` | Read own Student attendance |
 | GET | `/api/reports/groups/:id` | Read a group report |
 | GET | `/api/reports/groups/:id.csv` | Export a group report |
 | GET | `/api/audit` | Staff: read audit events |
 
-Attendance records and corrections are stored in PostgreSQL. Manual attendance corrections write the actor, old status, new status, reason and timestamp to `audit_events`. Audit rows cannot be updated or deleted through the database trigger.
+Attendance records and corrections are stored in PostgreSQL. Closing a session does not automatically mark pending students absent; a separate finalization action is required and audited. Manual attendance corrections write the actor, old status, new status, reason and timestamp to `audit_events`. Audit rows cannot be updated or deleted through the database trigger.
 
 ## Project structure
 
