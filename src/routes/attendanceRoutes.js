@@ -16,6 +16,7 @@ async function getSessionScope(sessionId) {
        sessions.title,
        sessions.starts_at AS "startsAt",
        sessions.ends_at AS "endsAt",
+       sessions.qr_rotation_seconds AS "qrRotationSeconds",
        sessions.status,
        sessions.finalized_at AS "finalizedAt",
        groups.program,
