@@ -18,6 +18,7 @@
     qrCountdownTimer: null,
     scannerStream: null,
     scanFrameId: null,
+    scanLastAt: 0,
     scannerRunning: false,
     scannerBusy: false,
     barcodeDetector: null,
@@ -613,6 +614,12 @@
       state.scanFrameId = requestAnimationFrame(scanCameraFrame);
       return;
     }
+    const now = performance.now();
+    if (now - state.scanLastAt < 120) {
+      state.scanFrameId = requestAnimationFrame(scanCameraFrame);
+      return;
+    }
+    state.scanLastAt = now;
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const context = canvas.getContext("2d", { willReadFrequently: true });
