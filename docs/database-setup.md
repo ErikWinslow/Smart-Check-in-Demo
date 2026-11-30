@@ -11,12 +11,12 @@ pg_lsclusters
 ## Убедиться, что пользователь может подключиться
 
 ```bash
-psql -h 127.0.0.1 -p 5432 -U student -d ecommerce
+psql -h 127.0.0.1 -p 5432 -U student -d smart_checkin
 ```
 
 После ввода пароля ожидается приглашение `ecommerce=>`.
 
-## Подготовить Smart Check-in
+## Создать отдельную базу проекта\n\nНе будем использовать `ecommerce`, чтобы не смешивать данные разных проектов. Один раз выполни:\n\n```bash\nsudo -u postgres createdb -O student smart_checkin\n```\n\nЕсли PostgreSQL сообщает, что база уже существует, переходи к следующему шагу.\n\n## Подготовить Smart Check-in
 
 В корне проекта:
 
