@@ -477,3 +477,179 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   .analytics-chart { gap: 5px; padding-left: 4px; padding-right: 4px; }
   .analytics-bar-track { width: min(100%,25px); }
 }
+
+
+/* --------------------------------------------------------------------------
+   Rotating QR check-in flow — Lecturer display and Student camera scanner
+   -------------------------------------------------------------------------- */
+.qr-session-grid {
+  display: grid;
+  grid-template-columns: minmax(320px,.92fr) minmax(380px,1.08fr);
+  gap: 18px;
+  align-items: start;
+}
+.qr-stage-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 590px;
+  padding: 25px;
+  background:
+    radial-gradient(ellipse at 50% 25%,rgba(139,92,246,.16),transparent 52%),
+    linear-gradient(145deg,#171420,#100f16);
+}
+.qr-stage-top {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(74,222,128,.19);
+  border-radius: 999px;
+  background: rgba(34,197,94,.08);
+  color: #81e6a7;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+.live-pill i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 4px rgba(74,222,128,.12);
+  animation: qrLivePulse 1.8s ease-in-out infinite;
+}
+@keyframes qrLivePulse {
+  50% { box-shadow: 0 0 0 7px rgba(74,222,128,0); }
+}
+.qr-rotation-label {
+  color: #cbb9f6;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.qr-code-surface {
+  display: grid;
+  place-items: center;
+  width: min(100%,320px);
+  min-height: 320px;
+  margin: 24px auto 20px;
+  padding: 22px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 15px 48px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.12);
+}
+#session-qr-code { display: grid; place-items: center; min-width: 260px; min-height: 260px; }
+#session-qr-code img, #session-qr-code canvas { display: block; max-width: 100%; height: auto; }
+.qr-library-error { max-width: 220px; color: #31283e; text-align: center; font-size: 12px; }
+.qr-stage-copy { max-width: 360px; text-align: center; }
+.qr-stage-copy h2 { margin-bottom: 7px; }
+.qr-stage-copy p { line-height: 1.65; }
+.qr-security-line {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; margin-top: auto; padding-top: 20px;
+  color: #9f95ad; font-size: 10px; text-align: center;
+}
+.qr-security-line .ico { color: #b69aff; }
+.qr-roster-column { display: grid; gap: 16px; min-width: 0; }
+.qr-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.qr-metrics .stat-card { padding: 17px; }
+.qr-metrics .stat-value { font-size: 26px; }
+.qr-roster-card { min-height: 380px; }
+.qr-attendee-list { display: grid; max-height: 510px; overflow: auto; }
+.qr-attendee-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid rgba(173,151,209,.1);
+}
+.qr-attendee-row:last-child { border-bottom: 0; }
+.qr-attendee-person { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.qr-attendee-person > div { display: grid; gap: 2px; min-width: 0; }
+.qr-attendee-person strong { color: #eee9f4; font-size: 11px; }
+.qr-attendee-person small, .qr-attendee-status small { color: #8f879b; font-size: 9px; }
+.qr-attendee-status { display: grid; justify-items: end; gap: 4px; }
+.checkin-page-grid {
+  display: grid;
+  grid-template-columns: minmax(320px,1.1fr) minmax(280px,.9fr);
+  gap: 18px;
+  align-items: start;
+}
+.checkin-camera-card { min-width: 0; }
+.scan-camera-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid rgba(173,151,209,.2);
+  border-radius: 15px;
+  background:
+    radial-gradient(ellipse at 50% 50%,rgba(124,58,237,.12),transparent 52%),
+    #08080d;
+}
+.scan-camera-frame video {
+  display: block;
+  width: 100%; height: 100%; min-height: 320px;
+  object-fit: cover;
+}
+.scan-camera-frame video[hidden] { display: none; }
+.scan-camera-placeholder {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px; text-align: center; color: #b69aff;
+}
+.scan-camera-placeholder strong { color: #eee8f8; font-size: 14px; }
+.scan-camera-placeholder span { max-width: 250px; color: #928a9e; font-size: 11px; line-height: 1.6; }
+.scan-camera-placeholder.is-hidden { display: none; }
+.scan-camera-corners { position: absolute; inset: 18% 22%; pointer-events: none; }
+.scan-camera-corners i {
+  position: absolute; width: 28px; height: 28px;
+  border-color: #b99bff; border-style: solid; opacity: .85;
+}
+.scan-camera-corners i:nth-child(1) { top: 0; left: 0; border-width: 2px 0 0 2px; border-radius: 7px 0 0; }
+.scan-camera-corners i:nth-child(2) { top: 0; right: 0; border-width: 2px 2px 0 0; border-radius: 0 7px 0 0; }
+.scan-camera-corners i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 2px 2px; border-radius: 0 0 0 7px; }
+.scan-camera-corners i:nth-child(4) { bottom: 0; right: 0; border-width: 0 2px 2px 0; border-radius: 0 0 7px; }
+.scan-camera-status { min-height: 20px; margin: 12px 0; color: #bdb3ca; font-size: 11px; }
+.checkin-camera-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.checkin-camera-help { margin: 12px 0 0; line-height: 1.6; }
+.checkin-side-column { display: grid; gap: 16px; }
+.checkin-step { display: flex; gap: 13px; padding: 13px 0; border-top: 1px solid rgba(173,151,209,.11); }
+.checkin-step > span {
+  display: grid; place-items: center; width: 30px; height: 30px; flex: none;
+  border: 1px solid rgba(167,139,250,.2); border-radius: 9px;
+  background: rgba(139,92,246,.09); color: #c7b0ff; font-size: 10px; font-weight: 800;
+}
+.checkin-step div { display: grid; gap: 4px; }
+.checkin-step strong { color: #eee8f6; font-size: 11px; }
+.checkin-step small { color: #91899b; font-size: 10px; line-height: 1.55; }
+.checkin-success-card {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center; gap: 16px; margin-bottom: 18px;
+  border-color: rgba(74,222,128,.24);
+}
+.checkin-success-icon {
+  display: grid; place-items: center; width: 48px; height: 48px;
+  border-radius: 15px; color: #76e5a1; background: rgba(34,197,94,.12);
+}
+.checkin-success-card h2 { margin: 4px 0; }
+.checkin-success-card p { margin: 4px 0; }
+@media (max-width: 980px) {
+  .qr-session-grid, .checkin-page-grid { grid-template-columns: 1fr; }
+  .qr-stage-card { min-height: 0; }
+  .qr-security-line { margin-top: 10px; }
+}
+@media (max-width: 620px) {
+  .qr-stage-card { padding: 18px; }
+  .qr-code-surface { width: min(100%,290px); min-height: 290px; padding: 15px; }
+  #session-qr-code { min-width: 240px; min-height: 240px; }
+  .qr-stage-top { align-items: center; }
+  .qr-session-grid, .checkin-page-grid { gap: 12px; }
+  .checkin-success-card { grid-template-columns: auto minmax(0,1fr); }
+  .checkin-success-card > .btn { grid-column: 1 / -1; width: 100%; }
+  .scan-camera-frame, .scan-camera-frame video { min-height: 260px; }
+}
