@@ -53,13 +53,57 @@ router.post("/:id/finalize", requirePermission(
       [req.user.id, sessionId]
     );
     await client.query("UPDATE attendance_sessions SET finalized_at = NOW(), updated_at = NOW() WHERE id = $1", [sessionId]);
+
+    const followUps = await client.query(
+      `WITH recent_finalized AS (
+         SELECT
+           records.student_id,
+           records.status,
+           ROW_NUMBER() OVER (
+             PARTITION BY records.student_id
+             ORDER BY sessions.starts_at DESC, sessions.id DESC
+           ) AS sequence_number
+         FROM attendance_records AS records
+         JOIN attendance_sessions AS sessions ON sessions.id = records.session_id
+         WHERE sessions.status = 'Closed'
+           AND sessions.finalized_at IS NOT NULL
+       ),
+       students_with_three_absences AS (
+         SELECT student_id
+         FROM recent_finalized
+         WHERE sequence_number <= 3
+         GROUP BY student_id
+         HAVING COUNT(*) = 3
+            AND COUNT(*) FILTER (WHERE status = 'Absent') = 3
+       )
+       INSERT INTO retention_followups
+         (student_id, group_id, trigger_key, consecutive_absences, summary)
+       SELECT
+         students.id,
+         students.group_id,
+         'three-consecutive-absences',
+         3,
+         'Student has three consecutive finalized absences. Staff follow-up is recommended.'
+       FROM students_with_three_absences AS missed
+       JOIN students ON students.id = missed.student_id
+       ON CONFLICT (student_id, trigger_key) WHERE status = 'Open' DO NOTHING
+       RETURNING id::int AS id, student_id::int AS "studentId"`
+    );
+
     await client.query(
       "INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason) " +
       "VALUES ($1, 'attendance_session', $2, 'session.finalized', $3::jsonb, $4)",
-      [req.user.id, sessionId, JSON.stringify({ markedAbsent: updated.rowCount }), reason]
+      [req.user.id, sessionId, JSON.stringify({
+        markedAbsent: updated.rowCount,
+        followUpsCreated: followUps.rowCount,
+      }), reason]
     );
     await client.query("COMMIT");
-    res.status(200).json({ message: "Attendance finalized.", markedAbsent: updated.rowCount });
+    res.status(200).json({
+      message: "Attendance finalized.",
+      markedAbsent: updated.rowCount,
+      followUpsCreated: followUps.rowCount,
+    });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Attendance finalization failed:", error.message);
