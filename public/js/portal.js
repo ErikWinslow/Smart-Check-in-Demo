@@ -898,9 +898,9 @@
     }
   }
 
-  function handleRoleChange(form) {
-    if (form.dataset.form !== "account" || !event.target.matches('[name="role"]')) return;
-    const isStudent = event.target.value === "student";
+  function handleRoleChange(form, target) {
+    if (form.dataset.form !== "account" || !target.matches('[name="role"]')) return;
+    const isStudent = target.value === "student";
     const formElement = form.querySelector("#account-profile-field");
     const options = JSON.parse(isStudent ? form.dataset.studentOptions : form.dataset.lecturerOptions);
     const name = isStudent ? "studentId" : "lecturerId";
@@ -989,7 +989,7 @@
 
     const accountForm = event.target.closest('form[data-form="account"]');
     if (accountForm && event.target.name === "role") {
-      handleRoleChange(accountForm);
+      handleRoleChange(accountForm, event.target);
     }
   });
 
