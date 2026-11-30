@@ -1,0 +1,1026 @@
+(() => {
+  "use strict";
+
+  const app = document.getElementById("app");
+  const modal = document.getElementById("modal");
+  const toastElement = document.getElementById("toast");
+
+  const state = {
+    user: null,
+    page: "overview",
+    loading: false,
+    cache: {},
+    currentSession: null,
+    currentReport: null,
+    toastTimer: null,
+  };
+
+  const iconPaths = {
+    dashboard: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/>',
+    graduation: '<path d="m2 10 10-5 10 5-10 5zM6 12v5c4 3 8 3 12 0v-5M22 10v6"/>',
+    book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22zM4 5.5V22M8 7h8M8 11h8"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+    clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M8 10h8M8 14h8M8 18h5"/>',
+    chart: '<path d="M3 3v18h18M8 15l4-4 3 3 6-7"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    arrow: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
+    logout: '<path d="M10 17l5-5-5-5m5 5H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>',
+    check: '<path d="m5 12 4 4L19 6"/>',
+    close: '<path d="m18 6-12 12M6 6l12 12"/>',
+    alert: '<path d="M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>',
+    file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/>',
+    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  };
+
+  function icon(name, size = 17) {
+    return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name] || iconPaths.file}</svg>`;
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[char]);
+  }
+
+  function initials(name = "Academy User") {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  }
+
+  async function api(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...options,
+      headers,
+    });
+
+    const contentType = response.headers.get("content-type") || "";
+    const data = contentType.includes("application/json")
+      ? await response.json()
+      : await response.text();
+
+    if (!response.ok) {
+      if (response.status === 401 && state.user) {
+        state.user = null;
+        renderLogin("Your session has expired. Sign in again.");
+      }
+      throw new Error(data?.message || data || "The request could not be completed.");
+    }
+
+    return data;
+  }
+
+  function toast(message, isError = false) {
+    toastElement.textContent = message;
+    toastElement.classList.toggle("toast-error", isError);
+    toastElement.classList.add("show");
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => toastElement.classList.remove("show"), 2800);
+  }
+
+  const labels = {
+    overview: ["Overview", "Your Academy workspace at a glance."],
+    students: ["Students", "Manage student records, group assignments and account status."],
+    lecturers: ["Lecturers", "Manage lecturer profiles and group assignments."],
+    courses: ["Courses", "Maintain the Academy course catalog."],
+    groups: ["Groups", "Manage cohorts, lecturers and enrolled students."],
+    sessions: ["Sessions", "Create class sessions and review attendance progress."],
+    attendance: ["Attendance", "Review session rosters and correct attendance records."],
+    reports: ["Group reports", "Review attendance summaries and export group information."],
+    users: ["User accounts", "Provision access and manage account status."],
+    audit: ["Audit log", "Review recorded changes across the Academy."],
+    profile: ["My profile", "Your Academy identity and account privileges."],
+    session: ["Session attendance", "Review the roster and record justified corrections."],
+    report: ["Group report", "Attendance summary and student-level history."],
+  };
+
+  function roleName(role = state.user?.role) {
+    return ({ staff: "Staff", lecturer: "Lecturer", student: "Student" })[role] || "Member";
+  }
+
+  function navigation() {
+    if (state.user.role === "staff") {
+      return [
+        { label: "WORKSPACE", items: [["overview", "Overview", "dashboard"]] },
+        { label: "PEOPLE", items: [["students", "Students", "users"], ["lecturers", "Lecturers", "graduation"], ["users", "User accounts", "shield"]] },
+        { label: "ACADEMY", items: [["courses", "Courses", "book"], ["groups", "Groups", "users"]] },
+        { label: "OPERATIONS", items: [["sessions", "Sessions", "calendar"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["audit", "Audit log", "clock"]] },
+        { label: "ACCOUNT", items: [["profile", "My profile", "user"]] },
+      ];
+    }
+
+    if (state.user.role === "lecturer") {
+      return [
+        { label: "TEACHING", items: [["overview", "Overview", "dashboard"], ["groups", "My groups", "users"], ["sessions", "Sessions", "calendar"], ["attendance", "Attendance", "clipboard"], ["profile", "My profile", "user"]] },
+      ];
+    }
+
+    return [
+      { label: "STUDENT SPACE", items: [["overview", "Overview", "dashboard"], ["attendance", "My attendance", "clipboard"], ["profile", "My profile", "user"]] },
+    ];
+  }
+
+  function avatar(user, size = "normal") {
+    const src = user?.avatarUrl
+      ? `<img src="${escapeHtml(user.avatarUrl)}" alt="" />`
+      : escapeHtml(initials(user?.fullName));
+    return `<span class="avatar ${size === "large" ? "avatar-large" : ""}">${src}</span>`;
+  }
+
+  function renderLogin(message = "") {
+    app.innerHTML = `
+      <main class="login-screen">
+        <section class="login-aside">
+          <div class="brand login-brand">
+            <div class="brand-mark">${icon("clipboard", 21)}</div>
+            <div><div class="brand-name">SMART CHECK-IN</div><div class="brand-sub">PICSART ACADEMY</div></div>
+          </div>
+          <div class="login-story">
+            <div class="eyebrow">ACADEMY OPERATIONS</div>
+            <h1>Attendance,<br /><span>made clear.</span></h1>
+            <p>A focused workspace for students, lecturers and the Academy team.</p>
+            <div class="login-feature"><span class="feature-number">01</span><span><strong>One Academy workspace</strong><small>Classes, groups and people in one place.</small></span></div>
+            <div class="login-feature"><span class="feature-number">02</span><span><strong>Reliable attendance records</strong><small>Session history and accountable corrections.</small></span></div>
+            <div class="login-feature"><span class="feature-number">03</span><span><strong>Access by role</strong><small>Each account sees only its permitted workspace.</small></span></div>
+          </div>
+          <div class="login-foot">PICSART ACADEMY <span>·</span> SMART CHECK-IN</div>
+        </section>
+        <section class="login-panel">
+          <form class="login-card" data-form="login">
+            <div class="eyebrow">WELCOME BACK</div>
+            <h2>Sign in</h2>
+            <p class="muted">Use the Academy account provided to you.</p>
+            <label class="field-label" for="login-email">Email address</label>
+            <input class="field" id="login-email" name="email" type="email" autocomplete="username" placeholder="you@academy.edu" required />
+            <label class="field-label" for="login-password">Password</label>
+            <input class="field" id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+            ${message ? `<p class="form-error" role="alert">${escapeHtml(message)}</p>` : ""}
+            <button class="btn btn-primary login-submit" type="submit">Continue ${icon("arrow", 15)}</button>
+            <p class="login-help">Account access is managed by Academy staff.</p>
+          </form>
+        </section>
+      </main>`;
+  }
+
+  function renderShell(content) {
+    const user = state.user;
+    const sections = navigation();
+    const pageLabel = labels[state.page]?.[0] || "Workspace";
+
+    app.innerHTML = `
+      <div class="app-shell">
+        <aside class="sidebar" id="sidebar">
+          <div class="brand">
+            <div class="brand-mark">${icon("clipboard", 21)}</div>
+            <div><div class="brand-name">SMART CHECK-IN</div><div class="brand-sub">PICSART ACADEMY</div></div>
+          </div>
+          <div class="sidebar-role"><span class="role-indicator"></span>${roleName()} workspace</div>
+          ${sections.map((section) => `
+            <div class="nav-group">
+              <div class="nav-label">${section.label}</div>
+              ${section.items.map(([key, title, iconName]) => `
+                <button class="nav-item ${state.page === key || (key === "attendance" && state.page === "session") || (key === "reports" && state.page === "report") ? "active" : ""}" data-page="${key}">
+                  ${icon(iconName, 17)}<span>${title}</span>
+                </button>`).join("")}
+            </div>`).join("")}
+          <div class="sidebar-bottom">
+            <button class="sidebar-profile" data-page="profile">
+              ${avatar(user)}
+              <span class="sidebar-profile-copy"><strong>${escapeHtml(user.fullName)}</strong><small>${roleName()}</small></span>
+              ${icon("arrow", 14)}
+            </button>
+          </div>
+        </aside>
+        <main class="main">
+          <header class="topbar">
+            <div class="topbar-left">
+              <button class="icon-btn mobile-menu" data-action="toggle-menu" aria-label="Open navigation">${icon("menu")}</button>
+              <div><div class="crumb">PICSART ACADEMY <span>/</span> ${escapeHtml(pageLabel.toUpperCase())}</div><div class="topbar-caption">${roleName()} workspace</div></div>
+            </div>
+            <div class="top-actions">
+              <button class="profile-top-button" data-page="profile">${avatar(user)}<span><strong>${escapeHtml(user.fullName)}</strong><small>${roleName()}</small></span></button>
+              <button class="icon-btn" data-action="logout" aria-label="Sign out" title="Sign out">${icon("logout")}</button>
+            </div>
+          </header>
+          <section class="page-content">${content}</section>
+        </main>
+      </div>`;
+  }
+
+  function heading(title, subtitle, action = "") {
+    return `<div class="page-heading"><div><div class="eyebrow">${roleName().toUpperCase()} WORKSPACE</div><h1 class="h1">${title}</h1><p class="subtitle">${subtitle}</p></div>${action ? `<div class="heading-actions">${action}</div>` : ""}</div>`;
+  }
+
+  function statCard(label, value, iconName, note, tone = "") {
+    return `<article class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon ${tone}">${icon(iconName, 18)}</span></div><div class="stat-value">${value}</div><div class="stat-note">${note}</div></article>`;
+  }
+
+  function statusBadge(status) {
+    const styles = {
+      Active: "success", Present: "success", Closed: "neutral", Scheduled: "warning",
+      Live: "success", Late: "warning", Absent: "danger", Excused: "info",
+      Inactive: "danger", "Not checked-in": "neutral",
+    };
+    return `<span class="badge ${styles[status] || "purple"}">${escapeHtml(status || "—")}</span>`;
+  }
+
+  function emptyState(title, message, action = "") {
+    return `<div class="empty-state"><div class="empty-icon">${icon("file", 23)}</div><strong>${title}</strong><p>${message}</p>${action}</div>`;
+  }
+
+  function table(headers, rows, emptyMessage = "No records found.") {
+    return `<div class="table-wrap"><table><thead><tr>${headers.map((header) => `<th>${header}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${headers.length}"><div class="empty">${emptyMessage}</div></td></tr>`}</tbody></table></div>`;
+  }
+
+  function entityActions(type, item) {
+    return `<div class="actions">
+      <button class="icon-btn table-action" data-action="edit" data-kind="${type}" data-id="${item.id}" title="Edit">${icon("edit", 15)}</button>
+      <button class="icon-btn table-action danger-action" data-action="delete" data-kind="${type}" data-id="${item.id}" title="Delete">${icon("trash", 15)}</button>
+    </div>`;
+  }
+
+  function personCell(name, email, code = "") {
+    return `<div class="person"><span class="person-avatar">${escapeHtml(initials(name))}</span><span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(email || code || "")}</small></span></div>`;
+  }
+
+  function renderStudents() {
+    const rows = (state.cache.students || []).map((student) => `<tr>
+      <td>${personCell(student.name, student.email, student.studentId)}</td>
+      <td><span class="code-pill">${escapeHtml(student.studentId)}</span></td>
+      <td>${escapeHtml(student.group || "Unassigned")}</td>
+      <td>${escapeHtml(student.email)}</td>
+      <td>${statusBadge(student.status)}</td>
+      <td>${entityActions("students", student)}</td>
+    </tr>`);
+    return `${heading("Students", "Manage student records, group assignments and account status.", `<button class="btn btn-primary" data-action="create" data-kind="students">${icon("plus", 15)} Add student</button>`)}
+      <div class="toolbar"><div class="search-wrap">${icon("search", 16)}<input class="field" id="table-search" placeholder="Search students..." /></div><span class="muted small">${rows.length} student records</span></div>
+      ${table(["STUDENT", "STUDENT ID", "GROUP", "EMAIL", "STATUS", "ACTIONS"], rows, "No student records yet.")}`;
+  }
+
+  function renderLecturers() {
+    const rows = (state.cache.lecturers || []).map((lecturer) => `<tr>
+      <td>${personCell(lecturer.name, lecturer.email)}</td>
+      <td>${escapeHtml(lecturer.groups || "Unassigned")}</td>
+      <td>${escapeHtml(lecturer.classes ?? "—")}</td>
+      <td>${statusBadge(lecturer.status)}</td>
+      <td>${entityActions("lecturers", lecturer)}</td>
+    </tr>`);
+    return `${heading("Lecturers", "Manage lecturer profiles and teaching assignments.", `<button class="btn btn-primary" data-action="create" data-kind="lecturers">${icon("plus", 15)} Add lecturer</button>`)}
+      <div class="toolbar"><div class="search-wrap">${icon("search", 16)}<input class="field" id="table-search" placeholder="Search lecturers..." /></div><span class="muted small">${rows.length} lecturer records</span></div>
+      ${table(["LECTURER", "ASSIGNED GROUPS", "CLASSES", "STATUS", "ACTIONS"], rows, "No lecturer records yet.")}`;
+  }
+
+  function renderCourses() {
+    const rows = (state.cache.courses || []).map((course) => `<tr>
+      <td><span class="code-pill">${escapeHtml(course.courseCode)}</span></td>
+      <td><strong>${escapeHtml(course.name)}</strong><small class="cell-subtitle">${escapeHtml(course.description || "No course description")}</small></td>
+      <td>${escapeHtml(course.groupCount ?? 0)}</td>
+      <td>${statusBadge(course.status)}</td>
+      <td>${entityActions("courses", course)}</td>
+    </tr>`);
+    return `${heading("Courses", "Maintain the Academy course catalog used by groups and sessions.", `<button class="btn btn-primary" data-action="create" data-kind="courses">${icon("plus", 15)} Add course</button>`)}
+      ${table(["COURSE CODE", "COURSE", "GROUPS", "STATUS", "ACTIONS"], rows, "No courses in the catalog yet.")}`;
+  }
+
+  function renderGroups() {
+    const rows = (state.cache.groups || []).map((group) => `<tr>
+      <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
+      <td><strong>${escapeHtml(group.program)}</strong></td>
+      <td>${escapeHtml(group.studentCount ?? 0)}</td>
+      <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
+      <td>${statusBadge(group.status)}</td>
+      <td>${entityActions("groups", group)}</td>
+    </tr>`);
+    const action = state.user.role === "staff" ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
+    return `${heading(state.user.role === "staff" ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
+      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(action ? ["ACTIONS"] : [])], rows.map((row) => {
+        if (action) return row;
+        return row.replace(/<td>.*?<\/td>\s*<\/tr>$/, "</tr>");
+      }), "No groups are assigned to this account.")}`;
+  }
+
+  function renderUsers() {
+    const rows = (state.cache.users || []).map((user) => `<tr>
+      <td>${personCell(user.fullName, user.email)}</td>
+      <td><span class="badge purple">${roleName(user.role)}</span></td>
+      <td>${escapeHtml(user.role === "student" ? user.groupCode : user.role === "lecturer" ? user.assignedGroups : "Academy-wide")}</td>
+      <td>${statusBadge(user.status)}</td>
+      <td><button class="btn btn-ghost btn-sm" data-action="toggle-user" data-id="${user.id}" data-status="${user.status === "Active" ? "Inactive" : "Active"}">${user.status === "Active" ? "Deactivate" : "Activate"}</button></td>
+    </tr>`);
+    return `${heading("User accounts", "Provision login access for existing student and lecturer records.", `<button class="btn btn-primary" data-action="create-account">${icon("plus", 15)} Create account</button>`)}
+      ${table(["ACCOUNT", "ROLE", "ACADEMY AFFILIATION", "STATUS", "ACCESS"], rows, "No user accounts have been provisioned.")}`;
+  }
+
+  function renderSessions() {
+    const sessions = state.cache.sessions || [];
+    const rows = sessions.map((session) => `<tr>
+      <td><strong>${escapeHtml(session.title)}</strong><small class="cell-subtitle">${escapeHtml(session.program || "")}</small></td>
+      <td><span class="code-pill">${escapeHtml(session.groupCode)}</span></td>
+      <td>${escapeHtml(formatDate(session.startsAt))}</td>
+      <td>${statusBadge(session.status)}</td>
+      <td>${escapeHtml(session.present + session.late)} / ${escapeHtml(session.studentCount)}</td>
+      <td><div class="actions"><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>${session.status !== "Closed" && state.user.role !== "student" ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>` : ""}</div></td>
+    </tr>`);
+    const action = state.user.role === "student" ? "" : `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>`;
+    return `${heading("Sessions", "Class sessions and their attendance status.", action)}
+      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No class sessions have been scheduled.")}`;
+  }
+
+  function renderAttendance() {
+    const sessions = state.cache.sessions || [];
+    const rows = sessions.map((session) => `<tr>
+      <td><strong>${escapeHtml(session.title)}</strong></td>
+      <td><span class="code-pill">${escapeHtml(session.groupCode)}</span></td>
+      <td>${escapeHtml(formatDate(session.startsAt))}</td>
+      <td>${statusBadge(session.status)}</td>
+      <td>${statusBadge("Present")} ${escapeHtml(session.present)} <span class="muted">·</span> ${statusBadge("Late")} ${escapeHtml(session.late)} <span class="muted">·</span> ${statusBadge("Absent")} ${escapeHtml(session.absent)}</td>
+      <td><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">Manage roster</button></td>
+    </tr>`);
+    return `${heading(state.user.role === "student" ? "My attendance" : "Attendance", state.user.role === "student" ? "Your attendance history from recorded class sessions." : "Review session rosters and make accountable attendance corrections.")}
+      ${state.user.role === "student" ? renderStudentAttendance() : table(["SESSION", "GROUP", "DATE", "STATUS", "SUMMARY", "ACTIONS"], rows, "No attendance sessions found.")}`;
+  }
+
+  function renderStudentAttendance() {
+    const records = state.cache.myAttendance || [];
+    const rows = records.map((record) => `<tr>
+      <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode)}</small></td>
+      <td>${escapeHtml(formatDate(record.startsAt))}</td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "—")}</td>
+    </tr>`);
+    return table(["CLASS SESSION", "DATE", "STATUS", "CHECK-IN TIME"], rows, "Your attendance history will appear here after your first session.");
+  }
+
+  function renderSession() {
+    const session = state.currentSession?.session;
+    const records = state.currentSession?.records || [];
+    if (!session) return emptyState("No session selected", "Choose a session from the attendance list.");
+    const rows = records.map((record) => `<tr>
+      <td>${personCell(record.studentName, record.email, record.studentCode)}</td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "—")}</td>
+      <td>${escapeHtml(record.source)}</td>
+      <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
+    </tr>`);
+    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>`;
+    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
+      <div class="grid stats-grid session-summary">
+        ${statCard("Students", records.length, "users", "Active group roster")}
+        ${statCard("Present", records.filter((x) => x.status === "Present").length, "check", "Checked in")}
+        ${statCard("Late", records.filter((x) => x.status === "Late").length, "clock", "Late arrivals", "warning")}
+        ${statCard("Not checked in", records.filter((x) => x.status === "Not checked-in").length, "alert", "Awaiting check-in")}
+      </div>
+      <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${session.status === "Closed" ? statusBadge("Closed") : statusBadge(session.status)}</div>
+      ${table(["STUDENT", "ATTENDANCE", "CHECK-IN TIME", "SOURCE", "ACTIONS"], rows, "This group has no active students.")}`;
+  }
+
+  function renderReports() {
+    const groups = state.cache.groups || [];
+    const rows = groups.map((group) => `<tr>
+      <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
+      <td><strong>${escapeHtml(group.program)}</strong></td>
+      <td>${escapeHtml(group.studentCount)}</td>
+      <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
+      <td><button class="btn btn-secondary btn-sm" data-action="open-report" data-id="${group.id}">View report ${icon("arrow", 13)}</button></td>
+    </tr>`);
+    return `${heading("Group reports", "Generate a group-level attendance summary and export student information.")}
+      ${table(["GROUP", "COURSE", "STUDENTS", "LECTURER", "REPORT"], rows, "No groups are available for reporting.")}`;
+  }
+
+  function renderReport() {
+    const report = state.currentReport;
+    if (!report) return emptyState("No report selected", "Choose a group from Group reports.");
+    const group = report.group;
+    const total = report.totals;
+    const students = report.students.map((student) => `<tr>
+      <td>${personCell(student.studentName, student.email, student.studentCode)}</td>
+      <td>${escapeHtml(student.sessionsRecorded)}</td>
+      <td>${escapeHtml(student.present)}</td>
+      <td>${escapeHtml(student.late)}</td>
+      <td>${escapeHtml(student.absent)}</td>
+      <td>${escapeHtml(student.excused)}</td>
+    </tr>`);
+    return `${heading(escapeHtml(group.groupCode) + " report", escapeHtml(group.program) + " · " + escapeHtml(group.lecturerName || "Unassigned lecturer"), `<button class="btn btn-ghost" data-page="reports">Back</button><a class="btn btn-primary" href="/api/reports/groups/${group.id}.csv">${icon("download", 15)} Export CSV</a><button class="btn btn-secondary" data-action="print-report">Print report</button>`)}
+      <div class="grid stats-grid">
+        ${statCard("Present", total.present, "check", "Recorded sessions", "success")}
+        ${statCard("Late", total.late, "clock", "Late arrivals", "warning")}
+        ${statCard("Absent", total.absent, "alert", "Recorded absences", "danger")}
+        ${statCard("Excused", total.excused, "shield", "Approved exemptions")}
+      </div>
+      <div class="section-head"><div><h2 class="h2">Student attendance</h2><p class="muted small">Generated ${escapeHtml(formatDate(report.generatedAt))}</p></div></div>
+      ${table(["STUDENT", "SESSIONS", "PRESENT", "LATE", "ABSENT", "EXCUSED"], students, "No student attendance records in this group yet.")}`;
+  }
+
+  function renderAudit() {
+    const events = state.cache.audit || [];
+    const rows = events.map((event) => `<tr>
+      <td>${escapeHtml(formatDate(event.createdAt))}</td>
+      <td>${personCell(event.actorName || "Former account", event.actorEmail || event.actorRole || "System")}</td>
+      <td><span class="code-pill">${escapeHtml(event.entityType)}</span></td>
+      <td>${escapeHtml(event.action)}</td>
+      <td>${escapeHtml(event.reason || "—")}</td>
+    </tr>`);
+    return `${heading("Audit log", "Append-only history of attendance corrections and Academy administration.")}
+      ${table(["WHEN", "ACTOR", "RECORD", "ACTION", "REASON"], rows, "No audit events have been recorded yet.")}`;
+  }
+
+  function renderProfile() {
+    const user = state.cache.profile?.profile || state.user;
+    const privilegeNames = {
+      staff: ["Manage Academy users", "Create and update students, lecturers, courses and groups", "Manage academy-wide attendance", "Export group reports", "Review audit history"],
+      lecturer: ["View assigned groups and students", "Create sessions for assigned groups", "Manage attendance for assigned groups", "Correct attendance with a reason"],
+      student: ["View personal timetable", "View personal attendance history", "Use eligible check-in sessions", "Update permitted profile details"],
+    };
+    const affiliation = user.role === "student"
+      ? `<div class="profile-field"><span>Student ID</span><strong>${escapeHtml(user.studentCode || "Not linked")}</strong></div><div class="profile-field"><span>Group</span><strong>${escapeHtml(user.groupCode || "Unassigned")}</strong></div>`
+      : user.role === "lecturer"
+        ? `<div class="profile-field"><span>Assigned groups</span><strong>${escapeHtml(user.assignedGroups || "Unassigned")}</strong></div>`
+        : `<div class="profile-field"><span>Workspace</span><strong>Academy-wide administration</strong></div>`;
+
+    return `${heading("My profile", "Your Academy identity, affiliation and access privileges.", `<button class="btn btn-primary" data-action="edit-profile">${icon("edit", 15)} Edit profile</button>`)}
+      <section class="profile-hero">
+        <div class="profile-avatar">${user.avatarUrl ? `<img src="${escapeHtml(user.avatarUrl)}" alt="Profile photo" />` : escapeHtml(initials(user.fullName))}</div>
+        <div><div class="eyebrow">${roleName(user.role).toUpperCase()} ACCOUNT</div><h2 class="profile-name">${escapeHtml(user.fullName)}</h2><p class="muted">${escapeHtml(user.email)}</p><div class="row">${statusBadge(user.status || "Active")}<span class="badge purple">${roleName(user.role)}</span></div></div>
+        <label class="btn btn-secondary avatar-upload">${icon("edit", 14)} Change photo<input type="file" id="avatar-input" accept="image/png,image/jpeg,image/webp" hidden /></label>
+      </section>
+      <div class="profile-grid section">
+        <section class="card"><div class="card-title-row"><h2 class="h2">Personal information</h2></div>
+          <div class="profile-field"><span>Full name</span><strong>${escapeHtml(user.fullName)}</strong></div>
+          <div class="profile-field"><span>Email</span><strong>${escapeHtml(user.email)}</strong></div>
+          ${affiliation}
+          <div class="profile-field"><span>About me</span><p>${escapeHtml(user.bio || "No bio added yet.")}</p></div>
+        </section>
+        <section class="card"><div class="card-title-row"><h2 class="h2">Your privileges</h2>${icon("shield", 18)}</div>
+          <div class="permission-list">${privilegeNames[user.role].map((item) => `<div class="permission-item">${icon("check", 15)}<span>${item}</span></div>`).join("")}</div>
+          <p class="muted tiny profile-note">Permissions are enforced by the server. Profile editing does not change your role or access level.</p>
+        </section>
+      </div>`;
+  }
+
+  function renderOverview() {
+    if (state.user.role === "student") {
+      const records = state.cache.myAttendance || [];
+      const sessions = state.cache.sessions || [];
+      const present = records.filter((record) => record.status === "Present").length;
+      const nextSession = sessions.find((session) => session.status !== "Closed");
+      return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your classes and attendance at a glance.")}
+        <div class="grid stats-grid">
+          ${statCard("Recorded sessions", records.length, "calendar", "Your attendance history")}
+          ${statCard("Present", present, "check", "Recorded as present", "success")}
+          ${statCard("Late", records.filter((record) => record.status === "Late").length, "clock", "Late arrivals", "warning")}
+          ${statCard("Group", escapeHtml(state.user.groupCode || "—"), "users", "Your current group")}
+        </div>
+        <div class="section two-col">
+          <section class="card"><div class="card-title-row"><h2 class="h2">Next class session</h2>${nextSession ? statusBadge(nextSession.status) : ""}</div>
+            ${nextSession ? `<h3 class="h3">${escapeHtml(nextSession.title)}</h3><p class="muted small">${escapeHtml(nextSession.groupCode)} · ${escapeHtml(formatDate(nextSession.startsAt))}</p>` : emptyState("No upcoming sessions", "Your lecturer or Academy staff will publish class sessions here.")}
+          </section>
+          <section class="card"><div class="card-title-row"><h2 class="h2">Recent attendance</h2><button class="btn btn-ghost btn-sm" data-page="attendance">View history</button></div>
+            ${records.slice(0,4).map((record) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(record.title)}</strong><div class="muted tiny">${escapeHtml(formatDate(record.startsAt))}</div></div>${statusBadge(record.status)}</div>`).join("") || '<p class="muted small">No attendance records yet.</p>'}
+          </section>
+        </div>`;
+    }
+
+    if (state.user.role === "lecturer") {
+      const groups = state.cache.groups || [];
+      const sessions = state.cache.sessions || [];
+      return `${heading("Welcome back, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your assigned groups, sessions and attendance activity.")}
+        <div class="grid stats-grid">
+          ${statCard("Assigned groups", groups.length, "users", "Groups you teach")}
+          ${statCard("Sessions", sessions.length, "calendar", "Recorded class sessions")}
+          ${statCard("Live sessions", sessions.filter((x) => x.status === "Live").length, "clipboard", "Currently open", "success")}
+          ${statCard("Students", groups.reduce((sum, item) => sum + Number(item.studentCount || 0), 0), "graduation", "Across your groups")}
+        </div>
+        <div class="section-head"><h2 class="h2">My groups</h2><button class="btn btn-ghost btn-sm" data-page="groups">View all</button></div>
+        <div class="grid two-card-grid">${groups.map((group) => `<article class="card"><div class="between">${statusBadge(group.status)}<span class="code-pill">${escapeHtml(group.groupId)}</span></div><h3 class="h3 group-card-title">${escapeHtml(group.program)}</h3><p class="muted small">${escapeHtml(group.studentCount)} students</p></article>`).join("") || emptyState("No assigned groups", "Ask Academy staff to assign a group to your lecturer profile.")}</div>`;
+    }
+
+    const students = state.cache.students || [];
+    const lecturers = state.cache.lecturers || [];
+    const groups = state.cache.groups || [];
+    const sessions = state.cache.sessions || [];
+    return `${heading("Academy overview", "A clear operational view of people, groups and attendance.", `<button class="btn btn-secondary" data-page="reports">${icon("file", 15)} Group reports</button>`)}
+      <div class="grid stats-grid">
+        ${statCard("Students", students.length, "users", "Student records")}
+        ${statCard("Lecturers", lecturers.length, "graduation", "Teaching staff")}
+        ${statCard("Groups", groups.length, "book", "Active cohorts")}
+        ${statCard("Sessions", sessions.length, "calendar", "Attendance sessions")}
+      </div>
+      <div class="section two-col">
+        <section class="card"><div class="card-title-row"><h2 class="h2">Academy operations</h2><span class="badge purple">Staff view</span></div>
+          <div class="quick-links">
+            <button class="quick-card" data-page="students">${icon("users", 22)}<strong>Manage students</strong><span>Create, edit and remove student records.</span></button>
+            <button class="quick-card" data-page="lecturers">${icon("graduation", 22)}<strong>Manage lecturers</strong><span>Maintain lecturer details and assignments.</span></button>
+            <button class="quick-card" data-page="groups">${icon("book", 22)}<strong>Manage groups</strong><span>Review cohorts and group information.</span></button>
+            <button class="quick-card" data-page="attendance">${icon("clipboard", 22)}<strong>Attendance</strong><span>Review and correct session attendance.</span></button>
+          </div>
+        </section>
+        <section class="card"><div class="card-title-row"><h2 class="h2">Upcoming sessions</h2><button class="btn btn-ghost btn-sm" data-page="sessions">All sessions</button></div>
+          ${sessions.filter((x) => x.status !== "Closed").slice(0,5).map((session) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(session.title)}</strong><div class="muted tiny">${escapeHtml(session.groupCode)} · ${escapeHtml(formatDate(session.startsAt))}</div></div>${statusBadge(session.status)}</div>`).join("") || '<p class="muted small">No upcoming sessions.</p>'}
+        </section>
+      </div>`;
+  }
+
+  function renderPage() {
+    if (state.loading && !state.cache[state.page]) {
+      return `${heading(labels[state.page]?.[0] || "Workspace", "Loading Academy data…")}<div class="loading-line"><span></span></div>`;
+    }
+
+    switch (state.page) {
+      case "overview": return renderOverview();
+      case "students": return renderStudents();
+      case "lecturers": return renderLecturers();
+      case "courses": return renderCourses();
+      case "groups": return renderGroups();
+      case "sessions": return renderSessions();
+      case "attendance": return renderAttendance();
+      case "session": return renderSession();
+      case "reports": return renderReports();
+      case "report": return renderReport();
+      case "users": return renderUsers();
+      case "audit": return renderAudit();
+      case "profile": return renderProfile();
+      default: return renderOverview();
+    }
+  }
+
+  function formatDate(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  async function loadPageData(page) {
+    const user = state.user;
+    const load = async (key, endpoint) => { state.cache[key] = await api(endpoint); };
+
+    if (page === "overview") {
+      if (user.role === "staff") {
+        await Promise.all([
+          load("students", "/api/students"),
+          load("lecturers", "/api/lecturers"),
+          load("groups", "/api/groups"),
+          load("sessions", "/api/attendance/sessions"),
+        ]);
+      } else if (user.role === "lecturer") {
+        await Promise.all([load("groups", "/api/groups"), load("sessions", "/api/attendance/sessions")]);
+      } else {
+        await Promise.all([load("myAttendance", "/api/attendance/mine"), load("sessions", "/api/attendance/sessions")]);
+      }
+      return;
+    }
+
+    if (page === "students") await load("students", "/api/students");
+    if (page === "lecturers") await load("lecturers", "/api/lecturers");
+    if (page === "courses") await load("courses", "/api/courses");
+    if (page === "groups") await load("groups", "/api/groups");
+    if (page === "sessions" || page === "attendance") {
+      await load("sessions", "/api/attendance/sessions");
+      if (user.role === "student") await load("myAttendance", "/api/attendance/mine");
+    }
+    if (page === "reports") await load("groups", "/api/groups");
+    if (page === "users") {
+      const [users, students, lecturers] = await Promise.all([
+        api("/api/users"), api("/api/students"), api("/api/lecturers"),
+      ]);
+      state.cache.users = users;
+      state.cache.students = students;
+      state.cache.lecturers = lecturers;
+    }
+    if (page === "audit") await load("audit", "/api/audit");
+    if (page === "profile") {
+      state.cache.profile = await api("/api/profile");
+      state.user = state.cache.profile.profile;
+    }
+  }
+
+  async function navigate(page) {
+    const allowedPages = navigation().flatMap((section) => section.items.map((item) => item[0]));
+    if (!allowedPages.includes(page) && !["session", "report"].includes(page)) return;
+
+    state.page = page;
+    state.loading = true;
+    renderShell(renderPage());
+
+    try {
+      await loadPageData(page);
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      state.loading = false;
+      renderShell(renderPage());
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function render() {
+    if (!state.user) return renderLogin();
+    renderShell(renderPage());
+  }
+
+  function showModal(content) {
+    modal.innerHTML = content;
+    modal.classList.add("open");
+    const focusTarget = modal.querySelector("input:not([type=hidden]), select, textarea");
+    focusTarget?.focus();
+  }
+
+  function closeModal() {
+    modal.classList.remove("open");
+    modal.innerHTML = "";
+  }
+
+  const field = (label, name, value = "", type = "text", attrs = "") => `
+    <label class="field-label" for="form-${name}">${label}</label>
+    <input class="field" id="form-${name}" name="${name}" type="${type}" value="${escapeHtml(value)}" ${attrs} />
+  `;
+
+  const selectField = (label, name, options, value) => `
+    <label class="field-label" for="form-${name}">${label}</label>
+    <select class="select" id="form-${name}" name="${name}" required>
+      ${options.map(([optionValue, optionLabel]) => `<option value="${escapeHtml(optionValue)}" ${String(optionValue) === String(value) ? "selected" : ""}>${escapeHtml(optionLabel)}</option>`).join("")}
+    </select>
+  `;
+
+  function openEntityForm(kind, id = null) {
+    const collections = {
+      students: state.cache.students || [],
+      lecturers: state.cache.lecturers || [],
+      groups: state.cache.groups || [],
+      courses: state.cache.courses || [],
+    };
+    const record = id ? collections[kind].find((item) => Number(item.id) === Number(id)) : null;
+    const isEdit = Boolean(record);
+    const formFields = [];
+
+    if (kind === "students") {
+      formFields.push(field("Full name", "name", record?.name || "", "text", 'required maxlength="120"'));
+      formFields.push(field("Student ID", "studentId", record?.studentId || "", "text", 'required maxlength="30"'));
+      const groupOptions = [["Unassigned", "Unassigned"], ...(state.cache.groups || []).map((g) => [g.groupId, g.groupId])];
+      formFields.push(selectField("Group", "group", groupOptions, record?.group || "Unassigned"));
+      formFields.push(field("Email", "email", record?.email || "", "email", "required"));
+      if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
+    }
+
+    if (kind === "lecturers") {
+      formFields.push(field("Full name", "name", record?.name || "", "text", 'required maxlength="120"'));
+      formFields.push(field("Email", "email", record?.email || "", "email", "required"));
+      formFields.push(field("Assigned groups", "groups", record?.groups || "Unassigned", "text", 'placeholder="WEB-01, AI-01"'));
+      if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
+    }
+
+    if (kind === "groups") {
+      formFields.push(field("Group code", "groupId", record?.groupId || "", "text", 'required maxlength="30"'));
+      formFields.push(field("Course / program", "program", record?.program || "", "text", 'required maxlength="160"'));
+      const lecturerOptions = [["Unassigned", "Unassigned"], ...(state.cache.lecturers || []).map((l) => [l.name, l.name])];
+      formFields.push(selectField("Lecturer", "lecturer", lecturerOptions, record?.lecturer || "Unassigned"));
+      if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
+    }
+
+    if (kind === "courses") {
+      formFields.push(field("Course code", "courseCode", record?.courseCode || "", "text", "required maxlength=\"32\""));
+      formFields.push(field("Course name", "name", record?.name || "", "text", 'required maxlength="160"'));
+      formFields.push(`<label class="field-label" for="form-description">Description</label><textarea id="form-description" name="description" maxlength="2000">${escapeHtml(record?.description || "")}</textarea>`);
+      if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
+    }
+
+    const title = ({ students: "Student", lecturers: "Lecturer", groups: "Group", courses: "Course" })[kind];
+    showModal(`
+      <form class="modal" data-form="entity" data-kind="${kind}" data-id="${record?.id || ""}">
+        <div class="modal-head"><div><div class="eyebrow">ACADEMY RECORD</div><h2 class="h2">${isEdit ? "Edit" : "Add"} ${title.toLowerCase()}</h2></div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon("close")}</button></div>
+        <p class="muted small">${isEdit ? "Update the selected record." : "Enter the required information to create a new record."}</p>
+        ${formFields.join("")}
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${isEdit ? "Save changes" : "Create record"}</button></div>
+      </form>`);
+  }
+
+  function openAccountForm() {
+    const studentOptions = (state.cache.students || []).map((student) => [student.id, `${student.name} · ${student.studentId}`]);
+    const lecturerOptions = (state.cache.lecturers || []).map((lecturer) => [lecturer.id, `${lecturer.name} · ${lecturer.email}`]);
+    showModal(`
+      <form class="modal" data-form="account">
+        <div class="modal-head"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h2 class="h2">Create user account</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <p class="muted small">Link a login to an existing student or lecturer record. Staff accounts are provisioned separately.</p>
+        ${selectField("Account role", "role", [["student", "Student"], ["lecturer", "Lecturer"]], "student")}
+        <div id="account-profile-field">${selectField("Student profile", "studentId", studentOptions, studentOptions[0]?.[0])}</div>
+        ${field("Initial password", "password", "", "password", 'required minlength="12" autocomplete="new-password"')}
+        <p class="field-help">Minimum 12 characters. Share the initial password securely with the account owner.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create account</button></div>
+      </form>`);
+    const form = modal.querySelector('[data-form="account"]');
+    form.dataset.studentOptions = JSON.stringify(studentOptions);
+    form.dataset.lecturerOptions = JSON.stringify(lecturerOptions);
+  }
+
+  function openSessionForm() {
+    const groups = state.cache.groups || [];
+    const groupOptions = groups.map((group) => [group.id, `${group.groupId} · ${group.program}`]);
+    const now = new Date();
+    const start = new Date(now.getTime() + 10 * 60000);
+    const end = new Date(start.getTime() + 90 * 60000);
+    const localValue = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+
+    showModal(`
+      <form class="modal" data-form="session">
+        <div class="modal-head"><div><div class="eyebrow">CLASS OPERATIONS</div><h2 class="h2">Create session</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${field("Session title", "title", "", "text", "required maxlength=\"160\"")}
+        ${selectField("Group", "groupId", groupOptions, groupOptions[0]?.[0])}
+        ${field("Starts at", "startsAt", localValue(start), "datetime-local", "required")}
+        ${field("Ends at", "endsAt", localValue(end), "datetime-local", "required")}
+        ${selectField("QR rotation", "qrRotationSeconds", [[30,"30 seconds"],[45,"45 seconds"],[60,"60 seconds"]], "30")}
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create session</button></div>
+      </form>`);
+  }
+
+  function openCorrectionForm(record) {
+    showModal(`
+      <form class="modal" data-form="correction" data-id="${record.id}">
+        <div class="modal-head"><div><div class="eyebrow">ATTENDANCE CORRECTION</div><h2 class="h2">${escapeHtml(record.studentName)}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <p class="muted small">Current status: ${escapeHtml(record.status)}. Every correction is recorded in the audit log.</p>
+        ${selectField("New attendance status", "status", [["Present","Present"],["Late","Late"],["Absent","Absent"],["Excused","Excused"],["Not checked-in","Not checked-in"]], record.status)}
+        <label class="field-label" for="form-reason">Reason for correction</label>
+        <textarea id="form-reason" name="reason" required minlength="5" maxlength="500" placeholder="Explain why this attendance record needs to change."></textarea>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Save correction</button></div>
+      </form>`);
+  }
+
+  function openProfileForm() {
+    const profile = state.cache.profile?.profile || state.user;
+    showModal(`
+      <form class="modal" data-form="profile">
+        <div class="modal-head"><div><div class="eyebrow">PERSONAL PROFILE</div><h2 class="h2">Edit profile</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${field("Full name", "fullName", profile.fullName, "text", 'required maxlength="120"')}
+        <label class="field-label" for="form-bio">About me</label>
+        <textarea id="form-bio" name="bio" maxlength="500" placeholder="Tell the Academy a little about yourself.">${escapeHtml(profile.bio || "")}</textarea>
+        <p class="field-help">Email and role are managed by Academy staff to keep account permissions consistent.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Save profile</button></div>
+      </form>`);
+  }
+
+  async function saveEntity(form) {
+    const kind = form.dataset.kind;
+    const id = form.dataset.id;
+    const data = Object.fromEntries(new FormData(form).entries());
+    const endpoint = `/api/${kind}`;
+    const result = await api(id ? `${endpoint}/${id}` : endpoint, {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(data),
+    });
+    closeModal();
+    await navigate(state.page);
+    toast(id ? "Record updated." : "Record created.");
+    return result;
+  }
+
+  async function removeEntity(kind, id) {
+    const record = (state.cache[kind] || []).find((item) => Number(item.id) === Number(id));
+    const name = record?.name || record?.program || record?.groupId || record?.courseCode || "this record";
+    if (!window.confirm(`Delete ${name}? This action cannot be undone.`)) return;
+
+    try {
+      await api(`/api/${kind}/${id}`, { method: "DELETE" });
+      await navigate(state.page);
+      toast("Record deleted.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function openSession(id) {
+    try {
+      state.currentSession = await api(`/api/attendance/sessions/${id}/records`);
+      state.page = "session";
+      renderShell(renderPage());
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function openReport(id) {
+    try {
+      state.currentReport = await api(`/api/reports/groups/${id}`);
+      state.page = "report";
+      renderShell(renderPage());
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function closeSession(id) {
+    if (!window.confirm("Close this session? Students who have not checked in will be marked Absent.")) return;
+    try {
+      const result = await api(`/api/attendance/sessions/${id}/close`, { method: "POST" });
+      toast(`Session closed. ${result.markedAbsent} students marked absent.`);
+      await navigate("sessions");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function handleFormSubmit(event) {
+    const form = event.target.closest("form[data-form]");
+    if (!form) return;
+    event.preventDefault();
+
+    try {
+      if (form.dataset.form === "login") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
+        state.user = result.user;
+        state.page = "overview";
+        state.cache = {};
+        await navigate("overview");
+        return;
+      }
+
+      if (form.dataset.form === "entity") {
+        await saveEntity(form);
+        return;
+      }
+
+      if (form.dataset.form === "account") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        const payload = {
+          role: data.role,
+          password: data.password,
+          ...(data.role === "student" ? { studentId: Number(data.studentId) } : { lecturerId: Number(data.lecturerId) }),
+        };
+        await api("/api/users", { method: "POST", body: JSON.stringify(payload) });
+        closeModal();
+        await navigate("users");
+        toast("User account created.");
+        return;
+      }
+
+      if (form.dataset.form === "session") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        data.groupId = Number(data.groupId);
+        data.qrRotationSeconds = Number(data.qrRotationSeconds);
+        await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
+        closeModal();
+        await navigate("sessions");
+        toast("Attendance session created.");
+        return;
+      }
+
+      if (form.dataset.form === "correction") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        await api(`/api/attendance/records/${form.dataset.id}`, { method: "PATCH", body: JSON.stringify(data) });
+        closeModal();
+        await openSession(state.currentSession.session.id);
+        toast("Attendance corrected and recorded in the audit log.");
+        return;
+      }
+
+      if (form.dataset.form === "profile") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        const result = await api("/api/profile", { method: "PATCH", body: JSON.stringify(data) });
+        state.user = { ...state.user, ...result.profile };
+        closeModal();
+        await navigate("profile");
+        toast("Profile updated.");
+      }
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  function handleRoleChange(form) {
+    if (form.dataset.form !== "account" || !event.target.matches('[name="role"]')) return;
+    const isStudent = event.target.value === "student";
+    const formElement = form.querySelector("#account-profile-field");
+    const options = JSON.parse(isStudent ? form.dataset.studentOptions : form.dataset.lecturerOptions);
+    const name = isStudent ? "studentId" : "lecturerId";
+    const label = isStudent ? "Student profile" : "Lecturer profile";
+    formElement.innerHTML = selectField(label, name, options, options[0]?.[0]);
+  }
+
+  async function uploadAvatar(input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      toast("Profile photo must be 3 MB or smaller.", true);
+      input.value = "";
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("avatar", file);
+
+    try {
+      const result = await api("/api/profile/avatar", { method: "POST", body: formData });
+      state.user.avatarUrl = result.avatarUrl;
+      state.cache.profile = null;
+      await navigate("profile");
+      toast("Profile photo updated.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function logout() {
+    try { await api("/api/auth/logout", { method: "POST" }); } catch { /* local sign-out still follows */ }
+    state.user = null;
+    state.cache = {};
+    state.page = "overview";
+    renderLogin("You have signed out.");
+  }
+
+  app.addEventListener("click", async (event) => {
+    const pageButton = event.target.closest("[data-page]");
+    if (pageButton) {
+      await navigate(pageButton.dataset.page);
+      document.getElementById("sidebar")?.classList.remove("open");
+      return;
+    }
+
+    const actionButton = event.target.closest("[data-action]");
+    if (!actionButton) return;
+    const { action, kind, id } = actionButton.dataset;
+
+    if (action === "close-modal") closeModal();
+    if (action === "toggle-menu") document.getElementById("sidebar")?.classList.toggle("open");
+    if (action === "logout") await logout();
+    if (action === "create") openEntityForm(kind);
+    if (action === "edit") openEntityForm(kind, id);
+    if (action === "delete") await removeEntity(kind, id);
+    if (action === "create-account") openAccountForm();
+    if (action === "create-session") openSessionForm();
+    if (action === "open-session") await openSession(id);
+    if (action === "close-session") await closeSession(id);
+    if (action === "correct-attendance") {
+      const record = state.currentSession?.records.find((item) => Number(item.id) === Number(id));
+      if (record) openCorrectionForm(record);
+    }
+    if (action === "open-report") await openReport(id);
+    if (action === "edit-profile") openProfileForm();
+    if (action === "print-report") window.print();
+  });
+
+  document.addEventListener("submit", handleFormSubmit);
+
+  document.addEventListener("change", async (event) => {
+    if (event.target.id === "avatar-input") {
+      await uploadAvatar(event.target);
+      return;
+    }
+
+    if (event.target.matches('#table-search')) {
+      const query = event.target.value.toLowerCase();
+      const tableBody = event.target.closest(".toolbar")?.nextElementSibling?.querySelector("tbody");
+      if (!tableBody) return;
+      [...tableBody.rows].forEach((row) => {
+        row.hidden = !row.textContent.toLowerCase().includes(query);
+      });
+    }
+
+    const accountForm = event.target.closest('form[data-form="account"]');
+    if (accountForm && event.target.name === "role") {
+      handleRoleChange(accountForm);
+    }
+  });
+
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest('[data-action="toggle-user"]');
+    if (!button) return;
+    try {
+      await api(`/api/users/${button.dataset.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: button.dataset.status }),
+      });
+      await navigate("users");
+      toast("Account status updated.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) closeModal();
+  });
+
+  async function boot() {
+    try {
+      const result = await api("/api/auth/me");
+      state.user = result.user;
+      await navigate("overview");
+    } catch (error) {
+      renderLogin();
+    }
+  }
+
+  boot();
+})();
