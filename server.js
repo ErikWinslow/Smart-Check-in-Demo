@@ -60,7 +60,7 @@ async function startServer() {
 
   app.listen(PORT, () => {
     console.log(`Smart Check-in is running: http://localhost:${PORT}`);
-    console.log(`Database: connected to ${process.env.DB_NAME || process.env.PGDATABASE}`);
+    console.log(`Database: connected to ${process.env.DB_NAME || process.env.PGDATABASE || "smart_checkin"}`);
     console.log(`Health check: http://localhost:${PORT}/api/health`);
     console.log(`Students API: http://localhost:${PORT}/api/students`);
     console.log(`Groups API: http://localhost:${PORT}/api/groups`);
