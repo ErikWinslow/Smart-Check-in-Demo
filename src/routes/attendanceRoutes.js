@@ -1,6 +1,8 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
+const { createQrToken, verifyQrToken } = require("../utils/qrTokens");
+const { checkNetworkAccess } = require("../utils/networkAccess");
 
 const router = express.Router();
 const attendanceStatuses = ["Present", "Late", "Absent", "Excused", "Not checked-in"];
@@ -197,6 +199,250 @@ router.post("/sessions", requirePermission(
     await client.query("ROLLBACK");
     console.error("Attendance session create failed:", error.message);
     res.status(500).json({ message: "Could not create the attendance session." });
+  } finally {
+    client.release();
+  }
+});
+
+
+router.post("/sessions/:id/start", requirePermission(
+  "sessions:write:all",
+  "sessions:write:assigned"
+), async (req, res) => {
+  const sessionId = Number(req.params.id);
+  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
+    return res.status(400).json({ message: "Session ID must be a positive number." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      `SELECT sessions.id::int AS id, sessions.title, sessions.status,
+              sessions.ends_at AS "endsAt", groups.lecturer_id::int AS "assignedLecturerId",
+              groups.group_code AS "groupCode"
+       FROM attendance_sessions AS sessions
+       JOIN groups ON groups.id = sessions.group_id
+       WHERE sessions.id = $1
+       FOR UPDATE OF sessions`,
+      [sessionId]
+    );
+
+    if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Attendance session not found." });
+    }
+
+    const session = result.rows[0];
+    if (!canManageSession(req.user, session)) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ message: "You can start sessions only for your assigned groups." });
+    }
+    if (session.status === "Live") {
+      await client.query("COMMIT");
+      return res.status(200).json({ message: "Session is already live.", session });
+    }
+    if (session.status !== "Scheduled") {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "Only scheduled sessions can be started." });
+    }
+    if (new Date(session.endsAt).getTime() <= Date.now()) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "This session has already passed its end time." });
+    }
+
+    const updated = await client.query(
+      `UPDATE attendance_sessions
+       SET status = 'Live',
+           starts_at = LEAST(starts_at, NOW()),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id::int AS id, title, starts_at AS "startsAt",
+                 ends_at AS "endsAt", status`,
+      [sessionId]
+    );
+
+    await client.query(
+      `INSERT INTO audit_events
+         (actor_user_id, entity_type, entity_id, action, after_data, reason)
+       VALUES ($1, 'attendance_session', $2, 'session.started', $3::jsonb, 'Lecturer or Staff started the QR check-in session.')`,
+      [req.user.id, sessionId, JSON.stringify(updated.rows[0])]
+    );
+    await client.query("COMMIT");
+    res.status(200).json({ message: "Session is live. QR check-in is enabled.", session: updated.rows[0] });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Attendance session start failed:", error.message);
+    res.status(500).json({ message: "Could not start the attendance session." });
+  } finally {
+    client.release();
+  }
+});
+
+router.get("/sessions/:id/qr", requirePermission(
+  "sessions:write:all",
+  "sessions:write:assigned"
+), async (req, res) => {
+  const sessionId = Number(req.params.id);
+  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
+    return res.status(400).json({ message: "Session ID must be a positive number." });
+  }
+
+  try {
+    const session = await getSessionScope(sessionId);
+    if (!session) return res.status(404).json({ message: "Attendance session not found." });
+    if (!canManageSession(req.user, session)) {
+      return res.status(403).json({ message: "You cannot display a QR code for this group." });
+    }
+    if (session.status !== "Live" || new Date(session.endsAt).getTime() <= Date.now()) {
+      return res.status(409).json({ message: "Start an active session before displaying its QR code." });
+    }
+
+    const qr = createQrToken(session.id, session.qrRotationSeconds);
+    res.set("Cache-Control", "no-store, private");
+    res.status(200).json({
+      session: {
+        id: session.id,
+        title: session.title,
+        groupCode: session.groupCode,
+        program: session.program,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        status: session.status,
+      },
+      ...qr,
+    });
+  } catch (error) {
+    console.error("QR token generation failed:", error.message);
+    res.status(500).json({ message: "Could not generate the session QR code." });
+  }
+});
+
+router.post("/check-in", requirePermission("checkin:create:own"), async (req, res) => {
+  const claims = verifyQrToken(req.body?.token);
+  if (!claims) {
+    return res.status(400).json({ message: "The QR code is invalid or expired. Scan the latest code shown by your lecturer." });
+  }
+
+  const network = checkNetworkAccess(req.ip);
+  if (!network.allowed) {
+    return res.status(403).json({ message: "Check-in is available only from the Academy network." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const sessionResult = await client.query(
+      `SELECT
+         sessions.id::int AS id,
+         sessions.title,
+         sessions.group_id::int AS "groupId",
+         sessions.status,
+         sessions.starts_at AS "startsAt",
+         sessions.ends_at AS "endsAt",
+         sessions.qr_rotation_seconds AS "qrRotationSeconds",
+         groups.group_code AS "groupCode",
+         students.id::int AS "studentId",
+         students.group_id::int AS "studentGroupId"
+       FROM attendance_sessions AS sessions
+       JOIN groups ON groups.id = sessions.group_id
+       JOIN app_users ON app_users.id = $2
+         AND app_users.role = 'student'
+         AND app_users.status = 'Active'
+       JOIN students ON students.id = app_users.student_id
+         AND students.status = 'Active'
+       WHERE sessions.id = $1
+       FOR UPDATE OF sessions`,
+      [claims.sessionId, req.user.id]
+    );
+
+    if (sessionResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Session or linked student profile not found." });
+    }
+
+    const session = sessionResult.rows[0];
+    if (session.status !== "Live" || new Date(session.endsAt).getTime() <= Date.now()) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "This check-in session is no longer active." });
+    }
+    if (Number(session.qrRotationSeconds) !== claims.rotationSeconds) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ message: "This QR code does not match the current session settings." });
+    }
+    if (Number(session.studentGroupId) !== Number(session.groupId)) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ message: "This QR code belongs to another student group." });
+    }
+
+    await client.query(
+      `INSERT INTO attendance_records (session_id, student_id, status)
+       VALUES ($1, $2, 'Not checked-in')
+       ON CONFLICT (session_id, student_id) DO NOTHING`,
+      [session.id, session.studentId]
+    );
+
+    const recordResult = await client.query(
+      `SELECT id::int AS id, status
+       FROM attendance_records
+       WHERE session_id = $1 AND student_id = $2
+       FOR UPDATE`,
+      [session.id, session.studentId]
+    );
+
+    if (recordResult.rowCount === 0 || recordResult.rows[0].status !== "Not checked-in") {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "Your attendance for this session has already been recorded." });
+    }
+
+    const updated = await client.query(
+      `UPDATE attendance_records AS records
+       SET status = CASE
+             WHEN NOW() > sessions.starts_at + INTERVAL '10 minutes' THEN 'Late'
+             ELSE 'Present'
+           END,
+           checked_in_at = NOW(),
+           source = 'QR',
+           updated_by = $1,
+           updated_at = NOW()
+       FROM attendance_sessions AS sessions
+       WHERE records.session_id = sessions.id
+         AND records.session_id = $2
+         AND records.student_id = $3
+       RETURNING records.id::int AS id, records.status,
+                 records.checked_in_at AS "checkedInAt", records.source`,
+      [req.user.id, session.id, session.studentId]
+    );
+
+    await client.query(
+      `INSERT INTO audit_events
+         (actor_user_id, entity_type, entity_id, action, after_data, reason)
+       VALUES ($1, 'attendance_record', $2, 'attendance.qr_checked_in', $3::jsonb, 'Student checked in using the rotating session QR code.')`,
+      [req.user.id, updated.rows[0].id, JSON.stringify({
+        sessionId: session.id,
+        studentId: session.studentId,
+        status: updated.rows[0].status,
+        source: "QR",
+        networkCheckConfigured: network.configured,
+      })]
+    );
+
+    await client.query("COMMIT");
+    res.status(201).json({
+      message: "Check-in completed successfully.",
+      attendance: {
+        ...updated.rows[0],
+        sessionId: session.id,
+        sessionTitle: session.title,
+        groupCode: session.groupCode,
+      },
+      networkVerification: network.configured ? "verified" : "not-configured",
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("QR check-in failed:", error.message);
+    res.status(500).json({ message: "Could not complete QR check-in." });
   } finally {
     client.release();
   }
