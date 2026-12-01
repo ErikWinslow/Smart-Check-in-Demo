@@ -452,8 +452,9 @@
       <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
       <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
       <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
+      <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
     </tr>`);
-    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME"], rows, "Your attendance history will appear here after your first session.");
+    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE"], rows, "Your attendance history will appear here after your first session.");
   }
 
   function renderSession() {
@@ -466,6 +467,7 @@
       <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
       <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
       <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
+      <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
       <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
     </tr>`);
     const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">${icon("qr", 15)} Show live QR</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
@@ -477,7 +479,7 @@
         ${statCard("Not checked in", records.filter((x) => x.status === "Not checked-in").length, "alert", "Awaiting check-in")}
       </div>
       <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
-      ${table(["STUDENT", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "ACTIONS"], rows, "This group has no active students.")}`;
+      ${table(["STUDENT", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE", "ACTIONS"], rows, "This group has no active students.")}`;
   }
 
 
@@ -1465,7 +1467,15 @@
         const data = Object.fromEntries(new FormData(form).entries());
         data.groupId = Number(data.groupId);
         data.qrRotationSeconds = Number(data.qrRotationSeconds);
-        await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
+        const created = await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
+        await api(`/api/attendance/sessions/${created.session.id}/break-policy`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            breakDurationMinutes: Number(data.breakDurationMinutes || 10),
+            breakReminderMinutes: Number(data.breakReminderMinutes ?? 2),
+            breakGraceMinutes: Number(data.breakGraceMinutes ?? 2),
+          }),
+        });
         closeModal();
         await navigate("sessions");
         toast("Attendance session created.");
