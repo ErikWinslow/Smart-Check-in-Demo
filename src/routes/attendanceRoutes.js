@@ -3,7 +3,7 @@ const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
 const { createQrToken, verifyQrToken } = require("../utils/qrTokens");
 const { checkNetworkAccess } = require("../utils/networkAccess");
-const { getQrScanAction, calculateAttendanceTimes } = require("../utils/attendanceBreaks");
+const { getQrScanAction, calculateAttendanceTimes, calculateAttendancePercentage } = require("../utils/attendanceBreaks");
 const { subscribeAttendance, publishAttendanceEvent } = require("../utils/attendanceEvents");
 
 const router = express.Router();
@@ -19,6 +19,10 @@ async function getSessionScope(sessionId) {
        sessions.starts_at AS "startsAt",
        sessions.ends_at AS "endsAt",
        sessions.qr_rotation_seconds AS "qrRotationSeconds",
+       sessions.break_duration_minutes::int AS "breakDurationMinutes",
+       sessions.break_reminder_minutes::int AS "breakReminderMinutes",
+       sessions.break_grace_minutes::int AS "breakGraceMinutes",
+       sessions.closed_at AS "closedAt",
        sessions.status,
        sessions.finalized_at AS "finalizedAt",
        groups.program,
@@ -107,6 +111,10 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
          sessions.title,
          sessions.starts_at AS "startsAt",
          sessions.ends_at AS "endsAt",
+         sessions.status AS "sessionStatus",
+         sessions.closed_at AS "closedAt",
+         sessions.break_duration_minutes::int AS "breakDurationMinutes",
+         sessions.break_grace_minutes::int AS "breakGraceMinutes",
          groups.group_code AS "groupCode",
          groups.program,
          CASE
@@ -154,6 +162,8 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
                JSON_BUILD_OBJECT(
                  'startedAt', breaks.started_at,
                  'endedAt', breaks.ended_at,
+                 'expectedReturnAt', breaks.expected_return_at,
+                 'endSource', breaks.end_source,
                  'durationSeconds', GREATEST(
                    0,
                    EXTRACT(EPOCH FROM (
@@ -174,7 +184,19 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
       [req.user.studentId]
     );
 
-    res.status(200).json(result.rows);
+    res.status(200).json(result.rows.map((record) => ({
+      ...record,
+      attendancePercent: calculateAttendancePercentage({
+        status: record.status,
+        sessionStartsAt: record.startsAt,
+        sessionEndsAt: record.endsAt,
+        sessionClosedAt: record.sessionStatus === "Live" ? null : record.closedAt,
+        checkedInAt: record.checkedInAt,
+        breakIntervals: record.breakIntervals,
+        breakDurationMinutes: record.breakDurationMinutes,
+        breakGraceMinutes: record.breakGraceMinutes,
+      }),
+    })));
   } catch (error) {
     console.error("Student attendance history failed:", error.message);
     res.status(500).json({ message: "Could not load your attendance history." });
@@ -780,7 +802,22 @@ router.get("/sessions/:id/records", requirePermission(
       [sessionId]
     );
 
-    res.status(200).json({ session, records: result.rows });
+    res.status(200).json({
+      session,
+      records: result.rows.map((record) => ({
+        ...record,
+        attendancePercent: calculateAttendancePercentage({
+          status: record.status,
+          sessionStartsAt: session.startsAt,
+          sessionEndsAt: session.endsAt,
+          sessionClosedAt: session.status === "Live" ? null : session.closedAt,
+          checkedInAt: record.checkedInAt,
+          breakIntervals: record.breakIntervals,
+          breakDurationMinutes: session.breakDurationMinutes,
+          breakGraceMinutes: session.breakGraceMinutes,
+        }),
+      })),
+    });
   } catch (error) {
     console.error("Attendance records load failed:", error.message);
     res.status(500).json({ message: "Could not load attendance records." });
