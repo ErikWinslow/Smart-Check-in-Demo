@@ -825,3 +825,9 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   .break-summary-grid { grid-template-columns: 1fr; }
   .qr-attendee-status { min-width: 112px; }
 }
+
+/* Three live QR metrics: checked-in, on break and awaiting. */
+.qr-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 620px) {
+  .qr-metrics { grid-template-columns: 1fr; }
+}
