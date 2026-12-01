@@ -251,6 +251,7 @@
     const styles = {
       Active: "success", Present: "success", Closed: "neutral", Finalized: "success", Scheduled: "warning",
       Live: "success", Late: "warning", Absent: "danger", Excused: "info",
+      "In class": "success", "On break": "warning",
       Inactive: "danger", "Not checked-in": "neutral",
     };
     return `<span class="badge ${styles[status] || "purple"}">${escapeHtml(status || "—")}</span>`;
@@ -423,9 +424,11 @@
       <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode)}</small></td>
       <td>${escapeHtml(formatDate(record.startsAt))}</td>
       <td>${statusBadge(record.status)}</td>
-      <td>${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "—")}</td>
+      <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
+      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
+      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
     </tr>`);
-    return table(["CLASS SESSION", "DATE", "STATUS", "CHECK-IN TIME"], rows, "Your attendance history will appear here after your first session.");
+    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME"], rows, "Your attendance history will appear here after your first session.");
   }
 
   function renderSession() {
@@ -434,9 +437,10 @@
     if (!session) return emptyState("No session selected", "Choose a session from the attendance list.");
     const rows = records.map((record) => `<tr>
       <td>${personCell(record.studentName, record.email, record.studentCode)}</td>
-      <td>${statusBadge(record.status)}</td>
-      <td>${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "—")}</td>
-      <td>${escapeHtml(record.source)}</td>
+      <td>${statusBadge(record.status)}<small class="cell-subtitle">${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Not checked in")}</small></td>
+      <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
+      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
+      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
       <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
     </tr>`);
     const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">${icon("qr", 15)} Show live QR</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
@@ -448,7 +452,7 @@
         ${statCard("Not checked in", records.filter((x) => x.status === "Not checked-in").length, "alert", "Awaiting check-in")}
       </div>
       <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
-      ${table(["STUDENT", "ATTENDANCE", "CHECK-IN TIME", "SOURCE", "ACTIONS"], rows, "This group has no active students.")}`;
+      ${table(["STUDENT", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "ACTIONS"], rows, "This group has no active students.")}`;
   }
 
 
@@ -461,7 +465,7 @@
     const waiting = records.filter((item) => item.status === "Not checked-in").length;
     const rows = records.map((record) => `<div class="qr-attendee-row">
       <div class="qr-attendee-person"><span class="avatar">${escapeHtml(initials(record.studentName))}</span><div><strong>${escapeHtml(record.studentName)}</strong><small>${escapeHtml(record.studentCode || "")}</small></div></div>
-      <div class="qr-attendee-status">${statusBadge(record.status)}<small>${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Waiting")}</small></div>
+      <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in class · ${escapeHtml(formatDuration(record.totalBreakSeconds))} break</small></div>
     </div>`).join("");
     const actions = `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`;
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. The QR code rotates automatically; attendance refreshes every few seconds.", actions)}
@@ -475,6 +479,7 @@
         <section class="qr-roster-column">
           <div class="grid qr-metrics">
             ${statCard("Checked in", checked, "check", "Present + late", "success")}
+            ${statCard("On break", records.filter((item) => item.presenceState === "On break").length, "clock", "Currently outside", "warning")}
             ${statCard("Awaiting", waiting, "clock", "Not checked in", "warning")}
           </div>
           <section class="card qr-roster-card"><div class="card-title-row"><div><h2 class="h2">Live attendance</h2><p class="muted tiny">Roster refreshes automatically</p></div><span class="badge success">LIVE</span></div>
@@ -486,27 +491,53 @@
 
   function renderCheckin() {
     const result = state.checkinResult;
+    const attendance = result?.attendance;
     const activeSessions = (state.cache.sessions || []).filter((item) => item.status === "Live");
-    return `${heading("Scan QR to check in", "Use your phone camera to scan the code currently displayed by your lecturer.")}
-      ${result ? `<section class="card checkin-success-card"><div class="checkin-success-icon">${icon("check", 26)}</div><div><div class="eyebrow">ATTENDANCE RECORDED</div><h2 class="h2">${escapeHtml(result.attendance.sessionTitle)}</h2><p class="muted small">${escapeHtml(result.attendance.groupCode)} · ${escapeHtml(formatDate(result.attendance.checkedInAt))}</p>${statusBadge(result.attendance.status)}<p class="muted tiny">${escapeHtml(result.message)}</p></div><button class="btn btn-secondary" data-page="attendance">View attendance history</button></section>` : ""}
+    const actionTitle = result?.action === "break_start"
+      ? "You are on a break"
+      : result?.action === "break_end"
+        ? "Welcome back to class"
+        : "Attendance recorded";
+    const nextScanHint = result?.action === "break_start"
+      ? "Scan the classroom QR again when you return."
+      : "Scan the classroom QR again when you leave for a break.";
+    return `${heading("Scan QR", "Use the lecturer’s live classroom QR to check in, start a break or return to class.")}
+      ${result ? `<section class="card checkin-success-card">
+        <div class="checkin-success-icon">${icon("check", 26)}</div>
+        <div class="checkin-result-copy"><div class="eyebrow">QR EVENT RECORDED</div><h2 class="h2">${escapeHtml(actionTitle)}</h2>
+          <p class="muted small">${escapeHtml(attendance.sessionTitle)} · ${escapeHtml(attendance.groupCode)}</p>
+          <p class="muted tiny">${escapeHtml(result.message)}</p>
+          ${statusBadge(attendance.presenceState || "In class")}
+        </div>
+        <button class="btn btn-secondary" data-page="attendance">View attendance history</button>
+      </section>
+      <section class="card break-summary-card">
+        <div class="card-title-row"><div><div class="eyebrow">LIVE TIME SUMMARY</div><h2 class="h2">Your class time</h2></div>${statusBadge(attendance.presenceState || "In class")}</div>
+        <div class="break-summary-grid">
+          <div><span class="muted tiny">Counted time in class</span><strong>${escapeHtml(formatDuration(attendance.presentSeconds))}</strong></div>
+          <div><span class="muted tiny">Total break time</span><strong>${escapeHtml(formatDuration(attendance.totalBreakSeconds))}</strong></div>
+          <div><span class="muted tiny">Breaks taken</span><strong>${Number(attendance.breakCount) || 0}</strong></div>
+        </div>
+        <p class="muted tiny">${escapeHtml(nextScanHint)} Only time outside the classroom between paired scans is subtracted from counted class time.</p>
+      </section>` : ""}
       <div class="checkin-page-grid">
         <section class="card checkin-camera-card">
-          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">Point your camera at the QR code</h2></div><span class="badge purple">QR CHECK-IN</span></div>
+          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">${result ? "Scan again for the next attendance event" : "Point your camera at the QR code"}</h2></div><span class="badge purple">QR CHECK-IN</span></div>
           <div class="scan-camera-frame">
             <video id="checkin-video" autoplay playsinline muted hidden></video>
             <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access to scan the lecturer’s live QR code.</span></div>
             <div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           </div>
           <canvas id="checkin-canvas" hidden></canvas>
-          <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap Enable camera to begin.")}</p>
-          <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} Enable camera</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
-          <p class="muted tiny checkin-camera-help">On mobile, camera access requires HTTPS and your permission. Localhost works for desktop testing.</p>
+          <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap the button to begin.")}</p>
+          <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} ${result ? "Scan QR again" : "Enable camera"}</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
+          <p class="muted tiny checkin-camera-help">After each successful scan the camera stops to prevent duplicate toggles. Start it again for the next scan.</p>
         </section>
         <aside class="checkin-side-column">
-          <section class="card"><div class="card-title-row"><h2 class="h2">How check-in works</h2>${icon("shield", 19)}</div>
-            <div class="checkin-step"><span>01</span><div><strong>Lecturer starts the class</strong><small>A new signed QR token is displayed and automatically rotated.</small></div></div>
-            <div class="checkin-step"><span>02</span><div><strong>Scan with your camera</strong><small>Keep the code inside the camera frame until it is recognized.</small></div></div>
-            <div class="checkin-step"><span>03</span><div><strong>Wait for confirmation</strong><small>The server checks token expiry, your profile and group membership.</small></div></div>
+          <section class="card"><div class="card-title-row"><h2 class="h2">How QR time tracking works</h2>${icon("shield", 19)}</div>
+            <div class="checkin-step"><span>01</span><div><strong>First scan — check in</strong><small>Your class attendance starts.</small></div></div>
+            <div class="checkin-step"><span>02</span><div><strong>Scan when leaving</strong><small>The break timer starts and your state changes to On break.</small></div></div>
+            <div class="checkin-step"><span>03</span><div><strong>Scan when returning</strong><small>The break interval closes and counted class time resumes.</small></div></div>
           </section>
           <section class="card"><div class="card-title-row"><h2 class="h2">Your live class</h2><span class="badge success">${activeSessions.length ? "LIVE" : "WAITING"}</span></div>
             ${activeSessions.map((item) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(item.title)}</strong><div class="muted tiny">${escapeHtml(item.groupCode)} · ${escapeHtml(item.lecturerName || "Academy Lecturer")}</div></div>${statusBadge(item.status)}</div>`).join("") || '<p class="muted small">No live session for your group right now. Your lecturer’s QR will appear here when class starts.</p>'}
@@ -630,7 +661,7 @@
       state.checkinResult = result;
       state.cameraMessage = "";
       renderShell(renderCheckin());
-      toast("Your attendance has been recorded.");
+      toast(result.message || "Your attendance event has been recorded.");
     } catch (error) {
       state.cameraMessage = error.message;
       renderShell(renderCheckin());
@@ -679,7 +710,6 @@
   }
 
   async function startCamera() {
-    state.checkinResult = null;
     state.cameraMessage = "";
     if (!window.isSecureContext) {
       state.cameraMessage = "Camera access needs HTTPS on mobile. Open the HTTPS app address, or use localhost for desktop testing.";
@@ -984,6 +1014,16 @@
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value);
     return date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function formatDuration(value) {
+    const totalSeconds = Math.max(0, Math.floor(Number(value) || 0));
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    if (hours) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+    if (minutes) return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+    return `${seconds}s`;
   }
 
   async function loadPageData(page) {
