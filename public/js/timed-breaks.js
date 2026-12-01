@@ -102,7 +102,7 @@
         </header>
         <div class="tb-content" id="timed-break-content"><div class="tb-empty">Loading…</div></div>
       </section>
-      <button id="timed-break-launcher" type="button" aria-label="Open notifications" aria-expanded="false">♧<span id="timed-break-count" hidden>0</span></button>
+      <button id="timed-break-launcher" type="button" aria-label="Open notifications" aria-expanded="false">🔔<span id="timed-break-count" hidden>0</span></button>
     `;
     document.body.append(root);
     root.addEventListener("click", handlePanelClick);
