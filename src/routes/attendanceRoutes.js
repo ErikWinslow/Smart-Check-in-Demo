@@ -3,6 +3,7 @@ const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
 const { createQrToken, verifyQrToken } = require("../utils/qrTokens");
 const { checkNetworkAccess } = require("../utils/networkAccess");
+const { getQrScanAction, calculateAttendanceTimes } = require("../utils/attendanceBreaks");
 
 const router = express.Router();
 const attendanceStatuses = ["Present", "Late", "Absent", "Excused", "Not checked-in"];
@@ -90,8 +91,10 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
                  - breaks.started_at
              ))
            )), 0)::int AS total_break_seconds,
-           COALESCE(BOOL_OR(breaks.ended_at IS NULL), FALSE) AS on_break,
-           MAX(breaks.started_at) FILTER (WHERE breaks.ended_at IS NULL) AS break_started_at,
+           COALESCE(BOOL_OR(breaks.ended_at IS NULL AND attendance_clock.at_time < sessions.ends_at), FALSE) AS on_break,
+           MAX(breaks.started_at) FILTER (
+             WHERE breaks.ended_at IS NULL AND attendance_clock.at_time < sessions.ends_at
+           ) AS break_started_at,
            COALESCE(
              JSON_AGG(
                JSON_BUILD_OBJECT(
@@ -452,14 +455,37 @@ router.post("/check-in", requirePermission("checkin:create:own"), async (req, re
     }
 
     const record = recordResult.rows[0];
-    let action;
+    const canHaveOpenBreak = ["Present", "Late"].includes(record.status) && Boolean(record.checkedInAt);
+    const openBreakResult = canHaveOpenBreak
+      ? await client.query(
+        `SELECT id::int AS id, started_at AS "startedAt"
+         FROM attendance_breaks
+         WHERE attendance_record_id = $1 AND ended_at IS NULL
+         FOR UPDATE`,
+        [record.id]
+      )
+      : { rowCount: 0, rows: [] };
+
+    const action = getQrScanAction(
+      record.status,
+      record.checkedInAt,
+      openBreakResult.rowCount > 0
+    );
+
+    if (!action) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        message: "Break tracking is available only after an active Present or Late check-in.",
+      });
+    }
+
     let message;
     let attendanceStatus = record.status;
     let checkedInAt = record.checkedInAt;
     let breakStartedAt = null;
     let responseStatus = 200;
 
-    if (record.status === "Not checked-in" || !record.checkedInAt) {
+    if (action === "check_in") {
       const updated = await client.query(
         `UPDATE attendance_records AS records
          SET status = CASE
@@ -480,50 +506,34 @@ router.post("/check-in", requirePermission("checkin:create:own"), async (req, re
       );
       attendanceStatus = updated.rows[0].status;
       checkedInAt = updated.rows[0].checkedInAt;
-      action = "check_in";
       message = "You are checked in. Scan the QR again when you leave for a break.";
       responseStatus = 201;
-    } else if (["Present", "Late"].includes(record.status)) {
-      const openBreakResult = await client.query(
-        `SELECT id::int AS id, started_at AS "startedAt"
-         FROM attendance_breaks
-         WHERE attendance_record_id = $1 AND ended_at IS NULL
-         FOR UPDATE`,
+    } else if (action === "break_end") {
+      await client.query(
+        `UPDATE attendance_breaks
+         SET ended_at = NOW(), end_source = 'QR'
+         WHERE id = $1`,
+        [openBreakResult.rows[0].id]
+      );
+      message = "Welcome back. Your class attendance timer has resumed.";
+    } else {
+      const started = await client.query(
+        `INSERT INTO attendance_breaks (attendance_record_id, started_at, start_source)
+         VALUES ($1, NOW(), 'QR')
+         RETURNING started_at AS "startedAt"`,
         [record.id]
       );
+      breakStartedAt = started.rows[0].startedAt;
+      message = "Your break has started. Scan the QR again when you return to class.";
+    }
 
-      if (openBreakResult.rowCount > 0) {
-        await client.query(
-          `UPDATE attendance_breaks
-           SET ended_at = NOW(), end_source = 'QR'
-           WHERE id = $1`,
-          [openBreakResult.rows[0].id]
-        );
-        action = "break_end";
-        message = "Welcome back. Your class attendance timer has resumed.";
-      } else {
-        const started = await client.query(
-          `INSERT INTO attendance_breaks (attendance_record_id, started_at, start_source)
-           VALUES ($1, NOW(), 'QR')
-           RETURNING started_at AS "startedAt"`,
-          [record.id]
-        );
-        breakStartedAt = started.rows[0].startedAt;
-        action = "break_start";
-        message = "Your break has started. Scan the QR again when you return to class.";
-      }
-
+    if (action !== "check_in") {
       await client.query(
         `UPDATE attendance_records
          SET updated_by = $1, updated_at = NOW()
          WHERE id = $2`,
         [req.user.id, record.id]
       );
-    } else {
-      await client.query("ROLLBACK");
-      return res.status(409).json({
-        message: "Break tracking is available only after a Present or Late check-in.",
-      });
     }
 
     const breakMetricsResult = await client.query(
@@ -541,11 +551,14 @@ router.post("/check-in", requirePermission("checkin:create:own"), async (req, re
     );
 
     const breakMetrics = breakMetricsResult.rows[0];
-    const elapsedSeconds = checkedInAt
-      ? Math.max(0, Math.floor((Math.min(Date.now(), new Date(session.endsAt).getTime()) - new Date(checkedInAt).getTime()) / 1000))
-      : 0;
-    const totalBreakSeconds = Number(breakMetrics.totalBreakSeconds) || 0;
-    const presentSeconds = Math.max(0, elapsedSeconds - totalBreakSeconds);
+    const attendanceTimes = calculateAttendanceTimes(
+      checkedInAt,
+      breakMetrics.totalBreakSeconds,
+      Date.now(),
+      session.endsAt
+    );
+    const totalBreakSeconds = attendanceTimes.totalBreakSeconds;
+    const presentSeconds = attendanceTimes.presentSeconds;
     const presenceState = breakMetrics.onBreak ? "On break" : "In class";
     const auditAction = action === "check_in"
       ? "attendance.qr_checked_in"
@@ -673,8 +686,10 @@ router.get("/sessions/:id/records", requirePermission(
                  - breaks.started_at
              ))
            )), 0)::int AS total_break_seconds,
-           COALESCE(BOOL_OR(breaks.ended_at IS NULL), FALSE) AS on_break,
-           MAX(breaks.started_at) FILTER (WHERE breaks.ended_at IS NULL) AS break_started_at,
+           COALESCE(BOOL_OR(breaks.ended_at IS NULL AND attendance_clock.at_time < sessions.ends_at), FALSE) AS on_break,
+           MAX(breaks.started_at) FILTER (
+             WHERE breaks.ended_at IS NULL AND attendance_clock.at_time < sessions.ends_at
+           ) AS break_started_at,
            COALESCE(
              JSON_AGG(
                JSON_BUILD_OBJECT(
