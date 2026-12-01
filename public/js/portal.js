@@ -5,8 +5,17 @@
   const modal = document.getElementById("modal");
   const toastElement = document.getElementById("toast");
 
+  function readSavedTheme() {
+    try {
+      return window.localStorage.getItem("smart-checkin-theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  }
+
   const state = {
     user: null,
+    theme: readSavedTheme(),
     page: "overview",
     loading: false,
     cache: {},
@@ -26,6 +35,21 @@
     cameraMessage: "",
     toastTimer: null,
   };
+
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.style.colorScheme = state.theme;
+
+  function applyTheme(theme) {
+    const nextTheme = theme === "light" ? "light" : "dark";
+    state.theme = nextTheme;
+    document.documentElement.dataset.theme = nextTheme;
+    document.documentElement.style.colorScheme = nextTheme;
+    try {
+      window.localStorage.setItem("smart-checkin-theme", nextTheme);
+    } catch {
+      // PostgreSQL profile preference remains the source of truth.
+    }
+  }
 
   const iconPaths = {
     dashboard: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/>',
@@ -879,7 +903,26 @@
           <div class="permission-list">${privilegeNames[user.role].map((item) => `<div class="permission-item">${icon("check", 15)}<span>${item}</span></div>`).join("")}</div>
           <p class="muted tiny profile-note">Permissions are enforced by the server. Profile editing does not change your role or access level.</p>
         </section>
-      </div>`;
+      </div>
+      <section class="card appearance-card section" aria-labelledby="appearance-heading">
+        <div class="card-title-row">
+          <div><div class="eyebrow">PREFERENCES</div><h2 class="h2" id="appearance-heading">Appearance</h2></div>
+          <span class="badge purple">Saved to your account</span>
+        </div>
+        <p class="muted small appearance-description">Choose the workspace appearance that feels most comfortable. Your preference is saved to your account and follows you across devices.</p>
+        <div class="theme-options" role="group" aria-label="Choose appearance theme">
+          <button type="button" class="theme-option ${state.theme === "dark" ? "selected" : ""}" data-action="set-theme" data-theme="dark" aria-pressed="${state.theme === "dark"}">
+            <span class="theme-preview theme-preview-dark" aria-hidden="true"><i></i><b></b><em></em></span>
+            <span class="theme-option-copy"><strong>Dark</strong><small>Dark surfaces and violet accents</small></span>
+            <span class="theme-option-check">${icon("check", 14)}</span>
+          </button>
+          <button type="button" class="theme-option ${state.theme === "light" ? "selected" : ""}" data-action="set-theme" data-theme="light" aria-pressed="${state.theme === "light"}">
+            <span class="theme-preview theme-preview-light" aria-hidden="true"><i></i><b></b><em></em></span>
+            <span class="theme-option-copy"><strong>White</strong><small>Light surfaces and violet accents</small></span>
+            <span class="theme-option-check">${icon("check", 14)}</span>
+          </button>
+        </div>
+      </section>`;
   }
 
 
@@ -1090,6 +1133,7 @@
     if (page === "profile") {
       state.cache.profile = await api("/api/profile");
       state.user = state.cache.profile.profile;
+      applyTheme(state.user.theme);
     }
   }
 
@@ -1339,6 +1383,7 @@
         const data = Object.fromEntries(new FormData(form).entries());
         const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
         state.user = result.user;
+        applyTheme(state.user.theme);
         state.page = "overview";
         state.cache = {};
         await navigate("overview");
@@ -1438,6 +1483,35 @@
     }
   }
 
+  async function saveThemePreference(theme) {
+    if (!["dark", "light"].includes(theme)) return;
+    if (theme === state.theme) {
+      toast(theme === "dark" ? "Dark theme is already active." : "White theme is already active.");
+      return;
+    }
+
+    const previousTheme = state.theme;
+    applyTheme(theme);
+
+    try {
+      const result = await api("/api/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ theme }),
+      });
+      state.user = { ...state.user, ...result.profile };
+      if (state.cache.profile?.profile) {
+        state.cache.profile.profile = { ...state.cache.profile.profile, ...result.profile };
+      }
+      applyTheme(result.profile.theme);
+      renderShell(renderPage());
+      toast(theme === "dark" ? "Dark theme saved to your account." : "White theme saved to your account.");
+    } catch (error) {
+      applyTheme(previousTheme);
+      renderShell(renderPage());
+      toast(error.message, true);
+    }
+  }
+
   async function resolveFollowup(id) {
     try {
       await api(`/api/analytics/follow-ups/${id}/resolve`, { method: "POST" });
@@ -1475,6 +1549,7 @@
     if (action === "close-modal") closeModal();
     if (action === "toggle-menu") document.getElementById("sidebar")?.classList.toggle("open");
     if (action === "logout") await logout();
+    if (action === "set-theme") await saveThemePreference(actionButton.dataset.theme);
     if (action === "create") openEntityForm(kind);
     if (action === "edit") openEntityForm(kind, id);
     if (action === "delete") await removeEntity(kind, id);
@@ -1552,6 +1627,7 @@
     try {
       const result = await api("/api/auth/me");
       state.user = result.user;
+      applyTheme(state.user.theme);
       await navigate("overview");
     } catch (error) {
       renderLogin();
