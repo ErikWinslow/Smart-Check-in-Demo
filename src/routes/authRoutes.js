@@ -54,7 +54,7 @@ router.post("/login", async (req, res) => {
           const userResult = await pool.query(
             `SELECT
                app_users.id::int AS id, app_users.email, app_users.role,
-               app_users.full_name AS "fullName", app_users.bio,
+               app_users.full_name AS "fullName", app_users.bio, app_users.theme,
                app_users.avatar_url AS "avatarUrl",
                app_users.student_id::int AS "studentId",
                app_users.lecturer_id::int AS "lecturerId",
