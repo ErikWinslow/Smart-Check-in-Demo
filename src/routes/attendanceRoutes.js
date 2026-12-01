@@ -53,10 +53,64 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
          sessions.starts_at AS "startsAt",
          sessions.ends_at AS "endsAt",
          groups.group_code AS "groupCode",
-         groups.program
+         groups.program,
+         CASE
+           WHEN COALESCE(break_summary.on_break, FALSE) THEN 'On break'
+           WHEN records.checked_in_at IS NOT NULL THEN 'In class'
+           ELSE 'Not checked-in'
+         END AS "presenceState",
+         COALESCE(break_summary.break_count, 0)::int AS "breakCount",
+         COALESCE(break_summary.total_break_seconds, 0)::int AS "totalBreakSeconds",
+         GREATEST(
+           0,
+           COALESCE(EXTRACT(EPOCH FROM (attendance_clock.at_time - records.checked_in_at)), 0)::int
+             - COALESCE(break_summary.total_break_seconds, 0)::int
+         )::int AS "presentSeconds",
+         break_summary.break_started_at AS "breakStartedAt",
+         COALESCE(break_summary.break_intervals, '[]'::json) AS "breakIntervals"
        FROM attendance_records AS records
        JOIN attendance_sessions AS sessions ON sessions.id = records.session_id
        JOIN groups ON groups.id = sessions.group_id
+       CROSS JOIN LATERAL (
+         SELECT LEAST(
+           CASE
+             WHEN sessions.status = 'Live' THEN NOW()
+             ELSE COALESCE(sessions.closed_at, sessions.ends_at)
+           END,
+           sessions.ends_at
+         ) AS at_time
+       ) AS attendance_clock
+       LEFT JOIN LATERAL (
+         SELECT
+           COUNT(*)::int AS break_count,
+           COALESCE(SUM(GREATEST(
+             0,
+             EXTRACT(EPOCH FROM (
+               LEAST(COALESCE(breaks.ended_at, attendance_clock.at_time), attendance_clock.at_time)
+                 - breaks.started_at
+             ))
+           )), 0)::int AS total_break_seconds,
+           COALESCE(BOOL_OR(breaks.ended_at IS NULL), FALSE) AS on_break,
+           MAX(breaks.started_at) FILTER (WHERE breaks.ended_at IS NULL) AS break_started_at,
+           COALESCE(
+             JSON_AGG(
+               JSON_BUILD_OBJECT(
+                 'startedAt', breaks.started_at,
+                 'endedAt', breaks.ended_at,
+                 'durationSeconds', GREATEST(
+                   0,
+                   EXTRACT(EPOCH FROM (
+                     LEAST(COALESCE(breaks.ended_at, attendance_clock.at_time), attendance_clock.at_time)
+                       - breaks.started_at
+                   ))::int
+                 )
+               ) ORDER BY breaks.started_at
+             ) FILTER (WHERE breaks.id IS NOT NULL),
+             '[]'::json
+           ) AS break_intervals
+         FROM attendance_breaks AS breaks
+         WHERE breaks.attendance_record_id = records.id
+       ) AS break_summary ON TRUE
        WHERE records.student_id = $1
        ORDER BY sessions.starts_at DESC
        LIMIT 100`,
@@ -385,58 +439,164 @@ router.post("/check-in", requirePermission("checkin:create:own"), async (req, re
     );
 
     const recordResult = await client.query(
-      `SELECT id::int AS id, status
+      `SELECT id::int AS id, status, checked_in_at AS "checkedInAt"
        FROM attendance_records
        WHERE session_id = $1 AND student_id = $2
        FOR UPDATE`,
       [session.id, session.studentId]
     );
 
-    if (recordResult.rowCount === 0 || recordResult.rows[0].status !== "Not checked-in") {
+    if (recordResult.rowCount === 0) {
       await client.query("ROLLBACK");
-      return res.status(409).json({ message: "Your attendance for this session has already been recorded." });
+      return res.status(404).json({ message: "Attendance record could not be initialized for this student." });
     }
 
-    const updated = await client.query(
-      `UPDATE attendance_records AS records
-       SET status = CASE
-             WHEN NOW() > sessions.starts_at + INTERVAL '10 minutes' THEN 'Late'
-             ELSE 'Present'
-           END,
-           checked_in_at = NOW(),
-           source = 'QR',
-           updated_by = $1,
-           updated_at = NOW()
-       FROM attendance_sessions AS sessions
-       WHERE records.session_id = sessions.id
-         AND records.session_id = $2
-         AND records.student_id = $3
-       RETURNING records.id::int AS id, records.status,
-                 records.checked_in_at AS "checkedInAt", records.source`,
-      [req.user.id, session.id, session.studentId]
+    const record = recordResult.rows[0];
+    let action;
+    let message;
+    let attendanceStatus = record.status;
+    let checkedInAt = record.checkedInAt;
+    let breakStartedAt = null;
+    let responseStatus = 200;
+
+    if (record.status === "Not checked-in" || !record.checkedInAt) {
+      const updated = await client.query(
+        `UPDATE attendance_records AS records
+         SET status = CASE
+               WHEN NOW() > sessions.starts_at + INTERVAL '10 minutes' THEN 'Late'
+               ELSE 'Present'
+             END,
+             checked_in_at = NOW(),
+             source = 'QR',
+             updated_by = $1,
+             updated_at = NOW()
+         FROM attendance_sessions AS sessions
+         WHERE records.session_id = sessions.id
+           AND records.session_id = $2
+           AND records.student_id = $3
+         RETURNING records.id::int AS id, records.status,
+                   records.checked_in_at AS "checkedInAt", records.source`,
+        [req.user.id, session.id, session.studentId]
+      );
+      attendanceStatus = updated.rows[0].status;
+      checkedInAt = updated.rows[0].checkedInAt;
+      action = "check_in";
+      message = "You are checked in. Scan the QR again when you leave for a break.";
+      responseStatus = 201;
+    } else if (["Present", "Late"].includes(record.status)) {
+      const openBreakResult = await client.query(
+        `SELECT id::int AS id, started_at AS "startedAt"
+         FROM attendance_breaks
+         WHERE attendance_record_id = $1 AND ended_at IS NULL
+         FOR UPDATE`,
+        [record.id]
+      );
+
+      if (openBreakResult.rowCount > 0) {
+        await client.query(
+          `UPDATE attendance_breaks
+           SET ended_at = NOW(), end_source = 'QR'
+           WHERE id = $1`,
+          [openBreakResult.rows[0].id]
+        );
+        action = "break_end";
+        message = "Welcome back. Your class attendance timer has resumed.";
+      } else {
+        const started = await client.query(
+          `INSERT INTO attendance_breaks (attendance_record_id, started_at, start_source)
+           VALUES ($1, NOW(), 'QR')
+           RETURNING started_at AS "startedAt"`,
+          [record.id]
+        );
+        breakStartedAt = started.rows[0].startedAt;
+        action = "break_start";
+        message = "Your break has started. Scan the QR again when you return to class.";
+      }
+
+      await client.query(
+        `UPDATE attendance_records
+         SET updated_by = $1, updated_at = NOW()
+         WHERE id = $2`,
+        [req.user.id, record.id]
+      );
+    } else {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        message: "Break tracking is available only after a Present or Late check-in.",
+      });
+    }
+
+    const breakMetricsResult = await client.query(
+      `SELECT
+         COUNT(*)::int AS "breakCount",
+         COALESCE(SUM(GREATEST(
+           0,
+           EXTRACT(EPOCH FROM (LEAST(COALESCE(ended_at, NOW()), NOW()) - started_at))
+         )), 0)::int AS "totalBreakSeconds",
+         MAX(started_at) FILTER (WHERE ended_at IS NULL) AS "breakStartedAt",
+         COALESCE(BOOL_OR(ended_at IS NULL), FALSE) AS "onBreak"
+       FROM attendance_breaks
+       WHERE attendance_record_id = $1`,
+      [record.id]
     );
+
+    const breakMetrics = breakMetricsResult.rows[0];
+    const elapsedSeconds = checkedInAt
+      ? Math.max(0, Math.floor((Math.min(Date.now(), new Date(session.endsAt).getTime()) - new Date(checkedInAt).getTime()) / 1000))
+      : 0;
+    const totalBreakSeconds = Number(breakMetrics.totalBreakSeconds) || 0;
+    const presentSeconds = Math.max(0, elapsedSeconds - totalBreakSeconds);
+    const presenceState = breakMetrics.onBreak ? "On break" : "In class";
+    const auditAction = action === "check_in"
+      ? "attendance.qr_checked_in"
+      : action === "break_start"
+        ? "attendance.break_started"
+        : "attendance.break_ended";
 
     await client.query(
       `INSERT INTO audit_events
          (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'attendance_record', $2, 'attendance.qr_checked_in', $3::jsonb, 'Student checked in using the rotating session QR code.')`,
-      [req.user.id, updated.rows[0].id, JSON.stringify({
-        sessionId: session.id,
-        studentId: session.studentId,
-        status: updated.rows[0].status,
-        source: "QR",
-        networkCheckConfigured: network.configured,
-      })]
+       VALUES ($1, 'attendance_record', $2, $3, $4::jsonb, $5)`,
+      [
+        req.user.id,
+        record.id,
+        auditAction,
+        JSON.stringify({
+          sessionId: session.id,
+          studentId: session.studentId,
+          action,
+          presenceState,
+          breakCount: breakMetrics.breakCount,
+          totalBreakSeconds,
+          presentSeconds,
+          source: "QR",
+          networkCheckConfigured: network.configured,
+        }),
+        action === "check_in"
+          ? "Student checked in using the rotating session QR code."
+          : action === "break_start"
+            ? "Student started a break using the rotating session QR code."
+            : "Student returned from a break using the rotating session QR code.",
+      ]
     );
 
     await client.query("COMMIT");
-    res.status(201).json({
-      message: "Check-in completed successfully.",
+    res.status(responseStatus).json({
+      message,
+      action,
       attendance: {
-        ...updated.rows[0],
+        id: record.id,
+        status: attendanceStatus,
+        checkedInAt,
+        source: "QR",
         sessionId: session.id,
         sessionTitle: session.title,
         groupCode: session.groupCode,
+        presenceState,
+        breakCount: Number(breakMetrics.breakCount) || 0,
+        totalBreakSeconds,
+        presentSeconds,
+        breakStartedAt: breakMetrics.breakStartedAt || breakStartedAt,
       },
       networkVerification: network.configured ? "verified" : "not-configured",
     });
@@ -476,9 +636,64 @@ router.get("/sessions/:id/records", requirePermission(
          records.status,
          records.checked_in_at AS "checkedInAt",
          records.source,
-         records.updated_at AS "updatedAt"
+         records.updated_at AS "updatedAt",
+         CASE
+           WHEN COALESCE(break_summary.on_break, FALSE) THEN 'On break'
+           WHEN records.checked_in_at IS NOT NULL THEN 'In class'
+           ELSE 'Not checked-in'
+         END AS "presenceState",
+         COALESCE(break_summary.break_count, 0)::int AS "breakCount",
+         COALESCE(break_summary.total_break_seconds, 0)::int AS "totalBreakSeconds",
+         GREATEST(
+           0,
+           COALESCE(EXTRACT(EPOCH FROM (attendance_clock.at_time - records.checked_in_at)), 0)::int
+             - COALESCE(break_summary.total_break_seconds, 0)::int
+         )::int AS "presentSeconds",
+         break_summary.break_started_at AS "breakStartedAt",
+         COALESCE(break_summary.break_intervals, '[]'::json) AS "breakIntervals"
        FROM attendance_records AS records
        JOIN students ON students.id = records.student_id
+       JOIN attendance_sessions AS sessions ON sessions.id = records.session_id
+       CROSS JOIN LATERAL (
+         SELECT LEAST(
+           CASE
+             WHEN sessions.status = 'Live' THEN NOW()
+             ELSE COALESCE(sessions.closed_at, sessions.ends_at)
+           END,
+           sessions.ends_at
+         ) AS at_time
+       ) AS attendance_clock
+       LEFT JOIN LATERAL (
+         SELECT
+           COUNT(*)::int AS break_count,
+           COALESCE(SUM(GREATEST(
+             0,
+             EXTRACT(EPOCH FROM (
+               LEAST(COALESCE(breaks.ended_at, attendance_clock.at_time), attendance_clock.at_time)
+                 - breaks.started_at
+             ))
+           )), 0)::int AS total_break_seconds,
+           COALESCE(BOOL_OR(breaks.ended_at IS NULL), FALSE) AS on_break,
+           MAX(breaks.started_at) FILTER (WHERE breaks.ended_at IS NULL) AS break_started_at,
+           COALESCE(
+             JSON_AGG(
+               JSON_BUILD_OBJECT(
+                 'startedAt', breaks.started_at,
+                 'endedAt', breaks.ended_at,
+                 'durationSeconds', GREATEST(
+                   0,
+                   EXTRACT(EPOCH FROM (
+                     LEAST(COALESCE(breaks.ended_at, attendance_clock.at_time), attendance_clock.at_time)
+                       - breaks.started_at
+                   ))::int
+                 )
+               ) ORDER BY breaks.started_at
+             ) FILTER (WHERE breaks.id IS NOT NULL),
+             '[]'::json
+           ) AS break_intervals
+         FROM attendance_breaks AS breaks
+         WHERE breaks.attendance_record_id = records.id
+       ) AS break_summary ON TRUE
        WHERE records.session_id = $1
        ORDER BY students.full_name`,
       [sessionId]
@@ -538,6 +753,15 @@ router.patch("/records/:id", requirePermission(
       Number(current.assignedLecturerId) !== Number(req.user.lecturerId)) {
       await client.query("ROLLBACK");
       return res.status(403).json({ message: "You can correct attendance only for your assigned groups." });
+    }
+
+    if (!["Present", "Late"].includes(status)) {
+      await client.query(
+        `UPDATE attendance_breaks
+         SET ended_at = NOW(), end_source = 'Manual'
+         WHERE attendance_record_id = $1 AND ended_at IS NULL`,
+        [recordId]
+      );
     }
 
     const updatedResult = await client.query(
@@ -622,6 +846,17 @@ router.post("/sessions/:id/close", requirePermission(
 
     const pendingResult = await client.query(
       "SELECT COUNT(*)::int AS count FROM attendance_records WHERE session_id = $1 AND status = 'Not checked-in'",
+      [sessionId]
+    );
+
+    await client.query(
+      `UPDATE attendance_breaks
+       SET ended_at = LEAST(NOW(), (SELECT ends_at FROM attendance_sessions WHERE id = $1)),
+           end_source = 'System'
+       WHERE ended_at IS NULL
+         AND attendance_record_id IN (
+           SELECT id FROM attendance_records WHERE session_id = $1
+         )`,
       [sessionId]
     );
 
