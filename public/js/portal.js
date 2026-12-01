@@ -107,6 +107,7 @@
 
   const labels = {
     overview: ["Overview", "Your Academy workspace at a glance."],
+    management: ["Academy management", "Manage students, lecturers, groups, courses and accounts from one place."],
     students: ["Students", "Manage student records, group assignments and account status."],
     lecturers: ["Lecturers", "Manage lecturer profiles and group assignments."],
     courses: ["Courses", "Maintain the Academy course catalog."],
@@ -131,7 +132,7 @@
   function navigation() {
     if (state.user.role === "staff") {
       return [
-        { label: "WORKSPACE", items: [["overview", "Overview", "dashboard"]] },
+        { label: "WORKSPACE", items: [["overview", "Overview", "dashboard"], ["management", "Management", "settings"]] },
         { label: "PEOPLE", items: [["students", "Students", "users"], ["lecturers", "Lecturers", "graduation"], ["users", "User accounts", "shield"]] },
         { label: "ACADEMY", items: [["courses", "Courses", "book"], ["groups", "Groups", "users"]] },
         { label: "OPERATIONS", items: [["sessions", "QR Check-in", "qr"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["analytics", "Analytics", "chart"], ["audit", "Audit log", "clock"]] },
@@ -262,6 +263,36 @@
     return `<div class="table-wrap"><table><thead><tr>${headers.map((header) => `<th>${header}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${headers.length}"><div class="empty">${emptyMessage}</div></td></tr>`}</tbody></table></div>`;
   }
 
+
+  function managementToolbar(records = [], placeholder = "Search records...") {
+    const activeCount = records.filter((record) => record.status === "Active").length;
+    const inactiveCount = records.filter((record) => record.status === "Inactive").length;
+    return `<div class="management-toolbar">
+      <div class="search-wrap">${icon("search", 16)}<input class="field" id="table-search" type="search" placeholder="${escapeHtml(placeholder)}" autocomplete="off" /></div>
+      <select class="select" id="table-status-filter" aria-label="Filter by status">
+        <option value="all">All statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option>
+      </select>
+      <div class="management-count"><span><strong>${records.length}</strong> total</span><span class="success-text">${activeCount} active</span><span class="muted">${inactiveCount} inactive</span><span class="muted" data-visible-count>${records.length} shown</span></div>
+    </div>`;
+  }
+
+  function filterManagementTable() {
+    const toolbar = document.querySelector(".management-toolbar");
+    const body = toolbar?.nextElementSibling?.querySelector("tbody");
+    if (!toolbar || !body) return;
+    const query = (toolbar.querySelector("#table-search")?.value || "").trim().toLowerCase();
+    const status = toolbar.querySelector("#table-status-filter")?.value || "all";
+    let visible = 0;
+    [...body.rows].forEach((row) => {
+      const matchesText = row.textContent.toLowerCase().includes(query);
+      const matchesStatus = status === "all" || row.dataset.status === status;
+      row.hidden = !(matchesText && matchesStatus);
+      if (!row.hidden) visible += 1;
+    });
+    const counter = toolbar.querySelector("[data-visible-count]");
+    if (counter) counter.textContent = `${visible} shown`;
+  }
+
   function entityActions(type, item) {
     return `<div class="actions">
       <button class="icon-btn table-action" data-action="edit" data-kind="${type}" data-id="${item.id}" title="Edit">${icon("edit", 15)}</button>
@@ -274,7 +305,7 @@
   }
 
   function renderStudents() {
-    const rows = (state.cache.students || []).map((student) => `<tr>
+    const rows = (state.cache.students || []).map((student) => `<tr data-status="${escapeHtml(student.status)}">
       <td>${personCell(student.name, student.email, student.studentId)}</td>
       <td><span class="code-pill">${escapeHtml(student.studentId)}</span></td>
       <td>${escapeHtml(student.group || "Unassigned")}</td>
@@ -283,12 +314,12 @@
       <td>${entityActions("students", student)}</td>
     </tr>`);
     return `${heading("Students", "Manage student records, group assignments and account status.", `<button class="btn btn-primary" data-action="create" data-kind="students">${icon("plus", 15)} Add student</button>`)}
-      <div class="toolbar"><div class="search-wrap">${icon("search", 16)}<input class="field" id="table-search" placeholder="Search students..." /></div><span class="muted small">${rows.length} student records</span></div>
+      ${managementToolbar(state.cache.students || [], "Search students...")}
       ${table(["STUDENT", "STUDENT ID", "GROUP", "EMAIL", "STATUS", "ACTIONS"], rows, "No student records yet.")}`;
   }
 
   function renderLecturers() {
-    const rows = (state.cache.lecturers || []).map((lecturer) => `<tr>
+    const rows = (state.cache.lecturers || []).map((lecturer) => `<tr data-status="${escapeHtml(lecturer.status)}">
       <td>${personCell(lecturer.name, lecturer.email)}</td>
       <td>${escapeHtml(lecturer.groups || "Unassigned")}</td>
       <td>${escapeHtml(lecturer.classes ?? "—")}</td>
@@ -296,12 +327,12 @@
       <td>${entityActions("lecturers", lecturer)}</td>
     </tr>`);
     return `${heading("Lecturers", "Manage lecturer profiles and teaching assignments.", `<button class="btn btn-primary" data-action="create" data-kind="lecturers">${icon("plus", 15)} Add lecturer</button>`)}
-      <div class="toolbar"><div class="search-wrap">${icon("search", 16)}<input class="field" id="table-search" placeholder="Search lecturers..." /></div><span class="muted small">${rows.length} lecturer records</span></div>
+      ${managementToolbar(state.cache.lecturers || [], "Search lecturers...")}
       ${table(["LECTURER", "ASSIGNED GROUPS", "CLASSES", "STATUS", "ACTIONS"], rows, "No lecturer records yet.")}`;
   }
 
   function renderCourses() {
-    const rows = (state.cache.courses || []).map((course) => `<tr>
+    const rows = (state.cache.courses || []).map((course) => `<tr data-status="${escapeHtml(course.status)}">
       <td><span class="code-pill">${escapeHtml(course.courseCode)}</span></td>
       <td><strong>${escapeHtml(course.name)}</strong><small class="cell-subtitle">${escapeHtml(course.description || "No course description")}</small></td>
       <td>${escapeHtml(course.groupCount ?? 0)}</td>
@@ -309,12 +340,13 @@
       <td>${entityActions("courses", course)}</td>
     </tr>`);
     return `${heading("Courses", "Maintain the Academy course catalog used by groups and sessions.", `<button class="btn btn-primary" data-action="create" data-kind="courses">${icon("plus", 15)} Add course</button>`)}
+      ${managementToolbar(state.cache.courses || [], "Search courses...")}
       ${table(["COURSE CODE", "COURSE", "GROUPS", "STATUS", "ACTIONS"], rows, "No courses in the catalog yet.")}`;
   }
 
   function renderGroups() {
     const canManage = state.user.role === "staff";
-    const rows = (state.cache.groups || []).map((group) => `<tr>
+    const rows = (state.cache.groups || []).map((group) => `<tr data-status="${escapeHtml(group.status)}">
       <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
       <td><strong>${escapeHtml(group.program)}</strong></td>
       <td>${escapeHtml(group.studentCount ?? 0)}</td>
@@ -324,11 +356,12 @@
     </tr>`);
     const action = canManage ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
     return `${heading(canManage ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
+      ${managementToolbar(state.cache.groups || [], "Search groups...")}
       ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["ACTIONS"] : [])], rows, "No groups are assigned to this account.")}`;
   }
 
   function renderUsers() {
-    const rows = (state.cache.users || []).map((user) => `<tr>
+    const rows = (state.cache.users || []).map((user) => `<tr data-status="${escapeHtml(user.status)}">
       <td>${personCell(user.fullName, user.email)}</td>
       <td><span class="badge purple">${roleName(user.role)}</span></td>
       <td>${escapeHtml(user.role === "student" ? user.groupCode : user.role === "lecturer" ? user.assignedGroups : "Academy-wide")}</td>
@@ -336,6 +369,7 @@
       <td><button class="btn btn-ghost btn-sm" data-action="toggle-user" data-id="${user.id}" data-status="${user.status === "Active" ? "Inactive" : "Active"}">${user.status === "Active" ? "Deactivate" : "Activate"}</button></td>
     </tr>`);
     return `${heading("User accounts", "Provision login access for existing student and lecturer records.", `<button class="btn btn-primary" data-action="create-account">${icon("plus", 15)} Create account</button>`)}
+      ${managementToolbar(state.cache.users || [], "Search accounts...")}
       ${table(["ACCOUNT", "ROLE", "ACADEMY AFFILIATION", "STATUS", "ACCESS"], rows, "No user accounts have been provisioned.")}`;
   }
 
@@ -817,6 +851,42 @@
       </div>`;
   }
 
+
+  function renderManagement() {
+    const resources = [
+      { key: "students", title: "Students", icon: "users", description: "Create student profiles, update group assignments and manage status.", records: state.cache.students || [], createAction: "create", createKind: "students", addLabel: "Add student" },
+      { key: "lecturers", title: "Lecturers", icon: "graduation", description: "Maintain lecturer details and assign teaching groups.", records: state.cache.lecturers || [], createAction: "create", createKind: "lecturers", addLabel: "Add lecturer" },
+      { key: "groups", title: "Groups", icon: "book", description: "Organize cohorts, connect courses and assign lecturers.", records: state.cache.groups || [], createAction: "create", createKind: "groups", addLabel: "Add group" },
+      { key: "courses", title: "Courses", icon: "file", description: "Maintain the course catalog used by Academy groups.", records: state.cache.courses || [], createAction: "create", createKind: "courses", addLabel: "Add course" },
+      { key: "users", title: "User accounts", icon: "shield", description: "Create learner and lecturer logins and enable or disable access.", records: state.cache.users || [], createAction: "create-account", addLabel: "Create account" },
+    ];
+    const totalRecords = resources.reduce((sum, item) => sum + item.records.length, 0);
+    const activeRecords = resources.reduce((sum, item) => sum + item.records.filter((record) => record.status === "Active").length, 0);
+    const cards = resources.map((item) => {
+      const active = item.records.filter((record) => record.status === "Active").length;
+      const inactive = item.records.filter((record) => record.status === "Inactive").length;
+      return `<article class="management-card">
+        <div class="management-card-top"><span class="management-icon">${icon(item.icon, 20)}</span><span class="badge purple">${item.records.length} records</span></div>
+        <h2 class="h2">${item.title}</h2>
+        <p class="muted small">${item.description}</p>
+        <div class="management-card-stats"><span><strong>${active}</strong> active</span><span><strong>${inactive}</strong> inactive</span></div>
+        <div class="management-card-actions">
+          <button class="btn btn-secondary" data-page="${item.key}">Open manager</button>
+          <button class="btn btn-primary" data-action="${item.createAction}" ${item.createKind ? `data-kind="${item.createKind}"` : ""} aria-label="${item.addLabel}">${icon("plus", 14)} Add</button>
+        </div>
+      </article>`;
+    }).join("");
+    return `${heading("Academy management", "Manage core Academy records and account access from one workspace.")}
+      <section class="management-summary">
+        <div><span class="eyebrow">RECORDS IN WORKSPACE</span><strong>${totalRecords}</strong><small>Across five management areas</small></div>
+        <div><span class="eyebrow">ACTIVE RECORDS</span><strong>${activeRecords}</strong><small>Active Academy records and accounts</small></div>
+        <div><span class="eyebrow">ADMIN WORKFLOW</span><strong>CRUD</strong><small>Create · Read · Update · Delete</small></div>
+      </section>
+      <div class="section-head management-section-heading"><div><h2 class="h2">Management areas</h2><p class="muted small">Choose an area to view, search, create, edit or remove records.</p></div></div>
+      <div class="management-grid">${cards}</div>
+      <section class="card management-help"><div class="management-help-icon">${icon("shield", 18)}</div><div><strong>Access control stays active</strong><p class="muted small">These controls are available to Staff. API permissions are still checked by the server for every action.</p></div></section>`;
+  }
+
   function renderOverview() {
     if (state.user.role === "student") {
       const records = state.cache.myAttendance || [];
@@ -888,6 +958,7 @@
 
     switch (state.page) {
       case "overview": return renderOverview();
+      case "management": return renderManagement();
       case "students": return renderStudents();
       case "lecturers": return renderLecturers();
       case "courses": return renderCourses();
@@ -934,8 +1005,17 @@
       return;
     }
 
-    if (page === "students") await load("students", "/api/students");
-    if (page === "lecturers") await load("lecturers", "/api/lecturers");
+    if (page === "management") {
+      await Promise.all([
+        load("students", "/api/students"),
+        load("lecturers", "/api/lecturers"),
+        load("groups", "/api/groups"),
+        load("courses", "/api/courses"),
+        load("users", "/api/users"),
+      ]);
+    }
+    if (page === "students") await Promise.all([load("students", "/api/students"), load("groups", "/api/groups")]);
+    if (page === "lecturers") await Promise.all([load("lecturers", "/api/lecturers"), load("groups", "/api/groups")]);
     if (page === "courses") await load("courses", "/api/courses");
     if (page === "groups") {
       if (user.role === "staff") {
@@ -1388,20 +1468,17 @@
     if (document.hidden && state.scannerRunning) stopCamera();
   });
 
+  document.addEventListener("input", (event) => {
+    if (event.target.matches("#table-search")) filterManagementTable();
+  });
+
   document.addEventListener("change", async (event) => {
     if (event.target.id === "avatar-input") {
       await uploadAvatar(event.target);
       return;
     }
 
-    if (event.target.matches('#table-search')) {
-      const query = event.target.value.toLowerCase();
-      const tableBody = event.target.closest(".toolbar")?.nextElementSibling?.querySelector("tbody");
-      if (!tableBody) return;
-      [...tableBody.rows].forEach((row) => {
-        row.hidden = !row.textContent.toLowerCase().includes(query);
-      });
-    }
+    if (event.target.matches("#table-status-filter")) filterManagementTable();
 
     const accountForm = event.target.closest('form[data-form="account"]');
     if (accountForm && event.target.name === "role") {
