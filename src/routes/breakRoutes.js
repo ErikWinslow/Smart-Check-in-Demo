@@ -22,6 +22,7 @@ router.get("/breaks/active", requirePermission("attendance:read:all", "attendanc
               breaks.end_source AS "endSource",
               CASE
                 WHEN breaks.ended_at IS NOT NULL AND breaks.end_source = 'System' THEN 'Return unconfirmed'
+                WHEN breaks.ended_at IS NULL AND NOW() >= breaks.expected_return_at + make_interval(mins => sessions.break_grace_minutes) THEN 'Overdue'
                 WHEN breaks.ended_at IS NULL AND NOW() >= breaks.expected_return_at THEN 'Return due'
                 ELSE 'On break'
               END AS status,
@@ -78,9 +79,9 @@ router.patch("/breaks/:id/return", requirePermission("attendance:write:all", "at
     if (current.endedAt && current.endSource !== "System") {
       await client.query("ROLLBACK"); return res.status(409).json({ message: "This break already has a confirmed return." });
     }
-    const maxReturn = current.sessionStatus === "Closed" && current.closedAt
-      ? new Date(current.closedAt)
-      : new Date(Math.min(Date.now(), new Date(current.sessionEndsAt).getTime()));
+    const sessionEndMs = new Date(current.sessionEndsAt).getTime();
+    const closedAtMs = current.closedAt ? new Date(current.closedAt).getTime() : Date.now();
+    const maxReturn = new Date(Math.min(Date.now(), sessionEndMs, current.sessionStatus === "Closed" ? closedAtMs : Date.now()));
     if (returnedAt <= new Date(current.startedAt) || returnedAt > maxReturn) {
       await client.query("ROLLBACK"); return res.status(400).json({ message: "Return time must be after the break started and no later than the session close." });
     }
