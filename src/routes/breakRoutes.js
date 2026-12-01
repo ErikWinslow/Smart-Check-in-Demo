@@ -27,7 +27,8 @@ router.get("/breaks/active", requirePermission("attendance:read:all", "attendanc
                 ELSE 'On break'
               END AS status,
               GREATEST(0, EXTRACT(EPOCH FROM (
-                NOW() - (breaks.expected_return_at + make_interval(mins => sessions.break_grace_minutes))
+                LEAST(NOW(), COALESCE(sessions.closed_at, sessions.ends_at))
+                  - (breaks.expected_return_at + make_interval(mins => sessions.break_grace_minutes))
               ))::int) AS "overdueSeconds"
        FROM attendance_breaks AS breaks
        JOIN attendance_records AS records ON records.id = breaks.attendance_record_id
