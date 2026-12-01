@@ -36,6 +36,7 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
     clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M8 10h8M8 14h8M8 18h5"/>',
     chart: '<path d="M3 3v18h18M8 15l4-4 3 3 6-7"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.8-1l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.8-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.8 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v2M17 20h4M20 18v3"/>',
     scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a2 2 0 0 1 2 2v2M20 16v3a2 2 0 0 1-2 2h-2M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
@@ -880,9 +881,9 @@
       <section class="management-summary">
         <div><span class="eyebrow">RECORDS IN WORKSPACE</span><strong>${totalRecords}</strong><small>Across five management areas</small></div>
         <div><span class="eyebrow">ACTIVE RECORDS</span><strong>${activeRecords}</strong><small>Active Academy records and accounts</small></div>
-        <div><span class="eyebrow">ADMIN WORKFLOW</span><strong>CRUD</strong><small>Create · Read · Update · Delete</small></div>
+        <div><span class="eyebrow">MANAGEMENT TOOLS</span><strong>CRUD + RBAC</strong><small>Core record management and account access</small></div>
       </section>
-      <div class="section-head management-section-heading"><div><h2 class="h2">Management areas</h2><p class="muted small">Choose an area to view, search, create, edit or remove records.</p></div></div>
+      <div class="section-head management-section-heading"><div><h2 class="h2">Management areas</h2><p class="muted small">Choose an area to search and perform the actions available for that record type.</p></div></div>
       <div class="management-grid">${cards}</div>
       <section class="card management-help"><div class="management-help-icon">${icon("shield", 18)}</div><div><strong>Access control stays active</strong><p class="muted small">These controls are available to Staff. API permissions are still checked by the server for every action.</p></div></section>`;
   }
@@ -929,7 +930,7 @@
     const lecturers = state.cache.lecturers || [];
     const groups = state.cache.groups || [];
     const sessions = state.cache.sessions || [];
-    return `${heading("Academy overview", "A clear operational view of people, groups and attendance.", `<button class="btn btn-secondary" data-page="reports">${icon("file", 15)} Group reports</button>`)}
+    return `${heading("Academy overview", "A clear operational view of people, groups and attendance.", `<button class="btn btn-primary" data-page="management">${icon("settings", 15)} Manage Academy</button><button class="btn btn-secondary" data-page="reports">${icon("file", 15)} Group reports</button>`)}
       <div class="grid stats-grid">
         ${statCard("Students", students.length, "users", "Student records")}
         ${statCard("Lecturers", lecturers.length, "graduation", "Teaching staff")}
