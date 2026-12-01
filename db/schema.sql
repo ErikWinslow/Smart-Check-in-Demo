@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS app_users (
   role VARCHAR(16) NOT NULL CHECK (role IN ('staff', 'lecturer', 'student')),
   full_name VARCHAR(120) NOT NULL CHECK (length(trim(full_name)) > 0),
   bio VARCHAR(500) NOT NULL DEFAULT '',
+  theme VARCHAR(8) NOT NULL DEFAULT 'dark',
   avatar_url TEXT,
   student_id BIGINT UNIQUE REFERENCES students(id) ON DELETE CASCADE,
   lecturer_id BIGINT UNIQUE REFERENCES lecturers(id) ON DELETE CASCADE,
@@ -101,6 +102,21 @@ CREATE TABLE IF NOT EXISTS app_users (
     (role = 'lecturer' AND lecturer_id IS NOT NULL AND student_id IS NULL)
   )
 );
+ALTER TABLE app_users
+  ADD COLUMN IF NOT EXISTS theme VARCHAR(8) NOT NULL DEFAULT 'dark';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'app_users_theme_check'
+      AND conrelid = 'app_users'::regclass
+  ) THEN
+    ALTER TABLE app_users
+      ADD CONSTRAINT app_users_theme_check CHECK (theme IN ('dark', 'light'));
+  END IF;
+END $$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS app_users_email_lower_unique
   ON app_users (LOWER(email));
 CREATE INDEX IF NOT EXISTS app_users_role_index ON app_users (role);

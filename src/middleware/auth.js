@@ -1,4 +1,5 @@
 const pool = require("../db/pool");
+const { normalizeTheme } = require("../utils/themePreference");
 
 const ROLE_PERMISSIONS = Object.freeze({
   staff: [
@@ -47,6 +48,7 @@ async function requireAuth(req, res, next) {
          app_users.role,
          app_users.full_name AS "fullName",
          app_users.bio,
+         app_users.theme,
          app_users.avatar_url AS "avatarUrl",
          app_users.status,
          app_users.student_id::int AS "studentId",
@@ -127,6 +129,7 @@ function publicUser(user) {
     role: user.role,
     fullName: user.fullName,
     bio: user.bio || "",
+    theme: normalizeTheme(user.theme),
     avatarUrl: user.avatarUrl || null,
     status: user.status || "Active",
     studentId: user.studentId || null,

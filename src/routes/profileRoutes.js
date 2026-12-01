@@ -5,6 +5,7 @@ const path = require("path");
 const multer = require("multer");
 const pool = require("../db/pool");
 const { requireAuth, publicUser } = require("../middleware/auth");
+const { isSupportedTheme } = require("../utils/themePreference");
 
 const router = express.Router();
 const avatarDirectory = path.join(__dirname, "../../public/uploads/avatars");
@@ -43,10 +44,10 @@ router.get("/", (req, res) => {
 });
 
 router.patch("/", async (req, res) => {
-  const { fullName, bio } = req.body || {};
+  const { fullName, bio, theme } = req.body || {};
 
-  if (fullName === undefined && bio === undefined) {
-    return res.status(400).json({ message: "Send a name or bio to update." });
+  if (fullName === undefined && bio === undefined && theme === undefined) {
+    return res.status(400).json({ message: "Send a name, bio or theme to update." });
   }
 
   if (fullName !== undefined && (
@@ -61,21 +62,29 @@ router.patch("/", async (req, res) => {
     return res.status(400).json({ message: "Bio must be text and no longer than 500 characters." });
   }
 
+  if (theme !== undefined && !isSupportedTheme(theme)) {
+    return res.status(400).json({ message: "Theme must be dark or light." });
+  }
+
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
     const cleanName = fullName === undefined ? null : fullName.trim();
     const cleanBio = bio === undefined ? null : bio.trim();
+    const cleanTheme = theme === undefined ? null : theme;
 
-    await client.query(
+    const updateResult = await client.query(
       `UPDATE app_users
        SET full_name = COALESCE($1, full_name),
            bio = COALESCE($2, bio),
+           theme = COALESCE($3, theme),
            updated_at = NOW()
-       WHERE id = $3`,
-      [cleanName, cleanBio, req.user.id]
+       WHERE id = $4
+       RETURNING theme`,
+      [cleanName, cleanBio, cleanTheme, req.user.id]
     );
+    const savedTheme = updateResult.rows[0]?.theme || "dark";
 
     if (cleanName && req.user.studentId) {
       await client.query("UPDATE students SET full_name = $1, updated_at = NOW() WHERE id = $2", [cleanName, req.user.studentId]);
@@ -93,9 +102,10 @@ router.patch("/", async (req, res) => {
 
     await client.query("COMMIT");
     res.status(200).json({ message: "Profile updated.", profile: {
-      ...publicUser(req.user),
+      ...publicUser({ ...req.user, theme: savedTheme }),
       ...(cleanName ? { fullName: cleanName } : {}),
       ...(cleanBio !== null ? { bio: cleanBio } : {}),
+      theme: savedTheme,
     }});
   } catch (error) {
     await client.query("ROLLBACK");
