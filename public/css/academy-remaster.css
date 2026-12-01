@@ -794,3 +794,40 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   .management-count { width: 100%; margin-left: 0; }
   .management-card-actions .btn { flex: 1; }
 }
+
+/* QR attendance break tracking */
+.break-summary-card { margin-bottom: 18px; }
+.break-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.break-summary-grid > div {
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid rgba(173,151,209,.15);
+  border-radius: 12px;
+  background: rgba(255,255,255,.025);
+}
+.break-summary-grid strong {
+  display: block;
+  margin-top: 8px;
+  color: var(--text);
+  font-size: 21px;
+  letter-spacing: -.04em;
+}
+.break-summary-grid .muted { display: block; }
+.qr-attendee-status { min-width: 150px; }
+.qr-attendee-status small { text-align: right; }
+.checkin-result-copy { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 760px) {
+  .break-summary-grid { grid-template-columns: 1fr; }
+  .qr-attendee-status { min-width: 112px; }
+}
+
+/* Three live QR metrics: checked-in, on break and awaiting. */
+.qr-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 620px) {
+  .qr-metrics { grid-template-columns: 1fr; }
+}
