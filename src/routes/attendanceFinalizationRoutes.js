@@ -1,6 +1,7 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
+const { publishAttendanceEvent } = require("../utils/attendanceEvents");
 
 const router = express.Router();
 
@@ -99,6 +100,12 @@ router.post("/:id/finalize", requirePermission(
       }), reason]
     );
     await client.query("COMMIT");
+    publishAttendanceEvent(sessionId, {
+      type: "session_finalized",
+      sessionId,
+      markedAbsent: updated.rowCount,
+      followUpsCreated: followUps.rowCount,
+    });
     res.status(200).json({
       message: "Attendance finalized.",
       markedAbsent: updated.rowCount,

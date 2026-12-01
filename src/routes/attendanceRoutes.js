@@ -4,6 +4,7 @@ const { requirePermission } = require("../middleware/auth");
 const { createQrToken, verifyQrToken } = require("../utils/qrTokens");
 const { checkNetworkAccess } = require("../utils/networkAccess");
 const { getQrScanAction, calculateAttendanceTimes } = require("../utils/attendanceBreaks");
+const { subscribeAttendance, publishAttendanceEvent } = require("../utils/attendanceEvents");
 
 const router = express.Router();
 const attendanceStatuses = ["Present", "Late", "Absent", "Excused", "Not checked-in"];
@@ -36,6 +37,59 @@ function canManageSession(user, session) {
     (user.role === "lecturer" &&
       Number(user.lecturerId) === Number(session.assignedLecturerId));
 }
+
+router.get("/sessions/:id/events", requirePermission(
+  "attendance:read:all",
+  "attendance:read:assigned"
+), async (req, res) => {
+  const sessionId = Number(req.params.id);
+  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
+    return res.status(400).json({ message: "Session ID must be a positive number." });
+  }
+
+  try {
+    const session = await getSessionScope(sessionId);
+    if (!session) return res.status(404).json({ message: "Attendance session not found." });
+    if (!canManageSession(req.user, session)) {
+      return res.status(403).json({ message: "You cannot monitor attendance for this group." });
+    }
+    if (session.status !== "Live") {
+      return res.status(409).json({ message: "Live attendance events are available only during an active session." });
+    }
+
+    res.status(200).set({
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders();
+
+    const unsubscribe = subscribeAttendance(sessionId, res);
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded && !res.destroyed) res.write(": keep-alive\n\n");
+    }, 25000);
+    heartbeat.unref?.();
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearInterval(heartbeat);
+      unsubscribe();
+    };
+    res.once("close", cleanup);
+    res.once("finish", cleanup);
+    res.write(`event: ready\ndata: ${JSON.stringify({ sessionId })}\n\n`);
+  } catch (error) {
+    console.error("Attendance event stream failed:", error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ message: "Could not open the live attendance stream." });
+    } else {
+      res.end();
+    }
+  }
+});
 
 router.get("/mine", requirePermission("attendance:read:own"), async (req, res) => {
   if (!req.user.studentId) {
@@ -384,6 +438,12 @@ router.post("/check-in", requirePermission("checkin:create:own"), async (req, re
 
   const network = checkNetworkAccess(req.ip);
   if (!network.allowed) {
+    if (!network.configured) {
+      return res.status(503).json({
+        code: "NETWORK_ALLOWLIST_NOT_CONFIGURED",
+        message: "Academy network verification is not configured. Check-in is temporarily unavailable.",
+      });
+    }
     return res.status(403).json({ message: "Check-in is available only from the Academy network." });
   }
 
@@ -594,6 +654,12 @@ router.post("/check-in", requirePermission("checkin:create:own"), async (req, re
     );
 
     await client.query("COMMIT");
+    publishAttendanceEvent(session.id, {
+      type: "attendance_updated",
+      sessionId: session.id,
+      studentId: session.studentId,
+      action,
+    });
     res.status(responseStatus).json({
       message,
       action,
@@ -809,6 +875,12 @@ router.patch("/records/:id", requirePermission(
     );
 
     await client.query("COMMIT");
+    publishAttendanceEvent(current.sessionId, {
+      type: "attendance_updated",
+      sessionId: current.sessionId,
+      recordId,
+      action: "manual_correction",
+    });
     res.status(200).json({ record: updatedResult.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
@@ -887,6 +959,7 @@ router.post("/sessions/:id/close", requirePermission(
       [req.user.id, sessionId, JSON.stringify({ pendingAttendance: pendingResult.rows[0].count })]
     );
     await client.query("COMMIT");
+    publishAttendanceEvent(sessionId, { type: "session_closed", sessionId });
     res.status(200).json({
       message: "Session closed. Pending attendance was preserved.",
       pendingAttendance: pendingResult.rows[0].count,
