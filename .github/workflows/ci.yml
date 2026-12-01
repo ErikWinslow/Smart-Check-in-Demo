@@ -2,7 +2,7 @@ name: Smart Check-In CI
 
 on:
   push:
-    branches: [feature/postgresql-crud]
+    branches: [feature/postgresql-crud, feature/admin-crud-management-ui]
   pull_request:
     branches: [main]
 
