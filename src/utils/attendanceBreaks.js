@@ -5,6 +5,10 @@ function getQrScanAction(status, checkedInAt, hasOpenBreak) {
 }
 
 function calculateAttendanceTimes(checkedInAt, totalBreakSeconds, nowMs = Date.now(), sessionEndsAt = null) {
+  if (checkedInAt === null || checkedInAt === undefined || checkedInAt === "") {
+    return { elapsedSeconds: 0, totalBreakSeconds: 0, presentSeconds: 0 };
+  }
+
   const startMs = new Date(checkedInAt).getTime();
   if (!Number.isFinite(startMs)) {
     return { elapsedSeconds: 0, totalBreakSeconds: 0, presentSeconds: 0 };
