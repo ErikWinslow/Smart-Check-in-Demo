@@ -120,7 +120,7 @@
     const remaining = new Date(activeBreak.expectedReturnAt).getTime() - Date.now();
     const graceRemaining = remaining + Number(activeBreak.breakGraceMinutes || 0) * 60000;
     const due = remaining <= 0;
-    const graceExpired = graceRemaining <= 0;
+    const graceExpired = activeBreak.status === "Overdue" || graceRemaining <= 0;
     const title = graceExpired ? "Return is overdue" : due ? "Your break time has ended" : "Break in progress";
     const timerClass = graceExpired ? "danger" : due ? "warn" : "";
     const badge = graceExpired
@@ -144,7 +144,7 @@
       <div class="tb-row"><span class="tb-title">Live break monitor</span><span class="tb-badge">${state.breaks.length} RECORDS</span></div>
       ${state.breaks.map((item) => {
         const unconfirmed = item.status === "Return unconfirmed";
-        const due = item.status === "Return due";
+        const due = item.status === "Return due" || item.status === "Overdue";
         const statusClass = unconfirmed ? "warn" : due ? "danger" : "";
         return `<div class="tb-notification">
           <div class="tb-row"><strong class="tb-title">${escapeHtml(item.studentName)}</strong><span class="tb-badge ${statusClass}">${escapeHtml(item.status)}</span></div>
