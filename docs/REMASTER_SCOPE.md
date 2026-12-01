@@ -85,3 +85,16 @@ The Lunacy `.free` document remains the design source of truth. This repository 
 - Camera permission requires HTTPS on phones. Localhost is supported for development.
 - Three consecutive finalized absences create an open Staff retention follow-up. Resolving the follow-up writes an audit event.
 - The QR workflow does not replace teacher corrections: manual overrides still require a reason and create audit entries.
+
+
+## Timed Breaks and Return Notifications — December 2, 2026
+
+The Smart Check-In UI Sketch must include all new timed-break states in both dark and light themes. The 1.4.0 Lunacy generator adds:
+
+- Lecturer break policy editor: allowance, reminder lead time and grace period.
+- Student countdown state, pre-deadline reminder, return-due notice and unconfirmed-return guidance.
+- Lecturer live monitor with On break, Return due, Overdue and Return unconfirmed states.
+- Return-review queue and confirmation form requiring actual time and a 5–500 character reason.
+- Return history showing QR and manual events; manual correction is auditable.
+
+Design totals after this extension: 37 pages and 122 editable frames. Approved break allowance plus grace is not deducted from the session attendance percentage; only late arrival and overrun are. The 50% At Risk threshold remains in the future Command Center analytics scope.
