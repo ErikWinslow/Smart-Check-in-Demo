@@ -2,9 +2,9 @@ name: Smart Check-In CI
 
 on:
   push:
-    branches: [feature/postgresql-crud, feature/admin-crud-management-ui, feature/attendance-break-tracking, feature/profile-theme-preference, feature/prd-live-attendance-hardening]
+    branches: [feature/postgresql-crud, feature/admin-crud-management-ui, feature/attendance-break-tracking, feature/profile-theme-preference, feature/prd-live-attendance-hardening, feature/timed-break-notifications]
   pull_request:
-    branches: [main, feature/attendance-break-tracking, feature/profile-theme-preference]
+    branches: [main, feature/attendance-break-tracking, feature/profile-theme-preference, feature/prd-live-attendance-hardening]
 
 jobs:
   validate:
