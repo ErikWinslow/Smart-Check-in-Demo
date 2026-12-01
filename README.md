@@ -220,6 +220,7 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 | GET | `/api/attendance/sessions/:id/qr` | Get the current signed rotating QR token (Staff / assigned Lecturer) |
 | POST | `/api/attendance/check-in` | Student checks in using the scanned QR token |
 | GET | `/api/attendance/sessions/:id/records` | Read a session roster (Staff / assigned Lecturer) |
+| GET | `/api/attendance/sessions/:id/events` | Authenticated Server-Sent Events stream for live roster updates (Staff / assigned Lecturer) |
 | PATCH | `/api/attendance/records/:id` | Correct a status; reason required |
 | POST | `/api/attendance/sessions/:id/close` | Close a session |
 | POST | `/api/attendance/sessions/:id/finalize` | Finalize remaining attendance after close; reason required |
@@ -245,7 +246,7 @@ Camera access requires a secure browser context. `localhost` works for desktop d
 
 After each attendance finalization, the server checks each student's three most recent finalized sessions. Three consecutive `Absent` records create one open `retention_followups` item for Staff. Staff can resolve it from Analytics; the resolution is recorded in the audit log.
 
-The live roster currently refreshes by short polling (approximately six seconds), not a WebSocket connection.
+The Lecturer live roster uses an authenticated Server-Sent Events (SSE) stream. Successful QR check-ins, break transitions, manual attendance corrections, session closure and finalization publish push events. The browser falls back to six-second polling while the stream is unavailable; the rotating QR token continues to refresh independently.
 
 ## Project structure
 
@@ -296,10 +297,9 @@ This is an active development branch, not a production release. The current work
 
 The following still require end-to-end verification or further implementation before production use:
 
-- Configure `CHECKIN_ALLOWED_CIDRS` with the Academy's real public IPv4/CIDR ranges. The code enforces the allowlist only when configured; an empty value is development-friendly and is not Academy Wi-Fi verification.
+- Configure `CHECKIN_ALLOWED_CIDRS` with the Academy's real public IPv4/CIDR ranges in the production host. Production check-in now fails closed with HTTP 503 until this allowlist is configured; local development may leave it empty.
 - Complete the actual Lunacy UI Sketch update and visual QA. The application code and this screen inventory are updated, but the binary `.free` source design file is not stored in this repository.
 - Full integration tests against a fresh PostgreSQL instance and role-specific test accounts, including camera scanning on physical iOS and Android devices over HTTPS.
-- Decide whether to replace six-second roster polling with WebSockets for larger live classes.
-- Connect the local retention-follow-up queue to an external Core Engine / Retention Radar service once that service's API contract and credentials are supplied; the current app records and surfaces follow-up tasks internally.
+- Connect the local retention-follow-up queue to an external Core Engine / Retention Radar service once that service's API contract, authentication method and credentials are supplied; the current app records and surfaces follow-up tasks internally.
 - Production-grade avatar content validation and deployment storage strategy.
 - Additional CRUD auditing and tests for delete/modify edge cases.

@@ -55,7 +55,8 @@ Hiding a button is not authorization. Every protected API route must authenticat
 - Direct API requests cannot bypass RBAC.
 - Lecturer/Staff can start only sessions within their permitted group scope and see a signed rotating QR.
 - Students can check in only through a valid unexpired QR token for their own group; duplicate attendance submissions are rejected and audited.
-- Student camera scanner works in secure browser contexts; configured Academy network CIDRs are enforced by the server.
+- Student camera scanner works in secure browser contexts; configured Academy network CIDRs are enforced by the server and missing production configuration blocks check-in.
+- The Lecturer live roster receives authenticated server-push events for check-in, break transitions, corrections, session closure and finalization, with polling used only as a fallback.
 - Attendance changes persist after restart and create immutable audit entries.
 - Three consecutive finalized absences create one open Student follow-up; Staff resolution is audited.
 - Profile edits and avatar uploads persist and respect ownership.
@@ -79,8 +80,8 @@ The Lunacy `.free` document remains the design source of truth. This repository 
 - Session lifecycle: `Scheduled → Live → Closed → Finalized`. Starting a session switches it to `Live`; closing stops new check-ins; finalization remains a separate audited action.
 - The Lecturer/Staff Active QR view requests the current server-signed token. Tokens are HMAC-signed with `SESSION_SECRET`, bound to a session and rotation interval, and rotate every 30, 45 or 60 seconds with only a short expiry grace.
 - Student Scan QR requests the rear-facing camera when available. The browser sends only the scanned token; the authenticated session identifies the Student profile. The server checks account status, group membership, live session status, token signature/expiry and duplicate attendance before writing a QR-sourced record and audit event.
-- The Lecturer view refreshes its roster approximately every six seconds. This is polling, not a WebSocket transport.
-- Optional Academy network restriction uses `CHECKIN_ALLOWED_CIDRS` with trusted public IPv4 addresses/CIDR ranges. An empty setting does not enforce network restriction and must not be described as verified Academy Wi-Fi.
+- The Lecturer view receives attendance changes through an authenticated Server-Sent Events stream. QR check-in, break transitions, manual corrections, session closure and finalization publish push events; six-second polling is retained only as a reconnect/unsupported-browser fallback. QR token rotation continues to refresh independently.
+- Academy network restriction uses `CHECKIN_ALLOWED_CIDRS` with trusted public IPv4 addresses/CIDR ranges. Local development may leave it empty; production check-in fails closed until the real Academy ranges are configured. The browser does not expose the Wi-Fi SSID, so the server validates the request source IP against the configured allowlist.
 - Camera permission requires HTTPS on phones. Localhost is supported for development.
 - Three consecutive finalized absences create an open Staff retention follow-up. Resolving the follow-up writes an audit event.
 - The QR workflow does not replace teacher corrections: manual overrides still require a reason and create audit entries.

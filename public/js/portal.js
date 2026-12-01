@@ -24,6 +24,7 @@
     currentQr: null,
     qrPollTimer: null,
     qrRosterTimer: null,
+    qrEventsSource: null,
     qrCountdownTimer: null,
     scannerStream: null,
     scanFrameId: null,
@@ -492,7 +493,7 @@
       <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in class · ${escapeHtml(formatDuration(record.totalBreakSeconds))} break</small></div>
     </div>`).join("");
     const actions = `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`;
-    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. The QR code rotates automatically; attendance refreshes every few seconds.", actions)}
+    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. QR rotates automatically and the roster updates as attendance changes.", actions)}
       <div class="qr-session-grid">
         <section class="card qr-stage-card">
           <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">STUDENT CHECK-IN CODE</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
@@ -596,6 +597,10 @@
     clearInterval(state.qrPollTimer);
     clearInterval(state.qrRosterTimer);
     clearInterval(state.qrCountdownTimer);
+    if (state.qrEventsSource) {
+      state.qrEventsSource.close();
+      state.qrEventsSource = null;
+    }
     state.qrPollTimer = state.qrRosterTimer = state.qrCountdownTimer = null;
   }
 
@@ -631,6 +636,53 @@
     }
   }
 
+  function startQrRosterFallback() {
+    if (!state.qrRosterTimer) {
+      state.qrRosterTimer = setInterval(refreshQrRoster, 6000);
+    }
+  }
+
+  function connectQrEvents(sessionId) {
+    startQrRosterFallback();
+    if (typeof EventSource === "undefined") return;
+
+    const eventSource = new EventSource(`/api/attendance/sessions/${sessionId}/events`);
+    state.qrEventsSource = eventSource;
+
+    eventSource.onopen = () => {
+      if (state.qrEventsSource !== eventSource) return;
+      clearInterval(state.qrRosterTimer);
+      state.qrRosterTimer = null;
+    };
+
+    eventSource.onerror = () => {
+      if (state.qrEventsSource === eventSource && state.page === "qr-session") {
+        startQrRosterFallback();
+      }
+    };
+
+    eventSource.addEventListener("attendance", async (event) => {
+      if (state.qrEventsSource !== eventSource || state.page !== "qr-session") return;
+      let payload;
+      try {
+        payload = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+
+      if (payload.type === "session_closed" || payload.type === "session_finalized") {
+        stopQrMonitoring();
+        toast(payload.type === "session_closed"
+          ? "This session was closed."
+          : "Attendance for this session was finalized.");
+        await navigate("sessions");
+        return;
+      }
+
+      await refreshQrRoster();
+    });
+  }
+
   async function openQrSession(id) {
     stopQrMonitoring();
     stopCamera();
@@ -646,7 +698,7 @@
       drawQrCode();
       updateQrCountdown();
       state.qrPollTimer = setInterval(refreshQrToken, 2000);
-      state.qrRosterTimer = setInterval(refreshQrRoster, 6000);
+      connectQrEvents(id);
       state.qrCountdownTimer = setInterval(updateQrCountdown, 1000);
     } catch (error) {
       toast(error.message, true);

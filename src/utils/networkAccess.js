@@ -34,7 +34,10 @@ function checkNetworkAccess(clientIp) {
     .filter(Boolean);
 
   if (networks.length === 0) {
-    return { configured: false, allowed: true };
+    return {
+      configured: false,
+      allowed: process.env.NODE_ENV !== "production",
+    };
   }
 
   return {
