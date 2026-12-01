@@ -291,6 +291,16 @@ The product design source is `Smart-Checkin.free` in Lunacy. New screens and wor
 
 The application now has a dedicated sign-in, role-based workspaces, profile views, data-management tables and modal workflows. The updated UI Sketch should include the additional states listed in the scope document: account provisioning, attendance correction, group reports, permission denied, loading, empty, validation-error and success.
 
+## Timed Breaks and Return Notifications
+
+Sessions support a lecturer-configured break allowance, reminder lead time and grace period. Students receive persistent in-app reminders before the return deadline and a return-due notice when it expires. The lecturer dashboard includes a scoped live break monitor and an auditable manual-return confirmation for students who forget to scan on the way back.
+
+The attendance percentage is separate from physical in-class seconds: approved break allowance and grace are not penalized; only late arrival and break overrun reduce the session score. Excused records are excluded from percentage averages. The future 50% At Risk classification remains a Command Center analytics responsibility.
+
+Apply the new local database migration with `npm run db:setup` after verifying `.env` points to a development database. See [docs/timed-breaks.md](docs/timed-breaks.md) for rules, API endpoints and limitations.
+
+The updated Lunacy UI Sketch generator is version 1.4.0 (37 pages / 122 editable frames), with student notifications, lecturer break policy and return-resolution flows. The generator remains additive; run it on a duplicate of the existing .free document first.
+
 ## Current implementation boundaries
 
 This is an active development branch, not a production release. The current work adds the real login/session foundation, role permission middleware, PostgreSQL user/profile/attendance schema, CRUD-backed records, attendance correction, CSV group reports and a remastered application shell.
