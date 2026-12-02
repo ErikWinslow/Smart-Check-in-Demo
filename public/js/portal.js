@@ -143,7 +143,7 @@
     analytics: ["Analytics", "Academy-wide attendance and activity trends."],
     users: ["Access & RBAC", "Manage Admin, Operator and scanner-only accounts."],
     audit: ["Audit log", "Review recorded changes across the Academy."],
-    profile: ["My profile", "Your Academy identity and account privileges."],
+    profile: ["Account settings", "Your Academy identity and account privileges."],
     session: ["Session attendance", "Review the roster and record justified corrections."],
     "qr-session": ["Active QR session", "Display the rotating check-in code and monitor attendance live."],
     checkin: ["Mobile QR Check-In", "Scan the current classroom QR code."],
