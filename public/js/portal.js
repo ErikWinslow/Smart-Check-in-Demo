@@ -1037,6 +1037,7 @@
       case "lecturers": return renderLecturers();
       case "courses": return renderCourses();
       case "groups": return renderGroups();
+      case "group-detail": return renderGroupDetail();
       case "sessions": return renderSessions();
       case "attendance": return renderAttendance();
       case "session": return renderSession();
@@ -1072,64 +1073,31 @@
   async function loadPageData(page) {
     const user = state.user;
     const load = async (key, endpoint) => { state.cache[key] = await api(endpoint); };
-
     if (page === "overview") {
-      if (user.role === "staff") {
-        await Promise.all([
-          load("students", "/api/students"),
-          load("lecturers", "/api/lecturers"),
-          load("groups", "/api/groups"),
-          load("sessions", "/api/attendance/sessions"),
-        ]);
-      } else if (user.role === "lecturer") {
-        await Promise.all([load("groups", "/api/groups"), load("sessions", "/api/attendance/sessions")]);
-      } else {
-        await Promise.all([load("myAttendance", "/api/attendance/mine"), load("sessions", "/api/attendance/sessions")]);
-      }
-      return;
+      const requests = [load("groups", "/api/groups"), load("sessions", "/api/attendance/sessions")];
+      if (user.permissions.includes("students:read")) requests.push(load("students", "/api/students"));
+      await Promise.all(requests); return;
     }
-
-    if (page === "management") {
-      await Promise.all([
-        load("students", "/api/students"),
-        load("lecturers", "/api/lecturers"),
-        load("groups", "/api/groups"),
-        load("courses", "/api/courses"),
-        load("users", "/api/users"),
-      ]);
+    if (page === "groups" || page === "group-detail") {
+      const requests = [load("groups", "/api/groups"), load("sessions", "/api/attendance/sessions")];
+      if (user.permissions.includes("students:read")) requests.push(load("students", "/api/students"));
+      if (user.permissions.includes("courses:read")) requests.push(load("courses", "/api/courses"));
+      await Promise.all(requests); return;
     }
-    if (page === "students") await Promise.all([load("students", "/api/students"), load("groups", "/api/groups")]);
-    if (page === "lecturers") await Promise.all([load("lecturers", "/api/lecturers"), load("groups", "/api/groups")]);
-    if (page === "courses") await load("courses", "/api/courses");
-    if (page === "groups") {
-      if (user.role === "staff") {
-        await Promise.all([
-          load("groups", "/api/groups"),
-          load("courses", "/api/courses"),
-          load("lecturers", "/api/lecturers"),
-        ]);
-      } else {
-        await load("groups", "/api/groups");
-      }
-    }
-    if (page === "sessions" || page === "attendance" || page === "checkin") {
-      if (page === "checkin") state.cache.checkin = true;
+    if (page === "courses") return load("courses", "/api/courses");
+    if (page === "sessions" || page === "attendance") {
       const requests = [load("sessions", "/api/attendance/sessions")];
-      if (page === "sessions" && user.role !== "student") requests.push(load("groups", "/api/groups"));
-      if (user.role === "student") requests.push(load("myAttendance", "/api/attendance/mine"));
-      await Promise.all(requests);
+      if (page === "sessions") requests.push(load("groups", "/api/groups"));
+      await Promise.all(requests); return;
     }
-    if (page === "reports") await load("groups", "/api/groups");
+    if (page === "reports") return load("groups", "/api/groups");
     if (page === "users") {
-      const [users, students, lecturers] = await Promise.all([
-        api("/api/users"), api("/api/students"), api("/api/lecturers"),
-      ]);
-      state.cache.users = users;
-      state.cache.students = students;
-      state.cache.lecturers = lecturers;
+      const requests = [load("users", "/api/users")];
+      if (user.permissions.includes("students:read")) requests.push(load("students", "/api/students"));
+      await Promise.all(requests); return;
     }
-    if (page === "analytics") await load("analytics", "/api/analytics/overview");
-    if (page === "audit") await load("audit", "/api/audit");
+    if (page === "analytics") return load("analytics", "/api/analytics/overview");
+    if (page === "audit") return load("audit", "/api/audit");
     if (page === "profile") {
       state.cache.profile = await api("/api/profile");
       state.user = state.cache.profile.profile;
@@ -1139,7 +1107,8 @@
 
   async function navigate(page) {
     const allowedPages = navigation().flatMap((section) => section.items.map((item) => item[0]));
-    if (!allowedPages.includes(page) && !["session", "report", "qr-session"].includes(page)) return;
+    if (state.user.role === "student" && page !== "checkin") return;
+    if (!allowedPages.includes(page) && !["session", "report", "qr-session", "group-detail"].includes(page)) return;
     if (page !== "qr-session") stopQrMonitoring();
     if (page !== "checkin") stopCamera();
     state.page = page;
@@ -1202,7 +1171,7 @@
       formFields.push(field("Full name", "name", record?.name || "", "text", 'required maxlength="120"'));
       formFields.push(field("Student ID", "studentId", record?.studentId || "", "text", 'required maxlength="30"'));
       const groupOptions = [["Unassigned", "Unassigned"], ...(state.cache.groups || []).map((g) => [g.groupId, g.groupId])];
-      formFields.push(selectField("Group", "group", groupOptions, record?.group || "Unassigned"));
+      formFields.push(selectField("Group", "group", groupOptions, record?.group || state.defaultGroupCode || "Unassigned"));
       formFields.push(field("Email", "email", record?.email || "", "email", "required"));
       if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
     }
@@ -1218,8 +1187,6 @@
       formFields.push(field("Group code", "groupId", record?.groupId || "", "text", 'required maxlength="30"'));
       const courseOptions = (state.cache.courses || []).map((course) => [course.name, course.name]);
       formFields.push(selectField("Course", "program", courseOptions, record?.program || courseOptions[0]?.[0]));
-      const lecturerOptions = [["Unassigned", "Unassigned"], ...(state.cache.lecturers || []).map((l) => [l.name, l.name])];
-      formFields.push(selectField("Lecturer", "lecturer", lecturerOptions, record?.lecturer || "Unassigned"));
       if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
     }
 
@@ -1241,26 +1208,32 @@
   }
 
   function openAccountForm() {
-    const studentOptions = (state.cache.students || []).map((student) => [student.id, `${student.name} · ${student.studentId}`]);
-    const lecturerOptions = (state.cache.lecturers || []).map((lecturer) => [lecturer.id, `${lecturer.name} · ${lecturer.email}`]);
+    const studentOptions = (state.cache.students || []).filter((student) => student.status === "Active")
+      .map((student) => [student.id, `${student.name} · ${student.studentId} · ${student.group}`]);
+    const roles = state.user.role === "super_admin"
+      ? [["student", "Student Check-In"], ["operator", "Operator"], ["admin", "Admin"], ["super_admin", "Super Admin"]]
+      : [["student", "Student Check-In"], ["operator", "Operator"]];
     showModal(`
       <form class="modal" data-form="account">
-        <div class="modal-head"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h2 class="h2">Create user account</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
-        <p class="muted small">Link a login to an existing student or lecturer record. Staff accounts are provisioned separately.</p>
-        ${selectField("Account role", "role", [["student", "Student"], ["lecturer", "Lecturer"]], "student")}
-        <div id="account-profile-field">${selectField("Student profile", "studentId", studentOptions, studentOptions[0]?.[0])}</div>
+        <div class="modal-head"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h2 class="h2">Create account</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <p class="muted small">Student Check-In accounts are linked to a group roster member. Admin accounts receive only the permissions assigned to their role.</p>
+        ${selectField("Account role", "role", roles, roles[0]?.[0])}
+        <div id="account-student-field">${selectField("Group roster member", "studentId", studentOptions, studentOptions[0]?.[0])}</div>
+        <div id="account-manager-fields" hidden>${field("Full name", "fullName", "", "text", 'maxlength="120"')}${field("Email", "email", "", "email")}</div>
         ${field("Initial password", "password", "", "password", 'required minlength="12" autocomplete="new-password"')}
-        <p class="field-help">Minimum 12 characters. Share the initial password securely with the account owner.</p>
+        <p class="field-help">Minimum 12 characters. Student identity details come from the group roster.</p>
         <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create account</button></div>
       </form>`);
-    const form = modal.querySelector('[data-form="account"]');
-    form.dataset.studentOptions = JSON.stringify(studentOptions);
-    form.dataset.lecturerOptions = JSON.stringify(lecturerOptions);
+    handleRoleChange(modal.querySelector('form[data-form="account"]'), modal.querySelector('[name="role"]'));
   }
+
+  
 
   function openSessionForm() {
     const groups = state.cache.groups || [];
     const groupOptions = groups.map((group) => [group.id, `${group.groupId} · ${group.program}`]);
+    const preferredGroup = state.defaultSessionGroupId || groupOptions[0]?.[0];
+    state.defaultSessionGroupId = null;
     const now = new Date();
     const start = new Date(now.getTime() + 10 * 60000);
     const end = new Date(start.getTime() + 90 * 60000);
@@ -1270,7 +1243,7 @@
       <form class="modal" data-form="session">
         <div class="modal-head"><div><div class="eyebrow">CLASS OPERATIONS</div><h2 class="h2">Create session</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
         ${field("Session title", "title", "", "text", "required maxlength=\"160\"")}
-        ${selectField("Group", "groupId", groupOptions, groupOptions[0]?.[0])}
+        ${selectField("Group", "groupId", groupOptions, preferredGroup)}
         ${field("Starts at", "startsAt", localValue(start), "datetime-local", "required")}
         ${field("Ends at", "endsAt", localValue(end), "datetime-local", "required")}
         ${selectField("QR rotation", "qrRotationSeconds", [[30,"30 seconds"],[45,"45 seconds"],[60,"60 seconds"]], "30")}
@@ -1384,9 +1357,9 @@
         const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
         state.user = result.user;
         applyTheme(state.user.theme);
-        state.page = "overview";
+        state.page = state.user.role === "student" ? "checkin" : "overview";
         state.cache = {};
-        await navigate("overview");
+        await navigate(state.page);
         return;
       }
 
@@ -1398,14 +1371,13 @@
       if (form.dataset.form === "account") {
         const data = Object.fromEntries(new FormData(form).entries());
         const payload = {
-          role: data.role,
-          password: data.password,
-          ...(data.role === "student" ? { studentId: Number(data.studentId) } : { lecturerId: Number(data.lecturerId) }),
+          role: data.role, password: data.password,
+          ...(data.role === "student" ? { studentId: Number(data.studentId) } : { fullName: data.fullName, email: data.email }),
         };
         await api("/api/users", { method: "POST", body: JSON.stringify(payload) });
         closeModal();
         await navigate("users");
-        toast("User account created.");
+        toast("Account created with the selected role.");
         return;
       }
 
@@ -1459,14 +1431,21 @@
   }
 
   function handleRoleChange(form, target) {
-    if (form.dataset.form !== "account" || !target.matches('[name="role"]')) return;
+    if (!form || form.dataset.form !== "account" || !target.matches('[name="role"]')) return;
     const isStudent = target.value === "student";
-    const formElement = form.querySelector("#account-profile-field");
-    const options = JSON.parse(isStudent ? form.dataset.studentOptions : form.dataset.lecturerOptions);
-    const name = isStudent ? "studentId" : "lecturerId";
-    const label = isStudent ? "Student profile" : "Lecturer profile";
-    formElement.innerHTML = selectField(label, name, options, options[0]?.[0]);
+    const studentField = form.querySelector("#account-student-field");
+    const managerFields = form.querySelector("#account-manager-fields");
+    if (studentField) studentField.hidden = !isStudent;
+    if (managerFields) managerFields.hidden = isStudent;
+    const studentSelect = studentField?.querySelector("select");
+    const nameInput = managerFields?.querySelector('[name="fullName"]');
+    const emailInput = managerFields?.querySelector('[name="email"]');
+    if (studentSelect) studentSelect.required = isStudent;
+    if (nameInput) nameInput.required = !isStudent;
+    if (emailInput) emailInput.required = !isStudent;
   }
+
+  
 
   async function uploadAvatar(input) {
     const file = input.files?.[0];
@@ -1558,10 +1537,21 @@
     if (action === "toggle-menu") document.getElementById("sidebar")?.classList.toggle("open");
     if (action === "logout") await logout();
     if (action === "set-theme") await saveThemePreference(actionButton.dataset.theme);
-    if (action === "create") openEntityForm(kind);
+    if (action === "create") {
+      state.defaultGroupCode = actionButton.dataset.group || null;
+      openEntityForm(kind);
+      state.defaultGroupCode = null;
+    }
+    if (action === "open-group") { state.currentGroupId = Number(id); await navigate("group-detail"); }
+    if (action === "create-session-for-group") { state.defaultSessionGroupId = Number(id); openSessionForm(); }
     if (action === "edit") openEntityForm(kind, id);
     if (action === "delete") await removeEntity(kind, id);
     if (action === "create-account") openAccountForm();
+    if (action === "delete-user") {
+      if (!window.confirm("Delete this account? Its audit history will be retained.")) return;
+      try { await api(`/api/users/${id}`, { method: "DELETE" }); await navigate("users"); toast("Account deleted."); }
+      catch (error) { toast(error.message, true); }
+    }
     if (action === "create-session") openSessionForm();
     if (action === "start-session") await startSession(id);
     if (action === "open-qr") await openQrSession(id);
@@ -1605,8 +1595,14 @@
     if (event.target.matches("#table-status-filter")) filterManagementTable();
 
     const accountForm = event.target.closest('form[data-form="account"]');
-    if (accountForm && event.target.name === "role") {
-      handleRoleChange(accountForm, event.target);
+    if (accountForm && event.target.name === "role") handleRoleChange(accountForm, event.target);
+    if (event.target.matches("[data-user-role-select]")) {
+      const select = event.target;
+      try {
+        await api(`/api/users/${select.dataset.id}/role`, { method: "PATCH", body: JSON.stringify({ role: select.value }) });
+        await navigate("users");
+        toast("RBAC role updated.");
+      } catch (error) { toast(error.message, true); }
     }
   });
 
@@ -1636,7 +1632,7 @@
       const result = await api("/api/auth/me");
       state.user = result.user;
       applyTheme(state.user.theme);
-      await navigate("overview");
+      await navigate(state.user.role === "student" ? "checkin" : "overview");
     } catch (error) {
       renderLogin();
     }
