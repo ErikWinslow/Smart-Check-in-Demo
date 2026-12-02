@@ -134,7 +134,6 @@
   }
 
   const labels = {
-    overview: ["Overview", "Your Academy workspace at a glance."],
     overview: ["Command Center", "Monitor Academy groups, sessions and attendance at a glance."],
     courses: ["Courses", "Maintain the Academy course catalog."],
     groups: ["Groups", "Manage cohorts and their internal check-in rosters."],
@@ -167,11 +166,13 @@
         ...(state.user.permissions.includes("reports:read:all") ? [["reports", "Group reports", "file"]] : []),
       ] },
     ];
-    if (["super_admin", "admin", "staff"].includes(state.user.role)) {
-      sections.push(
-        { label: "ADMINISTRATION", items: [["analytics", "Analytics", "chart"], ["users", "Access & RBAC", "shield"], ["audit", "Audit log", "clock"]] },
-        { label: "ACCOUNT", items: [["profile", "Account settings", "user"]] },
-      );
+    const administration = [];
+    if (state.user.permissions.includes("analytics:read")) administration.push(["analytics", "Analytics", "chart"]);
+    if (state.user.permissions.includes("users:read")) administration.push(["users", "Access & RBAC", "shield"]);
+    if (state.user.permissions.includes("audit:read")) administration.push(["audit", "Audit log", "clock"]);
+    if (administration.length) sections.push({ label: "ADMINISTRATION", items: administration });
+    if (state.user.permissions.includes("profile:read:own")) {
+      sections.push({ label: "ACCOUNT", items: [["profile", "Account settings", "user"]] });
     }
     return sections;
   }
@@ -333,7 +334,7 @@
   }
 
   function renderGroups() {
-    const canManage = ["super_admin", "admin", "staff"].includes(state.user.role);
+    const canManage = state.user.permissions.includes("groups:write");
     const sessions = state.cache.sessions || [];
     const rows = (state.cache.groups || []).map((group) => {
       const related = sessions.filter((session) => Number(session.groupId) === Number(group.id)).sort((a,b) => new Date(b.startsAt) - new Date(a.startsAt));
@@ -355,7 +356,7 @@
   function renderGroupDetail() {
     const group = (state.cache.groups || []).find((item) => Number(item.id) === Number(state.currentGroupId));
     if (!group) return emptyState("Group not found", "Return to Groups and select a cohort.");
-    const canManage = ["super_admin", "admin", "staff"].includes(state.user.role);
+    const canManage = state.user.permissions.includes("students:write");
     const members = (state.cache.students || []).filter((student) => student.group === group.groupId);
     const sessions = (state.cache.sessions || []).filter((session) => Number(session.groupId) === Number(group.id)).sort((a,b) => new Date(b.startsAt)-new Date(a.startsAt));
     const live = sessions.find((session) => session.status === "Live");
@@ -376,7 +377,7 @@ ${rosterSection}
   
 
   function renderUsers() {
-    const superAdmin = ["super_admin","staff"].includes(state.user.role);
+    const superAdmin = state.user.role === "super_admin";
     const rows = (state.cache.users || []).map((user) => {
       const opts = ["super_admin","admin","operator"].map((role)=>`<option value="${role}" ${user.role===role?"selected":""}>${roleName(role)}</option>`).join("");
       const roleCell = superAdmin && user.role!=="student" ? `<select class="select table-role-select" data-user-role-select data-id="${user.id}">${opts}</select>` : `<span class="badge purple">${roleName(user.role)}</span>`;
@@ -386,12 +387,12 @@ ${rosterSection}
         ${canChangeStatus&&user.id!==state.user.id?`<button class="btn btn-ghost btn-sm" data-action="toggle-user" data-id="${user.id}" data-status="${user.status==="Active"?"Inactive":"Active"}">${user.status==="Active"?"Disable":"Enable"}</button>`:""}
         ${superAdmin&&user.id!==state.user.id?`<button class="icon-btn table-action danger-action" data-action="delete-user" data-id="${user.id}" title="Delete account">${icon("trash",14)}</button>`:""}</div></td></tr>`;
     });
-    const canManage = ["super_admin","admin","staff"].includes(state.user.role);
+    const canManage = state.user.permissions.includes("users:manage");
     const roles = [
       ["Super Admin","Full system access, account administration and role assignment.","SUPER ADMIN"],
       ["Admin","Manage groups, roster, courses, QR sessions, attendance, reports and audit.","ADMIN"],
       ["Operator","Monitor groups, run QR sessions and handle attendance operations.","OPERATIONS"],
-      ["Student Check-In","Scanner-only account. No dashboard, roster or attendance-history access.","SCANNER ONLY"],
+      ["QR Scanner","Mobile check-in only. No Admin dashboard or personal attendance history.","SCANNER ONLY"],
     ].map(([name,description,tag])=>`<article class="rbac-role-card"><span class="badge purple">${tag}</span><h3>${name}</h3><p class="muted small">${description}</p></article>`).join("");
     return `${heading("Access & RBAC","Manage access levels. Permissions are validated by the server on every API request.",canManage?`<button class="btn btn-primary" data-action="create-account">${icon("plus",15)} Add account</button>`:"")}
       <div class="rbac-role-grid">${roles}</div>
@@ -877,14 +878,14 @@ ${rosterSection}
   function renderProfile() {
     const user = state.cache.profile?.profile || state.user;
     const privilegeNames = {
-      super_admin: ["Full Academy CRUD", "Create and manage Admin and Operator accounts", "Assign roles and permissions", "Manage QR sessions and attendance", "Review reports and audit history"],
+      super_admin: ["Full Academy CRUD", "Create and manage privileged accounts", "Assign roles and permissions", "Manage QR sessions and attendance", "Review reports and audit history"],
       staff: ["Full Academy CRUD", "Manage user accounts and RBAC", "Manage QR sessions and attendance", "Review reports and audit history"],
       admin: ["Manage groups, internal roster and courses", "Manage QR sessions and attendance", "Export group reports", "Review audit history"],
       operator: ["Monitor group status", "Run QR sessions", "Review and correct attendance", "Confirm break returns with an audit reason"],
     };
     const affiliation = `<div class="profile-field"><span>Workspace</span><strong>Academy Admin Command Center</strong></div>`;
 
-    return `${heading("My profile", "Your Academy identity, affiliation and access privileges.", `<button class="btn btn-primary" data-action="edit-profile">${icon("edit", 15)} Edit profile</button>`)}
+    return `${heading("Account settings", "Your Academy identity, affiliation and access privileges.", `<button class="btn btn-primary" data-action="edit-profile">${icon("edit", 15)} Edit profile</button>`)}
       <section class="profile-hero">
         <div class="profile-avatar">${user.avatarUrl ? `<img src="${escapeHtml(user.avatarUrl)}" alt="Profile photo" />` : escapeHtml(initials(user.fullName))}</div>
         <div><div class="eyebrow">${roleName(user.role).toUpperCase()} ACCOUNT</div><h2 class="profile-name">${escapeHtml(user.fullName)}</h2><p class="muted">${escapeHtml(user.email)}</p><div class="row">${statusBadge(user.status || "Active")}<span class="badge purple">${roleName(user.role)}</span></div></div>
@@ -1093,7 +1094,7 @@ ${rosterSection}
 
     if (kind === "students") {
       formFields.push(field("Full name", "name", record?.name || "", "text", 'required maxlength="120"'));
-      formFields.push(field("Student ID", "studentId", record?.studentId || "", "text", 'required maxlength="30"'));
+      formFields.push(field("Member code", "studentId", record?.studentId || "", "text", 'required maxlength="30"'));
       const groupOptions = [["Unassigned", "Unassigned"], ...(state.cache.groups || []).map((g) => [g.groupId, g.groupId])];
       formFields.push(selectField("Group", "group", groupOptions, record?.group || state.defaultGroupCode || "Unassigned"));
       formFields.push(field("Email", "email", record?.email || "", "email", "required"));
@@ -1125,17 +1126,17 @@ ${rosterSection}
   }
 
   function openAccountForm() {
-    const studentOptions = (state.cache.students || []).filter((student) => student.status === "Active")
-      .map((student) => [student.id, `${student.name} · ${student.studentId} · ${student.group}`]);
+    const rosterOptions = (state.cache.students || []).filter((member) => member.status === "Active")
+      .map((member) => [member.id, `${member.name} · ${member.studentId} · ${member.group}`]);
     const roles = state.user.role === "super_admin"
       ? [["student", "Student Check-In"], ["operator", "Operator"], ["admin", "Admin"], ["super_admin", "Super Admin"]]
       : [["student", "Student Check-In"], ["operator", "Operator"]];
     showModal(`
       <form class="modal" data-form="account">
         <div class="modal-head"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h2 class="h2">Create account</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
-        <p class="muted small">Student Check-In accounts are linked to a group roster member. Admin accounts receive only the permissions assigned to their role.</p>
+        <p class="muted small">QR Scanner accounts are linked to an internal group roster identity. Administrative roles receive only the permissions assigned to them.</p>
         ${selectField("Account role", "role", roles, roles[0]?.[0])}
-        <div id="account-student-field">${selectField("Group roster member", "studentId", studentOptions, studentOptions[0]?.[0])}</div>
+        <div id="account-student-field">${selectField("Group roster member", "studentId", rosterOptions, rosterOptions[0]?.[0])}</div>
         <div id="account-manager-fields" hidden>${field("Full name", "fullName", "", "text", 'maxlength="120"')}${field("Email", "email", "", "email")}</div>
         ${field("Initial password", "password", "", "password", 'required minlength="12" autocomplete="new-password"')}
         <p class="field-help">Minimum 12 characters. Scanner identity details come from the group roster.</p>
