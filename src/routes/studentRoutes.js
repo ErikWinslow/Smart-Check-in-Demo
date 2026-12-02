@@ -126,7 +126,7 @@ router.post("/", requirePermission("students:write"), async (req, res) => {
     );
 
     const newStudent = await getStudentById(result.rows[0].id);
-    await writeAudit(req.user.id, "student", newStudent.id, "student.created", null, newStudent, "Staff created a student record.");
+    await writeAudit(req.user.id, "student", newStudent.id, "student.created", null, newStudent, "Admin added a group roster member.");
     res.status(201).json(newStudent);
   } catch (error) {
     handleDatabaseError(res, error);
@@ -245,7 +245,7 @@ router.patch("/:id", requirePermission("students:write"), async (req, res) => {
        WHERE student_id = $3`,
       [updatedStudent.email, updatedStudent.name, id]
     );
-    await writeAudit(req.user.id, "student", id, "student.updated", currentStudent, updatedStudent, "Staff updated a student record.");
+    await writeAudit(req.user.id, "student", id, "student.updated", currentStudent, updatedStudent, "Admin updated a group roster member.");
 
     res.status(200).json(updatedStudent);
   } catch (error) {
@@ -269,10 +269,10 @@ router.delete("/:id", requirePermission("students:write"), async (req, res) => {
     }
 
     await pool.query("DELETE FROM students WHERE id = $1", [id]);
-    await writeAudit(req.user.id, "student", id, "student.deleted", student, null, "Staff deleted a student record.");
+    await writeAudit(req.user.id, "student", id, "student.deleted", student, null, "Admin removed a group roster member.");
 
     res.status(200).json({
-      message: "Student deleted successfully.",
+      message: "Group member removed successfully.",
       student,
     });
   } catch (error) {

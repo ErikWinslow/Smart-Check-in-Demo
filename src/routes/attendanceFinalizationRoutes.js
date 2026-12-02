@@ -84,7 +84,7 @@ router.post("/:id/finalize", requirePermission(
          students.group_id,
          'three-consecutive-absences',
          3,
-         'Student has three consecutive finalized absences. Staff follow-up is recommended.'
+         'Group member has three consecutive finalized absences. Admin follow-up is recommended.'
        FROM students_with_three_absences AS missed
        JOIN students ON students.id = missed.student_id
        ON CONFLICT (student_id, trigger_key) WHERE status = 'Open' DO NOTHING
