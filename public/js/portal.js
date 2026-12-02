@@ -319,8 +319,6 @@
     return `<div class="person"><span class="person-avatar">${escapeHtml(initials(name))}</span><span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(email || code || "")}</small></span></div>`;
   }
 
-  function renderCourses()
-
   function renderCourses() {
     const rows = (state.cache.courses || []).map((course) => `<tr data-status="${escapeHtml(course.status)}">
       <td><span class="code-pill">${escapeHtml(course.courseCode)}</span></td>
