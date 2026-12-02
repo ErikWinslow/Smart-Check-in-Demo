@@ -21,6 +21,8 @@
     cache: {},
     currentSession: null,
     currentReport: null,
+    currentGroupId: null,
+    defaultGroupCode: null,
     currentQr: null,
     qrPollTimer: null,
     qrRosterTimer: null,
@@ -147,34 +149,27 @@
     profile: ["My profile", "Your Academy identity and account privileges."],
     session: ["Session attendance", "Review the roster and record justified corrections."],
     "qr-session": ["Active QR session", "Display the rotating check-in code and monitor attendance live."],
-    checkin: ["Scan QR", "Use your phone camera to check in to the active class."],
+    checkin: ["Mobile QR Check-In", "Scan the current classroom QR code."],
+    "group-detail": ["Group details", "Group activity and internal attendance roster."],
     report: ["Group report", "Attendance summary and student-level history."],
   };
 
   function roleName(role = state.user?.role) {
-    return ({ staff: "Staff", lecturer: "Lecturer", student: "Student" })[role] || "Member";
+    return ({ super_admin: "Super Admin", staff: "Super Admin", admin: "Admin", operator: "Operator", student: "Check-In Only" })[role] || "Account";
   }
-
   function navigation() {
-    if (state.user.role === "staff") {
-      return [
-        { label: "WORKSPACE", items: [["overview", "Overview", "dashboard"], ["management", "Management", "settings"]] },
-        { label: "PEOPLE", items: [["students", "Students", "users"], ["lecturers", "Lecturers", "graduation"], ["users", "User accounts", "shield"]] },
-        { label: "ACADEMY", items: [["courses", "Courses", "book"], ["groups", "Groups", "users"]] },
-        { label: "OPERATIONS", items: [["sessions", "QR Check-in", "qr"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["analytics", "Analytics", "chart"], ["audit", "Audit log", "clock"]] },
-        { label: "ACCOUNT", items: [["profile", "My profile", "user"]] },
-      ];
-    }
-
-    if (state.user.role === "lecturer") {
-      return [
-        { label: "TEACHING", items: [["overview", "Overview", "dashboard"], ["groups", "My groups", "users"], ["sessions", "QR Check-in", "qr"], ["attendance", "Attendance", "clipboard"], ["profile", "My profile", "user"]] },
-      ];
-    }
-
-    return [
-      { label: "STUDENT SPACE", items: [["overview", "Overview", "dashboard"], ["checkin", "Scan QR", "scan"], ["attendance", "My attendance", "clipboard"], ["profile", "My profile", "user"]] },
+    if (state.user.role === "student") return [{ label: "MOBILE", items: [["checkin", "Scan QR", "scan"]] }];
+    const sections = [
+      { label: "COMMAND CENTER", items: [["overview", "Overview", "dashboard"], ["groups", "Groups", "users"], ["courses", "Courses", "book"]] },
+      { label: "ATTENDANCE", items: [["sessions", "QR & Sessions", "qr"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"]] },
     ];
+    if (["super_admin", "admin", "staff"].includes(state.user.role)) {
+      sections.push(
+        { label: "ADMINISTRATION", items: [["analytics", "Analytics", "chart"], ["users", "Access & RBAC", "shield"], ["audit", "Audit log", "clock"]] },
+        { label: "ACCOUNT", items: [["profile", "Account settings", "user"]] },
+      );
+    }
+    return sections;
   }
 
   function avatar(user, size = "normal") {
@@ -223,44 +218,33 @@
     const user = state.user;
     const sections = navigation();
     const pageLabel = labels[state.page]?.[0] || "Workspace";
-
+    const checkinOnly = user.role === "student";
     app.innerHTML = `
-      <div class="app-shell">
+      <div class="app-shell ${checkinOnly ? "checkin-only-shell" : ""}">
         <aside class="sidebar" id="sidebar">
-          <div class="brand">
-            <div class="brand-mark">${icon("clipboard", 21)}</div>
-            <div><div class="brand-name">SMART CHECK-IN</div><div class="brand-sub">PICSART ACADEMY</div></div>
+          <div class="brand"><div class="brand-mark">${icon("clipboard", 21)}</div>
+            <div><div class="brand-name">SMART CHECK-IN</div><div class="brand-sub">ADMIN COMMAND CENTER</div></div>
           </div>
-          <div class="sidebar-role"><span class="role-indicator"></span>${roleName()} workspace</div>
-          ${sections.map((section) => `
-            <div class="nav-group">
-              <div class="nav-label">${section.label}</div>
-              ${section.items.map(([key, title, iconName]) => `
-                <button class="nav-item ${state.page === key || (key === "attendance" && state.page === "session") || (key === "reports" && state.page === "report") ? "active" : ""}" data-page="${key}">
-                  ${icon(iconName, 17)}<span>${title}</span>
-                </button>`).join("")}
-            </div>`).join("")}
-          <div class="sidebar-bottom">
-            <button class="sidebar-profile" data-page="profile">
-              ${avatar(user)}
-              <span class="sidebar-profile-copy"><strong>${escapeHtml(user.fullName)}</strong><small>${roleName()}</small></span>
-              ${icon("arrow", 14)}
-            </button>
-          </div>
+          <div class="sidebar-role"><span class="role-indicator"></span>${checkinOnly ? "Mobile QR scanner" : roleName() + " workspace"}</div>
+          ${sections.map((section) => `<div class="nav-group"><div class="nav-label">${section.label}</div>
+            ${section.items.map(([key, title, iconName]) => `
+              <button class="nav-item ${state.page === key || (key === "attendance" && state.page === "session") || (key === "reports" && state.page === "report") ? "active" : ""}" data-page="${key}">
+                ${icon(iconName, 17)}<span>${title}</span>
+              </button>`).join("")}
+          </div>`).join("")}
+          <div class="sidebar-bottom"><div class="sidebar-profile">${avatar(user)}
+            <span class="sidebar-profile-copy"><strong>${escapeHtml(user.fullName)}</strong><small>${roleName()}</small></span>
+          </div></div>
         </aside>
-        <main class="main">
-          <header class="topbar">
-            <div class="topbar-left">
-              <button class="icon-btn mobile-menu" data-action="toggle-menu" aria-label="Open navigation">${icon("menu")}</button>
-              <div><div class="crumb">PICSART ACADEMY <span>/</span> ${escapeHtml(pageLabel.toUpperCase())}</div><div class="topbar-caption">${roleName()} workspace</div></div>
-            </div>
-            <div class="top-actions">
-              <button class="profile-top-button" data-page="profile">${avatar(user)}<span><strong>${escapeHtml(user.fullName)}</strong><small>${roleName()}</small></span></button>
-              <button class="icon-btn" data-action="logout" aria-label="Sign out" title="Sign out">${icon("logout")}</button>
-            </div>
-          </header>
-          <section class="page-content">${content}</section>
-        </main>
+        <main class="main"><header class="topbar">
+          <div class="topbar-left"><button class="icon-btn mobile-menu" data-action="toggle-menu" aria-label="Open navigation">${icon("menu")}</button>
+            <div><div class="crumb">SMART CHECK-IN <span>/</span> ${escapeHtml(pageLabel.toUpperCase())}</div>
+              <div class="topbar-caption">${checkinOnly ? "Secure QR check-in" : "Academy operations · PostgreSQL connected"}</div></div>
+          </div>
+          <div class="top-actions"><span class="topbar-account">${escapeHtml(user.fullName)} <small>${roleName()}</small></span>
+            <button class="icon-btn" data-action="logout" aria-label="Sign out" title="Sign out">${icon("logout")}</button>
+          </div>
+        </header><section class="page-content">${content}</section></main>
       </div>`;
   }
 
@@ -372,33 +356,73 @@
   }
 
   function renderGroups() {
-    const canManage = state.user.role === "staff";
-    const rows = (state.cache.groups || []).map((group) => `<tr data-status="${escapeHtml(group.status)}">
-      <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
-      <td><strong>${escapeHtml(group.program)}</strong></td>
-      <td>${escapeHtml(group.studentCount ?? 0)}</td>
-      <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
-      <td>${statusBadge(group.status)}</td>
-      ${canManage ? `<td>${entityActions("groups", group)}</td>` : ""}
-    </tr>`);
-    const action = canManage ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
-    return `${heading(canManage ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
+    const canManage = ["super_admin", "admin", "staff"].includes(state.user.role);
+    const sessions = state.cache.sessions || [];
+    const rows = (state.cache.groups || []).map((group) => {
+      const related = sessions.filter((session) => Number(session.groupId) === Number(group.id)).sort((a,b) => new Date(b.startsAt) - new Date(a.startsAt));
+      const live = related.find((session) => session.status === "Live");
+      const latest = related[0];
+      const activity = live ? "Live" : latest?.status === "Scheduled" ? "Scheduled" : group.status;
+      const rate = latest && Number(latest.studentCount) > 0 ? Math.round(((Number(latest.present || 0)+Number(latest.late || 0))/Number(latest.studentCount))*100) : null;
+      return `<tr data-status="${escapeHtml(group.status)}"><td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
+        <td><strong>${escapeHtml(group.program)}</strong><small class="cell-subtitle">${escapeHtml(group.studentCount ?? 0)} roster members</small></td>
+        <td>${statusBadge(activity)}</td><td>${rate === null ? "—" : `${rate}%`}</td>
+        <td>${latest ? escapeHtml(formatDate(latest.startsAt)) : "No sessions yet"}</td>
+        <td><div class="actions"><button class="btn btn-secondary btn-sm" data-action="open-group" data-id="${group.id}">View group</button>${canManage ? entityActions("groups", group) : ""}</div></td></tr>`;
+    });
+    const action = canManage ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Create group</button>` : "";
+    return `${heading("Groups", "Monitor each cohort, its roster and latest attendance activity.", action)}
       ${managementToolbar(state.cache.groups || [], "Search groups...")}
-      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["ACTIONS"] : [])], rows, "No groups are assigned to this account.")}`;
+      ${table(["GROUP", "COURSE / ROSTER", "CURRENT STATE", "LATEST ATTENDANCE", "LAST SESSION", "ACTIONS"], rows, "No groups yet. Create a group to start organizing check-in sessions.")}`;
+  }
+  function renderGroupDetail() {
+    const group = (state.cache.groups || []).find((item) => Number(item.id) === Number(state.currentGroupId));
+    if (!group) return emptyState("Group not found", "Return to Groups and select a cohort.");
+    const canManage = ["super_admin", "admin", "staff"].includes(state.user.role);
+    const members = (state.cache.students || []).filter((student) => student.group === group.groupId);
+    const sessions = (state.cache.sessions || []).filter((session) => Number(session.groupId) === Number(group.id)).sort((a,b) => new Date(b.startsAt)-new Date(a.startsAt));
+    const live = sessions.find((session) => session.status === "Live");
+    const latest = sessions[0];
+    const rate = latest && Number(latest.studentCount)>0 ? Math.round(((Number(latest.present||0)+Number(latest.late||0))/Number(latest.studentCount))*100) : null;
+    const rosterRows = members.map((student) => `<tr data-status="${escapeHtml(student.status)}"><td><strong>${escapeHtml(student.name)}</strong><small class="cell-subtitle">${escapeHtml(student.studentId)}</small></td><td>${escapeHtml(student.email)}</td><td>${statusBadge(student.status)}</td>${canManage ? `<td>${entityActions("students",student)}</td>` : ""}</tr>`);
+    const actions = `<button class="btn btn-secondary" data-page="groups">Back to groups</button>${live ? `<button class="btn btn-primary" data-action="open-qr" data-id="${live.id}">${icon("qr",15)} Open live QR</button>` : ""}${canManage ? `<button class="btn btn-primary" data-action="create" data-kind="students" data-group="${escapeHtml(group.groupId)}">${icon("plus",15)} Add roster member</button>` : ""}`;
+    return `${heading(escapeHtml(group.groupId)+" · "+escapeHtml(group.program),"Group status, attendance sessions and internal QR roster.",actions)}
+      <div class="grid stats-grid">${statCard("Roster members",members.length,"users","Internal check-in identities")}${statCard("Sessions",sessions.length,"calendar","Recorded for this group")}${statCard("Current state",live?"Live":group.status,"activity","Group operations",live?"success":"")}${statCard("Latest attendance",rate===null?"—":`${rate}%`,"chart",latest?latest.title:"No sessions yet")}</div>
+      <section class="section card"><div class="card-title-row"><div><h2 class="h2">Group roster</h2><p class="muted tiny">Internal membership records used to identify QR check-ins. No separate student portal.</p></div><span class="badge purple">${members.length} MEMBERS</span></div>
+        ${table(["MEMBER","EMAIL","STATUS",...(canManage?["ACTIONS"]:[])],rosterRows,"The group roster is empty. Add the first member to enable QR attendance.")}</section>
+      <section class="section card"><div class="card-title-row"><div><h2 class="h2">Recent sessions</h2><p class="muted tiny">QR events and attendance history for this group.</p></div>${canManage?`<button class="btn btn-secondary btn-sm" data-action="create-session-for-group" data-id="${group.id}">Create session</button>`:""}</div>
+        ${table(["SESSION","START","STATUS","CHECKED IN","ACTION"],sessions.map((session)=>`<tr><td><strong>${escapeHtml(session.title)}</strong></td><td>${escapeHtml(formatDate(session.startsAt))}</td><td>${statusBadge(session.status)}</td><td>${Number(session.present||0)+Number(session.late||0)} / ${Number(session.studentCount||0)}</td><td><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">Open roster</button></td></tr>`),"No sessions for this group yet.")}</section>`;
   }
 
+  
+
   function renderUsers() {
-    const rows = (state.cache.users || []).map((user) => `<tr data-status="${escapeHtml(user.status)}">
-      <td>${personCell(user.fullName, user.email)}</td>
-      <td><span class="badge purple">${roleName(user.role)}</span></td>
-      <td>${escapeHtml(user.role === "student" ? user.groupCode : user.role === "lecturer" ? user.assignedGroups : "Academy-wide")}</td>
-      <td>${statusBadge(user.status)}</td>
-      <td><button class="btn btn-ghost btn-sm" data-action="toggle-user" data-id="${user.id}" data-status="${user.status === "Active" ? "Inactive" : "Active"}">${user.status === "Active" ? "Deactivate" : "Activate"}</button></td>
-    </tr>`);
-    return `${heading("User accounts", "Provision login access for existing student and lecturer records.", `<button class="btn btn-primary" data-action="create-account">${icon("plus", 15)} Create account</button>`)}
-      ${managementToolbar(state.cache.users || [], "Search accounts...")}
-      ${table(["ACCOUNT", "ROLE", "ACADEMY AFFILIATION", "STATUS", "ACCESS"], rows, "No user accounts have been provisioned.")}`;
+    const superAdmin = ["super_admin","staff"].includes(state.user.role);
+    const rows = (state.cache.users || []).map((user) => {
+      const opts = ["super_admin","admin","operator"].map((role)=>`<option value="${role}" ${user.role===role?"selected":""}>${roleName(role)}</option>`).join("");
+      const roleCell = superAdmin && user.role!=="student" ? `<select class="select table-role-select" data-user-role-select data-id="${user.id}">${opts}</select>` : `<span class="badge purple">${roleName(user.role)}</span>`;
+      const canChangeStatus = !["super_admin","admin"].includes(user.role) || superAdmin;
+      return `<tr data-status="${escapeHtml(user.status)}"><td>${personCell(user.fullName,user.email,user.role==="student"?user.studentCode:"")}</td>
+        <td>${roleCell}</td><td>${user.role==="student"?escapeHtml(user.groupCode||"—"):"Academy-wide"}</td><td>${statusBadge(user.status)}</td><td><div class="actions">
+        ${canChangeStatus&&user.id!==state.user.id?`<button class="btn btn-ghost btn-sm" data-action="toggle-user" data-id="${user.id}" data-status="${user.status==="Active"?"Inactive":"Active"}">${user.status==="Active"?"Disable":"Enable"}</button>`:""}
+        ${superAdmin&&user.id!==state.user.id?`<button class="icon-btn table-action danger-action" data-action="delete-user" data-id="${user.id}" title="Delete account">${icon("trash",14)}</button>`:""}</div></td></tr>`;
+    });
+    const canManage = ["super_admin","admin","staff"].includes(state.user.role);
+    const roles = [
+      ["Super Admin","Full system access, account administration and role assignment.","SUPER ADMIN"],
+      ["Admin","Manage groups, roster, courses, QR sessions, attendance, reports and audit.","ADMIN"],
+      ["Operator","Monitor groups, run QR sessions and handle attendance operations.","OPERATIONS"],
+      ["Student Check-In","Scanner-only account. No dashboard, roster or attendance-history access.","SCANNER ONLY"],
+    ].map(([name,description,tag])=>`<article class="rbac-role-card"><span class="badge purple">${tag}</span><h3>${name}</h3><p class="muted small">${description}</p></article>`).join("");
+    return `${heading("Access & RBAC","Manage access levels. Permissions are validated by the server on every API request.",canManage?`<button class="btn btn-primary" data-action="create-account">${icon("plus",15)} Add account</button>`:"")}
+      <div class="rbac-role-grid">${roles}</div>
+      <section class="section card"><div class="card-title-row"><div><h2 class="h2">Accounts</h2><p class="muted tiny">Student accounts are linked to an internal group roster entry.</p></div><span class="badge purple">${(state.cache.users||[]).length} ACCOUNTS</span></div>
+        ${managementToolbar(state.cache.users||[],"Search accounts...")}
+        ${table(["ACCOUNT","ROLE","SCOPE","STATUS","ACTIONS"],rows,"No accounts have been created yet.")}</section>
+      <p class="muted tiny rbac-footnote">Only Super Admin can change Admin-level roles. Admin can provision Operator and Student Check-In accounts. The final active Super Admin cannot be disabled, demoted or deleted.</p>`;
   }
+
+  
 
   function renderSessions() {
     const sessions = state.cache.sessions || [];
@@ -517,61 +541,20 @@
   }
 
   function renderCheckin() {
-    const result = state.checkinResult;
-    const attendance = result?.attendance;
-    const activeSessions = (state.cache.sessions || []).filter((item) => item.status === "Live");
-    const actionTitle = result?.action === "break_start"
-      ? "You are on a break"
-      : result?.action === "break_end"
-        ? "Welcome back to class"
-        : "Attendance recorded";
-    const nextScanHint = result?.action === "break_start"
-      ? "Scan the classroom QR again when you return."
-      : "Scan the classroom QR again when you leave for a break.";
-    return `${heading("Scan QR", "Use the lecturer’s live classroom QR to check in, start a break or return to class.")}
-      ${result ? `<section class="card checkin-success-card">
-        <div class="checkin-success-icon">${icon("check", 26)}</div>
-        <div class="checkin-result-copy"><div class="eyebrow">QR EVENT RECORDED</div><h2 class="h2">${escapeHtml(actionTitle)}</h2>
-          <p class="muted small">${escapeHtml(attendance.sessionTitle)} · ${escapeHtml(attendance.groupCode)}</p>
-          <p class="muted tiny">${escapeHtml(result.message)}</p>
-          ${statusBadge(attendance.presenceState || "In class")}
-        </div>
-        <button class="btn btn-secondary" data-page="attendance">View attendance history</button>
-      </section>
-      <section class="card break-summary-card">
-        <div class="card-title-row"><div><div class="eyebrow">LIVE TIME SUMMARY</div><h2 class="h2">Your class time</h2></div>${statusBadge(attendance.presenceState || "In class")}</div>
-        <div class="break-summary-grid">
-          <div><span class="muted tiny">Counted time in class</span><strong>${escapeHtml(formatDuration(attendance.presentSeconds))}</strong></div>
-          <div><span class="muted tiny">Total break time</span><strong>${escapeHtml(formatDuration(attendance.totalBreakSeconds))}</strong></div>
-          <div><span class="muted tiny">Breaks taken</span><strong>${Number(attendance.breakCount) || 0}</strong></div>
-        </div>
-        <p class="muted tiny">${escapeHtml(nextScanHint)} Only time outside the classroom between paired scans is subtracted from counted class time.</p>
-      </section>` : ""}
-      <div class="checkin-page-grid">
-        <section class="card checkin-camera-card">
-          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">${result ? "Scan again for the next attendance event" : "Point your camera at the QR code"}</h2></div><span class="badge purple">QR CHECK-IN</span></div>
-          <div class="scan-camera-frame">
-            <video id="checkin-video" autoplay playsinline muted hidden></video>
-            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access to scan the lecturer’s live QR code.</span></div>
-            <div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-          </div>
-          <canvas id="checkin-canvas" hidden></canvas>
-          <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap the button to begin.")}</p>
-          <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} ${result ? "Scan QR again" : "Enable camera"}</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
-          <p class="muted tiny checkin-camera-help">After each successful scan the camera stops to prevent duplicate toggles. Start it again for the next scan.</p>
-        </section>
-        <aside class="checkin-side-column">
-          <section class="card"><div class="card-title-row"><h2 class="h2">How QR time tracking works</h2>${icon("shield", 19)}</div>
-            <div class="checkin-step"><span>01</span><div><strong>First scan — check in</strong><small>Your class attendance starts.</small></div></div>
-            <div class="checkin-step"><span>02</span><div><strong>Scan when leaving</strong><small>The break timer starts and your state changes to On break.</small></div></div>
-            <div class="checkin-step"><span>03</span><div><strong>Scan when returning</strong><small>The break interval closes and counted class time resumes.</small></div></div>
-          </section>
-          <section class="card"><div class="card-title-row"><h2 class="h2">Your live class</h2><span class="badge success">${activeSessions.length ? "LIVE" : "WAITING"}</span></div>
-            ${activeSessions.map((item) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(item.title)}</strong><div class="muted tiny">${escapeHtml(item.groupCode)} · ${escapeHtml(item.lecturerName || "Academy Lecturer")}</div></div>${statusBadge(item.status)}</div>`).join("") || '<p class="muted small">No live session for your group right now. Your lecturer’s QR will appear here when class starts.</p>'}
-          </section>
-        </aside>
-      </div>`;
+    const result=state.checkinResult, attendance=result?.attendance;
+    const actionTitle=result?.action==="break_start"?"Break started":result?.action==="break_end"?"Welcome back":"Check-in recorded";
+    return `${heading("Mobile QR Check-In","Scan the live classroom code to register attendance or a break event.")}
+      ${result?`<section class="card checkin-success-card"><div class="checkin-success-icon">${icon("check",26)}</div><div class="checkin-result-copy"><div class="eyebrow">QR EVENT CONFIRMED</div><h2 class="h2">${escapeHtml(actionTitle)}</h2><p class="muted small">${escapeHtml(attendance?.sessionTitle||"Attendance event")}${attendance?.groupCode?" · "+escapeHtml(attendance.groupCode):""}</p><p class="muted tiny">${escapeHtml(result.message)}</p>${statusBadge(attendance?.presenceState||"Present")}</div></section>`:""}
+      <div class="checkin-page-grid checkin-scanner-only"><section class="card checkin-camera-card">
+        <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">${result?"Scan for the next event":"Point your camera at the classroom QR"}</h2></div><span class="badge purple">SECURE CHECK-IN</span></div>
+        <div class="scan-camera-frame"><video id="checkin-video" autoplay playsinline muted hidden></video><div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan",34)}<strong>Camera ready</strong><span>Allow camera access and hold the QR code inside the frame.</span></div><div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
+        <canvas id="checkin-canvas" hidden></canvas><p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage||"Camera is off. Tap Enable camera to begin.")}</p>
+        <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan",15)} ${result?"Scan again":"Enable camera"}</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
+        <p class="muted tiny checkin-camera-help">This account is used only to identify your attendance record. No student dashboard or history is available here.</p>
+      </section></div>`;
   }
+
+  
 
   function drawQrCode() {
     const target = document.getElementById("session-qr-code");
@@ -1016,65 +999,28 @@
   }
 
   function renderOverview() {
-    if (state.user.role === "student") {
-      const records = state.cache.myAttendance || [];
-      const sessions = state.cache.sessions || [];
-      const present = records.filter((record) => record.status === "Present").length;
-      const nextSession = sessions.find((session) => session.status !== "Closed");
-      return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your classes and attendance at a glance.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
-        <div class="grid stats-grid">
-          ${statCard("Recorded sessions", records.length, "calendar", "Your attendance history")}
-          ${statCard("Present", present, "check", "Recorded as present", "success")}
-          ${statCard("Late", records.filter((record) => record.status === "Late").length, "clock", "Late arrivals", "warning")}
-          ${statCard("Group", escapeHtml(state.user.groupCode || "—"), "users", "Your current group")}
-        </div>
-        <div class="section two-col">
-          <section class="card"><div class="card-title-row"><h2 class="h2">Next class session</h2>${nextSession ? statusBadge(nextSession.status) : ""}</div>
-            ${nextSession ? `<h3 class="h3">${escapeHtml(nextSession.title)}</h3><p class="muted small">${escapeHtml(nextSession.groupCode)} · ${escapeHtml(formatDate(nextSession.startsAt))}</p>` : emptyState("No upcoming sessions", "Your lecturer or Academy staff will publish class sessions here.")}
-          </section>
-          <section class="card"><div class="card-title-row"><h2 class="h2">Recent attendance</h2><button class="btn btn-ghost btn-sm" data-page="attendance">View history</button></div>
-            ${records.slice(0,4).map((record) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(record.title)}</strong><div class="muted tiny">${escapeHtml(formatDate(record.startsAt))}</div></div>${statusBadge(record.status)}</div>`).join("") || '<p class="muted small">No attendance records yet.</p>'}
-          </section>
-        </div>`;
-    }
-
-    if (state.user.role === "lecturer") {
-      const groups = state.cache.groups || [];
-      const sessions = state.cache.sessions || [];
-      const liveSession = sessions.find((item) => item.status === "Live");
-      return `${heading("Welcome back, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your assigned groups, sessions and attendance activity.", liveSession ? `<button class="btn btn-primary" data-action="open-qr" data-id="${liveSession.id}">${icon("qr", 15)} Open live QR</button>` : `<button class="btn btn-primary" data-page="sessions">${icon("qr", 15)} Open QR Check-in</button>`)}
-        <div class="grid stats-grid">
-          ${statCard("Assigned groups", groups.length, "users", "Groups you teach")}
-          ${statCard("Sessions", sessions.length, "calendar", "Recorded class sessions")}
-          ${statCard("Live sessions", sessions.filter((x) => x.status === "Live").length, "clipboard", "Currently open", "success")}
-          ${statCard("Students", groups.reduce((sum, item) => sum + Number(item.studentCount || 0), 0), "graduation", "Across your groups")}
-        </div>
-        <div class="section-head"><h2 class="h2">My groups</h2><button class="btn btn-ghost btn-sm" data-page="groups">View all</button></div>
-        <div class="grid two-card-grid">${groups.map((group) => `<article class="card"><div class="between">${statusBadge(group.status)}<span class="code-pill">${escapeHtml(group.groupId)}</span></div><h3 class="h3 group-card-title">${escapeHtml(group.program)}</h3><p class="muted small">${escapeHtml(group.studentCount)} students</p></article>`).join("") || emptyState("No assigned groups", "Ask Academy staff to assign a group to your lecturer profile.")}</div>`;
-    }
-
-    const students = state.cache.students || [];
-    const lecturers = state.cache.lecturers || [];
-    const groups = state.cache.groups || [];
-    const sessions = state.cache.sessions || [];
-    return `${heading("Academy overview", "A clear operational view of people, groups and attendance.", `<button class="btn btn-primary" data-page="management">${icon("settings", 15)} Manage Academy</button><button class="btn btn-secondary" data-page="reports">${icon("file", 15)} Group reports</button>`)}
-      <div class="grid stats-grid">
-        ${statCard("Students", students.length, "users", "Student records")}
-        ${statCard("Lecturers", lecturers.length, "graduation", "Teaching staff")}
-        ${statCard("Groups", groups.length, "book", "Active cohorts")}
-        ${statCard("Sessions", sessions.length, "calendar", "Attendance sessions")}
-      </div>
-      <div class="section two-col">
-        <section class="card"><div class="card-title-row"><h2 class="h2">Academy operations</h2><span class="badge purple">Staff view</span></div>
-          <div class="quick-links">
-            <button class="quick-card" data-page="students">${icon("users", 22)}<strong>Manage students</strong><span>Create, edit and remove student records.</span></button>
-            <button class="quick-card" data-page="lecturers">${icon("graduation", 22)}<strong>Manage lecturers</strong><span>Maintain lecturer details and assignments.</span></button>
-            <button class="quick-card" data-page="groups">${icon("book", 22)}<strong>Manage groups</strong><span>Review cohorts and group information.</span></button>
-            <button class="quick-card" data-page="attendance">${icon("clipboard", 22)}<strong>Attendance</strong><span>Review and correct session attendance.</span></button>
-          </div>
-        </section>
-        <section class="card"><div class="card-title-row"><h2 class="h2">Upcoming sessions</h2><button class="btn btn-ghost btn-sm" data-page="sessions">All sessions</button></div>
-          ${sessions.filter((x) => x.status !== "Closed").slice(0,5).map((session) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(session.title)}</strong><div class="muted tiny">${escapeHtml(session.groupCode)} · ${escapeHtml(formatDate(session.startsAt))}</div></div>${statusBadge(session.status)}</div>`).join("") || '<p class="muted small">No upcoming sessions.</p>'}
+    if (state.user.role === "student") return renderCheckin();
+    const groups=state.cache.groups||[], sessions=state.cache.sessions||[];
+    const memberCount=groups.reduce((sum,g)=>sum+Number(g.studentCount||0),0);
+    const liveSessions=sessions.filter(s=>s.status==="Live");
+    const activeGroups=groups.filter(g=>g.status==="Active");
+    const groupRows=groups.map(group=>{
+      const related=sessions.filter(s=>Number(s.groupId)===Number(group.id)).sort((a,b)=>new Date(b.startsAt)-new Date(a.startsAt));
+      const live=related.find(s=>s.status==="Live"), latest=related[0];
+      const activity=live?"Live":latest?.status==="Scheduled"?"Scheduled":group.status;
+      const attended=latest?Number(latest.present||0)+Number(latest.late||0):0, total=latest?Number(latest.studentCount||0):0;
+      const rate=total?Math.round(attended/total*100):null;
+      return `<tr><td><span class="code-pill">${escapeHtml(group.groupId)}</span></td><td><strong>${escapeHtml(group.program)}</strong></td><td>${Number(group.studentCount||0)}</td><td>${statusBadge(activity)}</td><td>${rate===null?"—":rate+"%"}</td><td><button class="btn btn-secondary btn-sm" data-action="open-group" data-id="${group.id}">View</button></td></tr>`;
+    });
+    const recent=sessions.slice(0,5).map(session=>`<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(session.title)}</strong><div class="muted tiny">${escapeHtml(session.groupCode)} · ${escapeHtml(formatDate(session.startsAt))}</div></div>${statusBadge(session.status)}${session.status==="Live"?`<button class="btn btn-ghost btn-sm" data-action="open-qr" data-id="${session.id}">QR</button>`:""}</div>`).join("");
+    return `${heading("Command Center","One operational view of group health, live QR sessions and attendance.",`<button class="btn btn-secondary" data-page="groups">Manage groups</button><button class="btn btn-primary" data-action="create-session">${icon("plus",15)} New session</button>`)}
+      <div class="grid stats-grid">${statCard("Total groups",groups.length,"users","Academy cohorts")}${statCard("Active groups",activeGroups.length,"check","Available for sessions","success")}${statCard("Live sessions",liveSessions.length,"qr","QR check-in active",liveSessions.length?"success":"")}${statCard("Roster members",memberCount,"users","Internal check-in identities")}</div>
+      <div class="section two-col admin-overview-layout">
+        <section class="card"><div class="card-title-row"><div><h2 class="h2">Group status</h2><p class="muted tiny">Latest session and check-in coverage by group.</p></div><button class="btn btn-ghost btn-sm" data-page="groups">All groups</button></div>
+          ${table(["GROUP","COURSE","MEMBERS","STATE","ATTENDANCE","DETAIL"],groupRows,"No groups yet. Create a group to begin.")}</section>
+        <section class="card"><div class="card-title-row"><div><h2 class="h2">Session activity</h2><p class="muted tiny">Most recent QR sessions.</p></div><button class="btn btn-ghost btn-sm" data-page="sessions">All sessions</button></div>
+          ${recent||'<div class="empty">No sessions have been created.</div>'}
+          <div class="overview-quick-actions"><button class="quick-card" data-page="groups">${icon("users",20)}<strong>Group management</strong><span>CRUD groups and internal roster.</span></button><button class="quick-card" data-page="users">${icon("shield",20)}<strong>Access & RBAC</strong><span>Manage operator and admin permissions.</span></button></div>
         </section>
       </div>`;
   }
