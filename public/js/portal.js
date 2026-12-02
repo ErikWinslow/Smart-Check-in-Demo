@@ -469,7 +469,7 @@ ${rosterSection}
         ${statCard("Late", records.filter((x) => x.status === "Late").length, "clock", "Late arrivals", "warning")}
         ${statCard("Not checked in", records.filter((x) => x.status === "Not checked-in").length, "alert", "Awaiting check-in")}
       </div>
-      <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
+      <div class="section-head"><div><h2 class="h2">Group roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
       ${table(["MEMBER", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE", "ACTIONS"], rows, "This group has no active roster members.")}`;
   }
 
@@ -489,7 +489,7 @@ ${rosterSection}
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. QR rotates automatically and the roster updates as attendance changes.", actions)}
       <div class="qr-session-grid">
         <section class="card qr-stage-card">
-          <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">STUDENT CHECK-IN CODE</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
+          <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">MEMBER CHECK-IN CODE</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
           <div class="qr-code-surface"><div id="session-qr-code" aria-label="Rotating attendance QR code"></div></div>
           <div class="qr-stage-copy"><h2 class="h2">Scan for attendance and break events</h2><p class="muted small">Group members scan to check in, start a break and confirm their return. The application calculates counted class time.</p></div>
           <div class="qr-security-line">${icon("shield", 16)} Signed token · Check-in and break events · Expires automatically</div>
@@ -858,7 +858,7 @@ ${rosterSection}
         </section>
       </div>
       <section class="section card followup-section">
-        <div class="card-title-row"><div><h2 class="h2">Retention follow-ups</h2><p class="muted tiny">Students with three consecutive finalized absences · ${followUps.length} open</p></div><span class="badge warning">ATTENTION</span></div>
+        <div class="card-title-row"><div><h2 class="h2">Retention follow-ups</h2><p class="muted tiny">Members with three consecutive finalized absences · ${followUps.length} open</p></div><span class="badge warning">ATTENTION</span></div>
         ${table(["MEMBER", "GROUP", "TRIGGER", "FOLLOW-UP NOTE", "ACTION"], followUpRows, "No open retention follow-ups. Members are added here after three consecutive finalized absences.")}
       </section>
       <p class="muted tiny analytics-footnote">Generated ${escapeHtml(formatDate(data.generatedAt))}. Analytics are calculated from stored session attendance, not sample browser data.</p>`;
@@ -1255,7 +1255,7 @@ ${rosterSection}
       </form>`);
   }
   async function closeSession(id) {
-    if (!window.confirm("Close this session? Students who have not checked in will remain unresolved until you explicitly finalize attendance.")) return;
+    if (!window.confirm("Close this session? Members who have not checked in will remain unresolved until you explicitly finalize attendance.")) return;
     try {
       const result = await api(`/api/attendance/sessions/${id}/close`, { method: "POST" });
       toast(`Session closed. ${result.pendingAttendance} attendance records remain pending.`);

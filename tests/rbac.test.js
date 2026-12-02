@@ -31,6 +31,7 @@ test("Operator monitors groups and runs attendance but cannot manage accounts or
   assert.ok(!ROLE_PERMISSIONS.operator.includes("students:write"));
   assert.ok(!ROLE_PERMISSIONS.operator.includes("users:manage"));
   assert.ok(!ROLE_PERMISSIONS.operator.includes("rbac:read"));
+  assert.ok(!ROLE_PERMISSIONS.operator.includes("reports:read:all"));
 });
 
 test("Student has scanner-only access and can inspect only own break status", () => {
