@@ -101,11 +101,11 @@ router.patch("/breaks/:id/return", requirePermission("attendance:write:all", "at
     );
     await client.query("COMMIT");
     publishAttendanceEvent(current.sessionId, { type: "attendance_updated", sessionId: current.sessionId, breakId, action: "manual_break_return" });
-    res.status(200).json({ message: "Student return confirmed and added to the audit history.", break: updated.rows[0] });
+    res.status(200).json({ message: "Group member return confirmed and added to the audit history.", break: updated.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Break return confirmation failed:", error.message);
-    res.status(500).json({ message: "Could not confirm the student return." });
+    res.status(500).json({ message: "Could not confirm the member return." });
   } finally { client.release(); }
 });
 
@@ -146,7 +146,7 @@ router.patch("/sessions/:id/break-policy", requirePermission("sessions:write:all
     await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
        VALUES ($1, 'attendance_session', $2, 'attendance.break_policy_updated', $3::jsonb,
-               'Lecturer or Staff updated the session break policy.')`,
+               'Admin or Operator updated the session break policy.')`,
       [req.user.id, sessionId, JSON.stringify(updated.rows[0])]
     );
     await client.query("COMMIT");

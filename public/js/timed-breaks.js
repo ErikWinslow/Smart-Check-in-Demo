@@ -311,7 +311,7 @@
         <label>Reminder before (min)<input name="breakReminderMinutes" type="number" min="0" max="15" value="2" required></label>
         <label>Grace period (min)<input name="breakGraceMinutes" type="number" min="0" max="15" value="2" required></label>
       </div>
-      <p class="tb-policy-help">The student receives a reminder before the deadline. Time beyond the break allowance plus grace period affects the session score. Approved break time is not penalized.</p>`;
+      <p class="tb-policy-help">The group member receives a reminder before the deadline. Time beyond the break allowance plus grace period affects the session score. Approved break time is not penalized.</p>`;
     form.insertBefore(fields, actions);
     const duration = fields.querySelector('[name="breakDurationMinutes"]');
     const reminder = fields.querySelector('[name="breakReminderMinutes"]');

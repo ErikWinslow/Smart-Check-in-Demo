@@ -515,7 +515,7 @@ ${rosterSection}
         <div class="scan-camera-frame"><video id="checkin-video" autoplay playsinline muted hidden></video><div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan",34)}<strong>Camera ready</strong><span>Allow camera access and hold the QR code inside the frame.</span></div><div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
         <canvas id="checkin-canvas" hidden></canvas><p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage||"Camera is off. Tap Enable camera to begin.")}</p>
         <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan",15)} ${result?"Scan again":"Enable camera"}</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
-        <p class="muted tiny checkin-camera-help">This account is used only to identify your attendance record. No student dashboard or history is available here.</p>
+        <p class="muted tiny checkin-camera-help">This account is used only to identify your attendance record. No dashboard or history is available here.</p>
       </section></div>`;
   }
 
@@ -810,7 +810,7 @@ ${rosterSection}
         ${statCard("Absent", total.absent, "alert", "Recorded absences", "danger")}
         ${statCard("Excused", total.excused, "shield", "Approved exemptions")}
       </div>
-      <div class="section-head"><div><h2 class="h2">Student attendance</h2><p class="muted small">Generated ${escapeHtml(formatDate(report.generatedAt))}</p></div></div>
+      <div class="section-head"><div><h2 class="h2">Member attendance</h2><p class="muted small">Generated ${escapeHtml(formatDate(report.generatedAt))}</p></div></div>
       ${table(["MEMBER", "SESSIONS", "PRESENT", "LATE", "ABSENT", "EXCUSED"], students, "No member attendance records in this group yet.")}`;
   }
 
