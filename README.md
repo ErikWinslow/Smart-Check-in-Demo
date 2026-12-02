@@ -110,7 +110,7 @@ For mobile camera access, open the app through HTTPS (for local testing, a tempo
 
 ## UI Sketch
 
-The accompanying **Smart Check-In — Admin Command Center Lunacy Plugin 1.5.0** generates 10 pages and 13 editable native frames in a new blank Lunacy document. Its inventory covers Admin sign-in, Command Center, groups and internal roster, courses, QR sessions, attendance operations, Access & RBAC, reports/audit, break monitor and scanner-only mobile check-in.
+The accompanying **Smart Check-In — Admin Command Center Lunacy Plugin 1.0.0** generates 14 editable native frames in the current Lunacy document: Admin sign-in, Command Center overview, Groups, Group Details and internal roster, Courses CRUD, QR Sessions, Live QR display, Attendance Operations, Access & RBAC, account creation, Analytics, Group Reports, Audit Log and mobile QR Check-In. The standalone plugin archive is distributed separately from this repository. Its generator has passed a local mock Automation API test; a smoke test inside the target Lunacy installation is still required.
 
 The Sketch is a visual product specification, not the running app. Real API data, rotating QR tokens, authentication, device camera access and permission enforcement are provided by the application.
 
