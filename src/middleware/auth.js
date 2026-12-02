@@ -21,7 +21,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "attendance:read:all", "attendance:write:all", "reports:read:all",
     "profile:read:own", "profile:update:own",
   ],
-  student: ["checkin:create:own"],
+  student: ["checkin:create:own", "breaks:read:own"],
 });
 
 async function requireAuth(req, res, next) {

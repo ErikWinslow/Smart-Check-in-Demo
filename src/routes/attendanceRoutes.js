@@ -37,7 +37,7 @@ async function getSessionScope(sessionId) {
 }
 
 function canManageSession(user, session) {
-  return user.role === "staff" ||
+  return ["super_admin", "admin", "operator", "staff"].includes(user.role) ||
     (user.role === "lecturer" &&
       Number(user.lecturerId) === Number(session.assignedLecturerId));
 }
@@ -399,7 +399,7 @@ router.post("/sessions/:id/start", requirePermission(
     await client.query(
       `INSERT INTO audit_events
          (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'attendance_session', $2, 'session.started', $3::jsonb, 'Lecturer or Staff started the QR check-in session.')`,
+       VALUES ($1, 'attendance_session', $2, 'session.started', $3::jsonb, 'Admin started the QR check-in session.')`,
       [req.user.id, sessionId, JSON.stringify(updated.rows[0])]
     );
     await client.query("COMMIT");
@@ -455,7 +455,7 @@ router.get("/sessions/:id/qr", requirePermission(
 router.post("/check-in", requirePermission("checkin:create:own"), async (req, res) => {
   const claims = verifyQrToken(req.body?.token);
   if (!claims) {
-    return res.status(400).json({ message: "The QR code is invalid or expired. Scan the latest code shown by your lecturer." });
+    return res.status(400).json({ message: "The QR code is invalid or expired. Scan the latest QR code shown by the Academy Admin." });
   }
 
   const network = checkNetworkAccess(req.ip);

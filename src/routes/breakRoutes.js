@@ -4,7 +4,7 @@ const { requirePermission } = require("../middleware/auth");
 const { publishAttendanceEvent } = require("../utils/attendanceEvents");
 const router = express.Router();
 
-router.get("/breaks/active", requirePermission("attendance:read:all", "attendance:read:assigned", "attendance:read:own"), async (req, res) => {
+router.get("/breaks/active", requirePermission("attendance:read:all", "attendance:read:assigned", "breaks:read:own"), async (req, res) => {
   try {
     const values = [];
     let scope = "";
