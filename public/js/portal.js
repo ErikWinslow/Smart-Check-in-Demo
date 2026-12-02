@@ -315,32 +315,7 @@
     return `<div class="person"><span class="person-avatar">${escapeHtml(initials(name))}</span><span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(email || code || "")}</small></span></div>`;
   }
 
-  function renderStudents() {
-    const rows = (state.cache.students || []).map((student) => `<tr data-status="${escapeHtml(student.status)}">
-      <td>${personCell(student.name, student.email, student.studentId)}</td>
-      <td><span class="code-pill">${escapeHtml(student.studentId)}</span></td>
-      <td>${escapeHtml(student.group || "Unassigned")}</td>
-      <td>${escapeHtml(student.email)}</td>
-      <td>${statusBadge(student.status)}</td>
-      <td>${entityActions("students", student)}</td>
-    </tr>`);
-    return `${heading("Students", "Manage student records, group assignments and account status.", `<button class="btn btn-primary" data-action="create" data-kind="students">${icon("plus", 15)} Add student</button>`)}
-      ${managementToolbar(state.cache.students || [], "Search students...")}
-      ${table(["STUDENT", "STUDENT ID", "GROUP", "EMAIL", "STATUS", "ACTIONS"], rows, "No student records yet.")}`;
-  }
-
-  function renderLecturers() {
-    const rows = (state.cache.lecturers || []).map((lecturer) => `<tr data-status="${escapeHtml(lecturer.status)}">
-      <td>${personCell(lecturer.name, lecturer.email)}</td>
-      <td>${escapeHtml(lecturer.groups || "Unassigned")}</td>
-      <td>${escapeHtml(lecturer.classes ?? "—")}</td>
-      <td>${statusBadge(lecturer.status)}</td>
-      <td>${entityActions("lecturers", lecturer)}</td>
-    </tr>`);
-    return `${heading("Lecturers", "Manage lecturer profiles and teaching assignments.", `<button class="btn btn-primary" data-action="create" data-kind="lecturers">${icon("plus", 15)} Add lecturer</button>`)}
-      ${managementToolbar(state.cache.lecturers || [], "Search lecturers...")}
-      ${table(["LECTURER", "ASSIGNED GROUPS", "CLASSES", "STATUS", "ACTIONS"], rows, "No lecturer records yet.")}`;
-  }
+  function renderCourses()
 
   function renderCourses() {
     const rows = (state.cache.courses || []).map((course) => `<tr data-status="${escapeHtml(course.status)}">
@@ -386,10 +361,12 @@
     const rate = latest && Number(latest.studentCount)>0 ? Math.round(((Number(latest.present||0)+Number(latest.late||0))/Number(latest.studentCount))*100) : null;
     const rosterRows = members.map((student) => `<tr data-status="${escapeHtml(student.status)}"><td><strong>${escapeHtml(student.name)}</strong><small class="cell-subtitle">${escapeHtml(student.studentId)}</small></td><td>${escapeHtml(student.email)}</td><td>${statusBadge(student.status)}</td>${canManage ? `<td>${entityActions("students",student)}</td>` : ""}</tr>`);
     const actions = `<button class="btn btn-secondary" data-page="groups">Back to groups</button>${live ? `<button class="btn btn-primary" data-action="open-qr" data-id="${live.id}">${icon("qr",15)} Open live QR</button>` : ""}${canManage ? `<button class="btn btn-primary" data-action="create" data-kind="students" data-group="${escapeHtml(group.groupId)}">${icon("plus",15)} Add roster member</button>` : ""}`;
+    const rosterSection = canManage
+      ? `<section class="section card"><div class="card-title-row"><div><h2 class="h2">Group roster</h2><p class="muted tiny">Internal membership records used to identify QR check-ins. No separate student portal.</p></div><span class="badge purple">${members.length} MEMBERS</span></div>${table(["MEMBER","EMAIL","STATUS","ACTIONS"],rosterRows,"The group roster is empty. Add the first member to enable QR attendance.")}</section>`
+      : `<section class="section card"><h2 class="h2">Group membership</h2><p class="muted small">This group has ${Number(group.studentCount || 0)} roster identities. Personal member details are restricted for the Operator role.</p></section>`;
     return `${heading(escapeHtml(group.groupId)+" · "+escapeHtml(group.program),"Group status, attendance sessions and internal QR roster.",actions)}
       <div class="grid stats-grid">${statCard("Roster members",members.length,"users","Internal check-in identities")}${statCard("Sessions",sessions.length,"calendar","Recorded for this group")}${statCard("Current state",live?"Live":group.status,"activity","Group operations",live?"success":"")}${statCard("Latest attendance",rate===null?"—":`${rate}%`,"chart",latest?latest.title:"No sessions yet")}</div>
-      <section class="section card"><div class="card-title-row"><div><h2 class="h2">Group roster</h2><p class="muted tiny">Internal membership records used to identify QR check-ins. No separate student portal.</p></div><span class="badge purple">${members.length} MEMBERS</span></div>
-        ${table(["MEMBER","EMAIL","STATUS",...(canManage?["ACTIONS"]:[])],rosterRows,"The group roster is empty. Add the first member to enable QR attendance.")}</section>
+${rosterSection}
       <section class="section card"><div class="card-title-row"><div><h2 class="h2">Recent sessions</h2><p class="muted tiny">QR events and attendance history for this group.</p></div>${canManage?`<button class="btn btn-secondary btn-sm" data-action="create-session-for-group" data-id="${group.id}">Create session</button>`:""}</div>
         ${table(["SESSION","START","STATUS","CHECKED IN","ACTION"],sessions.map((session)=>`<tr><td><strong>${escapeHtml(session.title)}</strong></td><td>${escapeHtml(formatDate(session.startsAt))}</td><td>${statusBadge(session.status)}</td><td>${Number(session.present||0)+Number(session.late||0)} / ${Number(session.studentCount||0)}</td><td><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">Open roster</button></td></tr>`),"No sessions for this group yet.")}</section>`;
   }
@@ -873,7 +850,7 @@
     return `${heading("Academy analytics", "Attendance activity and Academy participation based on persisted records.")}
       <div class="grid stats-grid">
         ${statCard("Active students", summary.students ?? 0, "users", "Current student records")}
-        ${statCard("Active lecturers", summary.lecturers ?? 0, "graduation", "Current teaching staff")}
+${statCard("Sessions", summary.sessions ?? 0, "calendar", "Recorded QR sessions")}
         ${statCard("Active groups", summary.groups ?? 0, "book", "Current cohorts")}
         ${statCard("Attendance rate", `${summary.attendanceRate ?? 0}%`, "chart", "Present and late / all records", "success")}
       </div>
@@ -913,9 +890,11 @@
   function renderProfile() {
     const user = state.cache.profile?.profile || state.user;
     const privilegeNames = {
-      staff: ["Manage Academy users", "Create and update students, lecturers, courses and groups", "Manage academy-wide attendance", "Export group reports", "Review audit history"],
-      lecturer: ["View assigned groups and students", "Create sessions for assigned groups", "Manage attendance for assigned groups", "Correct attendance with a reason"],
-      student: ["View personal timetable", "View personal attendance history", "Use eligible check-in sessions", "Update permitted profile details"],
+      super_admin: ["Manage all Academy data", "Create and manage Admin and Operator accounts", "Assign roles and permissions", "Manage QR sessions and attendance", "Review reports and audit history"],
+      staff: ["Manage all Academy data", "Manage user accounts and RBAC", "Manage QR sessions and attendance", "Review reports and audit history"],
+      admin: ["Create and update groups, roster and courses", "Manage QR sessions and attendance", "Export group reports", "Review audit history"],
+      operator: ["Monitor group status", "Run QR sessions", "Review and correct attendance", "Confirm break returns with an audit reason"],
+      student: ["Scan the active classroom QR code"],
     };
     const affiliation = user.role === "student"
       ? `<div class="profile-field"><span>Student ID</span><strong>${escapeHtml(user.studentCode || "Not linked")}</strong></div><div class="profile-field"><span>Group</span><strong>${escapeHtml(user.groupCode || "Unassigned")}</strong></div>`
@@ -963,40 +942,7 @@
   }
 
 
-  function renderManagement() {
-    const resources = [
-      { key: "students", title: "Students", icon: "users", description: "Create student profiles, update group assignments and manage status.", records: state.cache.students || [], createAction: "create", createKind: "students", addLabel: "Add student" },
-      { key: "lecturers", title: "Lecturers", icon: "graduation", description: "Maintain lecturer details and assign teaching groups.", records: state.cache.lecturers || [], createAction: "create", createKind: "lecturers", addLabel: "Add lecturer" },
-      { key: "groups", title: "Groups", icon: "book", description: "Organize cohorts, connect courses and assign lecturers.", records: state.cache.groups || [], createAction: "create", createKind: "groups", addLabel: "Add group" },
-      { key: "courses", title: "Courses", icon: "file", description: "Maintain the course catalog used by Academy groups.", records: state.cache.courses || [], createAction: "create", createKind: "courses", addLabel: "Add course" },
-      { key: "users", title: "User accounts", icon: "shield", description: "Create learner and lecturer logins and enable or disable access.", records: state.cache.users || [], createAction: "create-account", addLabel: "Create account" },
-    ];
-    const totalRecords = resources.reduce((sum, item) => sum + item.records.length, 0);
-    const activeRecords = resources.reduce((sum, item) => sum + item.records.filter((record) => record.status === "Active").length, 0);
-    const cards = resources.map((item) => {
-      const active = item.records.filter((record) => record.status === "Active").length;
-      const inactive = item.records.filter((record) => record.status === "Inactive").length;
-      return `<article class="management-card">
-        <div class="management-card-top"><span class="management-icon">${icon(item.icon, 20)}</span><span class="badge purple">${item.records.length} records</span></div>
-        <h2 class="h2">${item.title}</h2>
-        <p class="muted small">${item.description}</p>
-        <div class="management-card-stats"><span><strong>${active}</strong> active</span><span><strong>${inactive}</strong> inactive</span></div>
-        <div class="management-card-actions">
-          <button class="btn btn-secondary" data-page="${item.key}">Open manager</button>
-          <button class="btn btn-primary" data-action="${item.createAction}" ${item.createKind ? `data-kind="${item.createKind}"` : ""} aria-label="${item.addLabel}">${icon("plus", 14)} Add</button>
-        </div>
-      </article>`;
-    }).join("");
-    return `${heading("Academy management", "Manage core Academy records and account access from one workspace.")}
-      <section class="management-summary">
-        <div><span class="eyebrow">RECORDS IN WORKSPACE</span><strong>${totalRecords}</strong><small>Across five management areas</small></div>
-        <div><span class="eyebrow">ACTIVE RECORDS</span><strong>${activeRecords}</strong><small>Active Academy records and accounts</small></div>
-        <div><span class="eyebrow">MANAGEMENT TOOLS</span><strong>CRUD + RBAC</strong><small>Core record management and account access</small></div>
-      </section>
-      <div class="section-head management-section-heading"><div><h2 class="h2">Management areas</h2><p class="muted small">Choose an area to search and perform the actions available for that record type.</p></div></div>
-      <div class="management-grid">${cards}</div>
-      <section class="card management-help"><div class="management-help-icon">${icon("shield", 18)}</div><div><strong>Access control stays active</strong><p class="muted small">These controls are available to Staff. API permissions are still checked by the server for every action.</p></div></section>`;
-  }
+
 
   function renderOverview() {
     if (state.user.role === "student") return renderCheckin();
@@ -1020,7 +966,7 @@
           ${table(["GROUP","COURSE","MEMBERS","STATE","ATTENDANCE","DETAIL"],groupRows,"No groups yet. Create a group to begin.")}</section>
         <section class="card"><div class="card-title-row"><div><h2 class="h2">Session activity</h2><p class="muted tiny">Most recent QR sessions.</p></div><button class="btn btn-ghost btn-sm" data-page="sessions">All sessions</button></div>
           ${recent||'<div class="empty">No sessions have been created.</div>'}
-          <div class="overview-quick-actions"><button class="quick-card" data-page="groups">${icon("users",20)}<strong>Group management</strong><span>CRUD groups and internal roster.</span></button><button class="quick-card" data-page="users">${icon("shield",20)}<strong>Access & RBAC</strong><span>Manage operator and admin permissions.</span></button></div>
+          <div class="overview-quick-actions"><button class="quick-card" data-page="groups">${icon("users",20)}<strong>Group management</strong><span>CRUD groups and internal roster.</span></button>${state.user.permissions.includes("rbac:read") ? `<button class="quick-card" data-page="users">${icon("shield",20)}<strong>Access & RBAC</strong><span>Manage operator and admin permissions.</span></button>` : ""}</div>
         </section>
       </div>`;
   }
@@ -1032,9 +978,6 @@
 
     switch (state.page) {
       case "overview": return renderOverview();
-      case "management": return renderManagement();
-      case "students": return renderStudents();
-      case "lecturers": return renderLecturers();
       case "courses": return renderCourses();
       case "groups": return renderGroups();
       case "group-detail": return renderGroupDetail();
@@ -1159,7 +1102,6 @@
   function openEntityForm(kind, id = null) {
     const collections = {
       students: state.cache.students || [],
-      lecturers: state.cache.lecturers || [],
       groups: state.cache.groups || [],
       courses: state.cache.courses || [],
     };
@@ -1173,13 +1115,6 @@
       const groupOptions = [["Unassigned", "Unassigned"], ...(state.cache.groups || []).map((g) => [g.groupId, g.groupId])];
       formFields.push(selectField("Group", "group", groupOptions, record?.group || state.defaultGroupCode || "Unassigned"));
       formFields.push(field("Email", "email", record?.email || "", "email", "required"));
-      if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
-    }
-
-    if (kind === "lecturers") {
-      formFields.push(field("Full name", "name", record?.name || "", "text", 'required maxlength="120"'));
-      formFields.push(field("Email", "email", record?.email || "", "email", "required"));
-      formFields.push(field("Assigned groups", "groups", record?.groups || "Unassigned", "text", 'placeholder="WEB-01, AI-01"'));
       if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
     }
 
@@ -1197,7 +1132,7 @@
       if (isEdit) formFields.push(selectField("Status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], record.status));
     }
 
-    const title = ({ students: "Student", lecturers: "Lecturer", groups: "Group", courses: "Course" })[kind];
+    const title = ({ students: "Group roster member", groups: "Group", courses: "Course" })[kind];
     showModal(`
       <form class="modal" data-form="entity" data-kind="${kind}" data-id="${record?.id || ""}">
         <div class="modal-head"><div><div class="eyebrow">ACADEMY RECORD</div><h2 class="h2">${isEdit ? "Edit" : "Add"} ${title.toLowerCase()}</h2></div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon("close")}</button></div>
