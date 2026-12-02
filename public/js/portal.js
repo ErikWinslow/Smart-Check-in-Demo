@@ -395,7 +395,7 @@ ${rosterSection}
     ].map(([name,description,tag])=>`<article class="rbac-role-card"><span class="badge purple">${tag}</span><h3>${name}</h3><p class="muted small">${description}</p></article>`).join("");
     return `${heading("Access & RBAC","Manage access levels. Permissions are validated by the server on every API request.",canManage?`<button class="btn btn-primary" data-action="create-account">${icon("plus",15)} Add account</button>`:"")}
       <div class="rbac-role-grid">${roles}</div>
-      <section class="section card"><div class="card-title-row"><div><h2 class="h2">Accounts</h2><p class="muted tiny">Student accounts are linked to an internal group roster entry.</p></div><span class="badge purple">${(state.cache.users||[]).length} ACCOUNTS</span></div>
+      <section class="section card"><div class="card-title-row"><div><h2 class="h2">Accounts</h2><p class="muted tiny">Scanner accounts are linked to an internal group roster entry.</p></div><span class="badge purple">${(state.cache.users||[]).length} ACCOUNTS</span></div>
         ${managementToolbar(state.cache.users||[],"Search accounts...")}
         ${table(["ACCOUNT","ROLE","SCOPE","STATUS","ACTIONS"],rows,"No accounts have been created yet.")}</section>
       <p class="muted tiny rbac-footnote">Only Super Admin can change Admin-level roles. Admin can provision Operator and Student Check-In accounts. The final active Super Admin cannot be disabled, demoted or deleted.</p>`;
@@ -1138,7 +1138,7 @@ ${rosterSection}
         <div id="account-student-field">${selectField("Group roster member", "studentId", studentOptions, studentOptions[0]?.[0])}</div>
         <div id="account-manager-fields" hidden>${field("Full name", "fullName", "", "text", 'maxlength="120"')}${field("Email", "email", "", "email")}</div>
         ${field("Initial password", "password", "", "password", 'required minlength="12" autocomplete="new-password"')}
-        <p class="field-help">Minimum 12 characters. Student identity details come from the group roster.</p>
+        <p class="field-help">Minimum 12 characters. Scanner identity details come from the group roster.</p>
         <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create account</button></div>
       </form>`);
     handleRoleChange(modal.querySelector('form[data-form="account"]'), modal.querySelector('[name="role"]'));

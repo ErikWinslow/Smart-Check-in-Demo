@@ -94,7 +94,7 @@ router.post("/follow-ups/:id/resolve", requirePermission("analytics:read"), asyn
 
     await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'retention_followup', $2, 'followup.resolved', $3::jsonb, 'Staff reviewed and resolved the retention follow-up.')`,
+       VALUES ($1, 'retention_followup', $2, 'followup.resolved', $3::jsonb, 'Admin reviewed and resolved the group follow-up.')`,
       [req.user.id, followUpId, JSON.stringify(result.rows[0])]
     );
     await client.query("COMMIT");
