@@ -132,7 +132,7 @@ async function startServer() {
   }, 15000);
   breakNotificationTimer.unref?.();
 
-  app.listen(PORT, () => {
+  app.listen(PORT, "0.0.0.0" , () => {
     console.log(`Smart Check-In is running: http://localhost:${PORT}`);
     console.log(`Database: connected to ${process.env.DB_NAME || process.env.PGDATABASE || "smart_checkin"}`);
     console.log(`Health check: http://localhost:${PORT}/api/health`);
