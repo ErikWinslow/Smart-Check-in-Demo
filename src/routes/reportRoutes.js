@@ -118,7 +118,7 @@ router.get("/groups/:id.csv", async (req, res) => {
       ["Group members", report.group.studentCount],
       ["Generated at", report.generatedAt],
       [],
-      ["Student", "Student ID", "Email", "Status", "Sessions", "Present", "Late", "Absent", "Excused"],
+      ["Member", "Member ID", "Email", "Status", "Sessions", "Present", "Late", "Absent", "Excused"],
       ...report.students.map((student) => [
         student.studentName, student.studentCode, student.email, student.status,
         student.sessionsRecorded, student.present, student.late, student.absent, student.excused,

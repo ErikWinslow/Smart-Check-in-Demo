@@ -1,23 +1,12 @@
 -- Starter records for local development.
+-- No teacher accounts or lecturer profiles are seeded in the Admin Command Center.
 -- ON CONFLICT DO NOTHING keeps this file safe to run more than once.
 
-INSERT INTO lecturers (full_name, email)
+INSERT INTO groups (group_code, program)
 VALUES
-  ('John Doe', 'john@academy.edu'),
-  ('Anna Smith', 'anna@academy.edu'),
-  ('David Brown', 'david@academy.edu')
-ON CONFLICT DO NOTHING;
-
-INSERT INTO groups (group_code, program, lecturer_id)
-SELECT seed.group_code, seed.program, lecturer.id
-FROM (
-  VALUES
-    ('JS-02', 'JavaScript Fundamentals', 'john@academy.edu'),
-    ('DB-01', 'Database Development', 'anna@academy.edu'),
-    ('JS-03', 'JavaScript Advanced', 'david@academy.edu')
-) AS seed(group_code, program, lecturer_email)
-LEFT JOIN lecturers AS lecturer
-  ON LOWER(lecturer.email) = LOWER(seed.lecturer_email)
+  ('JS-02', 'JavaScript Fundamentals'),
+  ('DB-01', 'Database Development'),
+  ('JS-03', 'JavaScript Advanced')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO students (full_name, student_code, group_id, email)

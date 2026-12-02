@@ -56,13 +56,8 @@ router.post("/login", async (req, res) => {
                app_users.full_name AS "fullName", app_users.bio, app_users.theme,
                app_users.avatar_url AS "avatarUrl",
                app_users.student_id::int AS "studentId",
-               app_users.lecturer_id::int AS "lecturerId",
                students.student_code AS "studentCode",
                COALESCE(student_group.group_code, 'Unassigned') AS "groupCode",
-               COALESCE((
-                 SELECT STRING_AGG(g.group_code, ', ' ORDER BY g.group_code)
-                 FROM groups AS g WHERE g.lecturer_id = app_users.lecturer_id
-               ), 'Unassigned') AS "assignedGroups"
              FROM app_users
              LEFT JOIN students ON students.id = app_users.student_id
              LEFT JOIN groups AS student_group ON student_group.id = students.group_id
