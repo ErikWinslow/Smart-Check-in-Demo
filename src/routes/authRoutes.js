@@ -20,9 +20,8 @@ router.post("/login", async (req, res) => {
        WHERE LOWER(email) = LOWER($1)
          AND status = 'Active'
          AND (
-           role = 'staff' OR
-           (role = 'student' AND EXISTS (SELECT 1 FROM students WHERE students.id = app_users.student_id AND students.status = 'Active')) OR
-           (role = 'lecturer' AND EXISTS (SELECT 1 FROM lecturers WHERE lecturers.id = app_users.lecturer_id AND lecturers.status = 'Active'))
+           role IN ('super_admin', 'admin', 'operator', 'staff') OR
+           (role = 'student' AND EXISTS (SELECT 1 FROM students WHERE students.id = app_users.student_id AND students.status = 'Active'))
          )
        LIMIT 1`,
       [email]
