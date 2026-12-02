@@ -18,7 +18,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   ],
   operator: [
     "dashboard:read", "groups:read", "sessions:read:all", "sessions:write:all",
-    "attendance:read:all", "attendance:write:all", "reports:read:all",
+    "attendance:read:all", "attendance:write:all",
     "profile:read:own", "profile:update:own",
   ],
   student: ["checkin:create:own", "breaks:read:own"],

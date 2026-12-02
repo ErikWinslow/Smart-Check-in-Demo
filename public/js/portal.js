@@ -161,7 +161,11 @@
     if (state.user.permissions.includes("courses:read")) commandItems.push(["courses", "Courses", "book"]);
     const sections = [
       { label: "COMMAND CENTER", items: commandItems },
-      { label: "ATTENDANCE", items: [["sessions", "QR & Sessions", "qr"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"]] },
+      { label: "ATTENDANCE", items: [
+        ["sessions", "QR & Sessions", "qr"],
+        ["attendance", "Attendance", "clipboard"],
+        ...(state.user.permissions.includes("reports:read:all") ? [["reports", "Group reports", "file"]] : []),
+      ] },
     ];
     if (["super_admin", "admin", "staff"].includes(state.user.role)) {
       sections.push(
