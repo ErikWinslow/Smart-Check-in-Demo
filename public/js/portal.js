@@ -208,7 +208,7 @@
             <input class="field" id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
             ${message ? `<p class="form-error" role="alert">${escapeHtml(message)}</p>` : ""}
             <button class="btn btn-primary login-submit" type="submit">Continue ${icon("arrow", 15)}</button>
-            <p class="login-help">Account access is managed by Academy staff.</p>
+            <p class="login-help">Account access is managed by the Super Admin.</p>
           </form>
         </section>
       </main>`;
@@ -444,20 +444,6 @@ ${rosterSection}
       ${table(["SESSION", "GROUP", "DATE", "STATUS", "SUMMARY", "ACTIONS"], rows, "No attendance sessions found.")}`;
   }
 
-  function renderStudentAttendance() {
-    const records = state.cache.myAttendance || [];
-    const rows = records.map((record) => `<tr>
-      <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode)}</small></td>
-      <td>${escapeHtml(formatDate(record.startsAt))}</td>
-      <td>${statusBadge(record.status)}</td>
-      <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
-      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
-      <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
-    </tr>`);
-    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE"], rows, "Your attendance history will appear here after your first session.");
-  }
-
   function renderSession() {
     const session = state.currentSession?.session;
     const records = state.currentSession?.records || [];
@@ -474,13 +460,13 @@ ${rosterSection}
     const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">${icon("qr", 15)} Show live QR</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
       <div class="grid stats-grid session-summary">
-        ${statCard("Students", records.length, "users", "Active group roster")}
+        ${statCard("Members", records.length, "users", "Active group roster")}
         ${statCard("Present", records.filter((x) => x.status === "Present").length, "check", "Checked in")}
         ${statCard("Late", records.filter((x) => x.status === "Late").length, "clock", "Late arrivals", "warning")}
         ${statCard("Not checked in", records.filter((x) => x.status === "Not checked-in").length, "alert", "Awaiting check-in")}
       </div>
       <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
-      ${table(["STUDENT", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE", "ACTIONS"], rows, "This group has no active students.")}`;
+      ${table(["MEMBER", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE", "ACTIONS"], rows, "This group has no active roster members.")}`;
   }
 
 
@@ -501,7 +487,7 @@ ${rosterSection}
         <section class="card qr-stage-card">
           <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">STUDENT CHECK-IN CODE</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
           <div class="qr-code-surface"><div id="session-qr-code" aria-label="Rotating attendance QR code"></div></div>
-          <div class="qr-stage-copy"><h2 class="h2">Scan for attendance and break events</h2><p class="muted small">Students scan once to check in, again when leaving for a break, and again when returning to resume counted class time.</p></div>
+          <div class="qr-stage-copy"><h2 class="h2">Scan for attendance and break events</h2><p class="muted small">Group members scan to check in, start a break and confirm their return. The application calculates counted class time.</p></div>
           <div class="qr-security-line">${icon("shield", 16)} Signed token · Check-in and break events · Expires automatically</div>
         </section>
         <section class="qr-roster-column">
@@ -511,7 +497,7 @@ ${rosterSection}
             ${statCard("Awaiting", waiting, "clock", "Not checked in", "warning")}
           </div>
           <section class="card qr-roster-card"><div class="card-title-row"><div><h2 class="h2">Live attendance</h2><p class="muted tiny">Roster refreshes automatically</p></div><span class="badge success">LIVE</span></div>
-            <div class="qr-attendee-list">${rows || emptyState("No students in this group", "Add active students to the group to take attendance.")}</div>
+            <div class="qr-attendee-list">${rows || emptyState("No check-in members in this group", "Add active roster members to this group to take attendance.")}</div>
           </section>
         </section>
       </div>`;
@@ -823,7 +809,7 @@ ${rosterSection}
         ${statCard("Excused", total.excused, "shield", "Approved exemptions")}
       </div>
       <div class="section-head"><div><h2 class="h2">Student attendance</h2><p class="muted small">Generated ${escapeHtml(formatDate(report.generatedAt))}</p></div></div>
-      ${table(["STUDENT", "SESSIONS", "PRESENT", "LATE", "ABSENT", "EXCUSED"], students, "No student attendance records in this group yet.")}`;
+      ${table(["MEMBER", "SESSIONS", "PRESENT", "LATE", "ABSENT", "EXCUSED"], students, "No member attendance records in this group yet.")}`;
   }
 
   function renderAnalytics() {
@@ -869,7 +855,7 @@ ${rosterSection}
       </div>
       <section class="section card followup-section">
         <div class="card-title-row"><div><h2 class="h2">Retention follow-ups</h2><p class="muted tiny">Students with three consecutive finalized absences · ${followUps.length} open</p></div><span class="badge warning">ATTENTION</span></div>
-        ${table(["STUDENT", "GROUP", "TRIGGER", "FOLLOW-UP NOTE", "ACTION"], followUpRows, "No open retention follow-ups. Students are added here after three consecutive finalized absences.")}
+        ${table(["MEMBER", "GROUP", "TRIGGER", "FOLLOW-UP NOTE", "ACTION"], followUpRows, "No open retention follow-ups. Members are added here after three consecutive finalized absences.")}
       </section>
       <p class="muted tiny analytics-footnote">Generated ${escapeHtml(formatDate(data.generatedAt))}. Analytics are calculated from stored session attendance, not sample browser data.</p>`;
   }
@@ -889,17 +875,12 @@ ${rosterSection}
   function renderProfile() {
     const user = state.cache.profile?.profile || state.user;
     const privilegeNames = {
-      super_admin: ["Manage all Academy data", "Create and manage Admin and Operator accounts", "Assign roles and permissions", "Manage QR sessions and attendance", "Review reports and audit history"],
-      staff: ["Manage all Academy data", "Manage user accounts and RBAC", "Manage QR sessions and attendance", "Review reports and audit history"],
-      admin: ["Create and update groups, roster and courses", "Manage QR sessions and attendance", "Export group reports", "Review audit history"],
+      super_admin: ["Full Academy CRUD", "Create and manage Admin and Operator accounts", "Assign roles and permissions", "Manage QR sessions and attendance", "Review reports and audit history"],
+      staff: ["Full Academy CRUD", "Manage user accounts and RBAC", "Manage QR sessions and attendance", "Review reports and audit history"],
+      admin: ["Manage groups, internal roster and courses", "Manage QR sessions and attendance", "Export group reports", "Review audit history"],
       operator: ["Monitor group status", "Run QR sessions", "Review and correct attendance", "Confirm break returns with an audit reason"],
-      student: ["Scan the active classroom QR code"],
     };
-    const affiliation = user.role === "student"
-      ? `<div class="profile-field"><span>Student ID</span><strong>${escapeHtml(user.studentCode || "Not linked")}</strong></div><div class="profile-field"><span>Group</span><strong>${escapeHtml(user.groupCode || "Unassigned")}</strong></div>`
-      : user.role === "lecturer"
-        ? `<div class="profile-field"><span>Assigned groups</span><strong>${escapeHtml(user.assignedGroups || "Unassigned")}</strong></div>`
-        : `<div class="profile-field"><span>Workspace</span><strong>Academy-wide administration</strong></div>`;
+    const affiliation = `<div class="profile-field"><span>Workspace</span><strong>Academy Admin Command Center</strong></div>`;
 
     return `${heading("My profile", "Your Academy identity, affiliation and access privileges.", `<button class="btn btn-primary" data-action="edit-profile">${icon("edit", 15)} Edit profile</button>`)}
       <section class="profile-hero">
@@ -1205,7 +1186,7 @@ ${rosterSection}
         ${field("Full name", "fullName", profile.fullName, "text", 'required maxlength="120"')}
         <label class="field-label" for="form-bio">About me</label>
         <textarea id="form-bio" name="bio" maxlength="500" placeholder="Tell the Academy a little about yourself.">${escapeHtml(profile.bio || "")}</textarea>
-        <p class="field-help">Email and role are managed by Academy staff to keep account permissions consistent.</p>
+        <p class="field-help">Email and role are managed by the Admin Command Center.</p>
         <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Save profile</button></div>
       </form>`);
   }
@@ -1347,7 +1328,7 @@ ${rosterSection}
         const data = Object.fromEntries(new FormData(form).entries());
         const result = await api(`/api/attendance/sessions/${form.dataset.id}/finalize`, { method: "POST", body: JSON.stringify(data) });
         closeModal();
-        toast(`Attendance finalized. ${result.markedAbsent} students marked absent.`);
+        toast(`Attendance finalized. ${result.markedAbsent} members marked absent.`);
         await navigate("sessions");
         return;
       }
