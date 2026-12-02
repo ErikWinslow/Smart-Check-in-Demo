@@ -64,7 +64,7 @@ async function loadGroupReport(groupId) {
 }
 
 async function verifyGroupAccess(req, groupId) {
-  if (req.user.role === "staff") return true;
+  if (["super_admin", "admin", "operator", "staff"].includes(req.user.role)) return true;
 
   const result = await pool.query(
     "SELECT id FROM groups WHERE id = $1 AND lecturer_id = $2",
@@ -115,7 +115,7 @@ router.get("/groups/:id.csv", async (req, res) => {
     const rows = [
       ["Group", report.group.groupCode],
       ["Program", report.group.program],
-      ["Lecturer", report.group.lecturerName || "Unassigned"],
+      ["Group members", report.group.studentCount],
       ["Generated at", report.generatedAt],
       [],
       ["Student", "Student ID", "Email", "Status", "Sessions", "Present", "Late", "Absent", "Excused"],

@@ -114,7 +114,7 @@
       return `<section class="tb-card">
         <div class="tb-row"><span class="tb-title">Return needs confirmation</span><span class="tb-badge warn">UNCONFIRMED</span></div>
         <p class="tb-meta">${escapeHtml(activeBreak.sessionTitle)} · Expected return ${formatDateTime(activeBreak.expectedReturnAt)}</p>
-        <div class="tb-notice">A return QR scan was not recorded. Tell your lecturer when you returned so the actual time can be confirmed.</div>
+        <div class="tb-notice">A return QR scan was not recorded. Contact the Academy Admin to confirm your return so the actual time can be confirmed.</div>
       </section>`;
     }
     const remaining = new Date(activeBreak.expectedReturnAt).getTime() - Date.now();
@@ -134,11 +134,11 @@
       <p class="tb-meta">${escapeHtml(activeBreak.sessionTitle)} · ${escapeHtml(activeBreak.groupCode)}</p>
       <div class="tb-timer ${timerClass}" data-tb-deadline="${escapeHtml(activeBreak.expectedReturnAt)}" data-tb-grace="${Number(activeBreak.breakGraceMinutes || 0)}">${timeText}</div>
       <p class="tb-meta">Started ${formatDateTime(activeBreak.startedAt)} · Return by ${formatDateTime(activeBreak.expectedReturnAt)}</p>
-      <div class="tb-notice">${graceExpired ? "The grace period has ended. Return to class and scan the live QR, or speak with your lecturer." : due ? "Please return to your group and scan the live QR now. The grace period is still active." : "A reminder is sent before the deadline. Scan the classroom QR when you return."}</div>
+      <div class="tb-notice">${graceExpired ? "The grace period has ended. Return to class and scan the live QR, or contact the Academy Admin." : due ? "Please return to your group and scan the live QR now. The grace period is still active." : "A reminder is sent before the deadline. Scan the classroom QR when you return."}</div>
     </section>`;
   }
 
-  function renderLecturerBreaks() {
+  function renderAdminBreakMonitor() {
     if (!state.breaks.length) return '<section class="tb-card"><div class="tb-title">Live break monitor</div><p class="tb-meta">No active or unconfirmed breaks for your groups.</p></section>';
     return `<section class="tb-card">
       <div class="tb-row"><span class="tb-title">Live break monitor</span><span class="tb-badge">${state.breaks.length} RECORDS</span></div>
@@ -178,7 +178,7 @@
       : null;
     content.innerHTML = [
       studentBreak ? renderStudentBreak(studentBreak) : "",
-      state.role !== "student" ? renderLecturerBreaks() : "",
+      state.role !== "student" ? renderAdminBreakMonitor() : "",
       renderNotifications(),
     ].filter(Boolean).join("");
     const count = document.getElementById("timed-break-count");
