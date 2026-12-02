@@ -1,315 +1,123 @@
-# Smart Check-In — Picsart Academy
+# Smart Check-In — Admin Command Center
 
-Smart Check-In is an Academy workspace for students, lecturers and staff. This branch is the ongoing product remaster: dark graphite surfaces, restrained violet accents, Academy-branded sign-in, role-specific navigation, PostgreSQL-backed records and server-enforced role permissions.
+Smart Check-In is a single Academy administration workspace for group operations and QR attendance. The product has one Admin Command Center; there are no separate Student or Lecturer dashboards.
 
-> Active development branch: `feature/postgresql-crud`. Keep `main` untouched until this branch has been reviewed and the acceptance checks pass.
+## Product structure
 
-## Product areas
+- **Overview:** group health, active groups, live QR sessions, roster counts and latest attendance coverage.
+- **Groups:** group CRUD, internal roster management and group-specific attendance sessions.
+- **Courses:** course catalogue and CRUD.
+- **QR & Sessions:** create/schedule sessions, start a rotating signed QR, display it in projector/fullscreen mode and close/finalize sessions.
+- **Attendance:** session roster, check-in results, presence, time-in-class, break intervals and audited corrections.
+- **Access & RBAC:** create accounts, enable/disable access, assign permitted roles and audit role changes.
+- **Analytics / Reports / Audit:** Academy-level summaries, group reports and append-only audit history.
+- **Live Break Monitor:** on-break, return-due, overdue and unconfirmed-return states; manual return confirmation requires a reason.
 
-| Workspace | Main capabilities |
+Student identity records are retained **only as an internal group roster**. They identify whose attendance record a QR scan updates. The roster is managed from the selected Group detail; it is not a separate Student workspace. Student login is scanner-only and opens directly into Mobile QR Check-In. Lecturer pages, lecturer CRUD and lecturer login are removed from the active product. Existing historical Lecturer rows and database references are retained for compatibility; lecturer accounts are disabled by the new migration rather than deleted.
+
+## Roles and access model
+
+| Role | Access |
 |---|---|
-| Staff | Academy overview; CRUD for students, lecturers, groups and courses; user-account provisioning; session management; attendance corrections; three-absence retention follow-ups; group reports; audit history |
-| Lecturer | Assigned groups; sessions for assigned groups; attendance review and corrections with a reason; own profile |
-| Student | Personal overview; camera-based QR check-in; own attendance history; personal profile and avatar |
+| **Super Admin** | Full CRUD, user lifecycle, Admin/Operator assignment, RBAC, QR, attendance, reports, analytics and audit |
+| **Admin** | Groups, internal roster, courses, QR sessions, attendance, reports, analytics, audit and Operator / scanner account provisioning; cannot change privileged Admin roles |
+| **Operator** | Aggregate group monitoring, QR session operations, session attendance handling and break monitoring; no roster administration, account management, RBAC or personal group reports |
+| **Student Check-In** | Mobile QR scanner and own break status only; no dashboard, timetable or attendance history |
 
-Each account has a separate profile with its name, email, role, bio and profile photo. Student profiles include their student ID and group; Lecturer profiles include assigned groups; Staff profiles show Academy-wide privileges.
-
-The interface no longer uses the old role-preview dropdown as an authorization mechanism. Users sign in with an account provided by Academy staff. Navigation is selected from the authenticated server-side identity.
+Permissions are checked by the Express API on every protected request. Hiding navigation items is not authorization. The last active Super Admin cannot be disabled, demoted or deleted.
 
 ## Technology
 
 - Node.js and Express 5
-- PostgreSQL with `pg`
-- Server-side sessions with `express-session` and `connect-pg-simple`
-- Password hashing with `bcryptjs`
-- File uploads with `multer`
-- Rate limiting for sign-in requests
-- Plain JavaScript, HTML and CSS for the frontend
-- Rotating QR display and in-browser camera scanning (QR renderer and decoder loaded from version-pinned CDN assets)
+- PostgreSQL (pg) and PostgreSQL-backed sessions
+- express-session, connect-pg-simple, bcryptjs, express-rate-limit
+- Plain JavaScript / HTML / CSS
+- Rotating HMAC-signed QR tokens
+- Authenticated Server-Sent Events for live attendance updates
+- Timed break policies, in-app notifications and audited return confirmation
 
-## Run locally on Ubuntu
+## Local development (Ubuntu)
 
-### 1. Get the feature branch
+### 1. Get the branch
 
-```bash
-git fetch origin
-git switch --track origin/feature/postgresql-crud
-```
+    git fetch origin
+    git switch --track origin/feature/admin-only-command-center
 
-If you already have the branch locally:
+If the branch already exists locally:
 
-```bash
-git switch feature/postgresql-crud
-git pull
-```
+    git switch feature/admin-only-command-center
+    git pull
 
-### 2. Install dependencies
+### 2. Install dependencies and configure PostgreSQL
 
-```bash
-npm install
-```
+    npm ci
+    cp .env.example .env
+    nano .env
 
-### 3. Configure PostgreSQL
+Use a local development database. Example keys:
 
-Create a local database user if you do not already have one:
+    DB_HOST=127.0.0.1
+    DB_PORT=5432
+    DB_NAME=smart_checkin
+    DB_USER=student
+    DB_PASSWORD=your_local_password
+    SESSION_SECRET=use_a_long_random_secret
+    NODE_ENV=development
+    CHECKIN_ALLOWED_CIDRS=
 
-```bash
-sudo -u postgres createuser --interactive
-```
+Do not commit .env or share its secrets. Before database setup, verify DB_HOST and DB_NAME point to the local development database—not production.
 
-Use the name `student` for the local development setup, and enable login when prompted. Then assign a password:
+### 3. Apply schema and migrations
 
-```bash
-sudo -u postgres psql
-```
+    npm run db:setup
 
-In the PostgreSQL prompt:
+The setup applies the base PostgreSQL schema, timed-break migration and Admin Command Center role migration. Existing group, roster, session and attendance records are retained. Existing Staff login rows are promoted to Super Admin; Lecturer logins are disabled. The migration does not delete student or lecturer history.
 
-```sql
-ALTER USER student WITH PASSWORD 'your_local_password';
-\q
-```
+### 4. Create a Super Admin when needed
 
-Create the project database:
+    npm run admin:create
 
-```bash
-sudo -u postgres createdb -O student smart_checkin
-```
+Enter the Admin's full name, email and password (minimum 12 characters). The stored role is super_admin. The older npm run staff:create command remains as a compatibility alias.
 
-If the user or database already exists, do not create it again.
+### 5. Start and test
 
-### 4. Configure environment variables
+    npm start
+    npm test
 
-```bash
-cp .env.example .env
-nano .env
-```
+- App: http://localhost:3000
+- Health: http://localhost:3000/api/health
 
-Set your local database password and a long random session secret:
+Expected health response:
 
-```env
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_NAME=smart_checkin
-DB_USER=student
-DB_PASSWORD=your_local_password
-SESSION_SECRET=replace_with_a_long_random_secret
-NODE_ENV=development
-# Optional Academy IPv4/CIDR allowlist. Empty means network restriction is not enforced.
-CHECKIN_ALLOWED_CIDRS=
-```
+    {"status":"ok","database":"connected"}
 
-Do not commit `.env`. It is excluded by `.gitignore`.
+For mobile camera access, open the app through HTTPS (for local testing, a temporary HTTPS tunnel can forward to port 3000). The rotating QR is signed by the backend; the design Sketch QR tiles are illustrative only.
 
-### 5. Create or update the database schema
+## Key API groups
 
-```bash
-npm run db:setup
-```
+| API | Purpose |
+|---|---|
+| /api/auth | Login, logout and current account |
+| /api/groups | Group CRUD and aggregate group status |
+| /api/students | Internal group roster CRUD; Admin-level permission only |
+| /api/courses | Course CRUD |
+| /api/users | Account list, provisioning, status and RBAC changes |
+| /api/attendance | QR sessions, check-in, session records and corrections |
+| /api/notifications | Own notification list and read state |
+| /api/reports | Group-level reports and exports (Admin / Super Admin) |
+| /api/analytics | Attendance analytics and follow-ups |
+| /api/audit | Append-only activity history |
 
-This creates the PostgreSQL tables and adds the starter Students, Groups, Lecturers and Courses data. The setup script is designed to be re-run without duplicating the seed records.
+## UI Sketch
 
-The schema includes:
+The accompanying **Smart Check-In — Admin Command Center Lunacy Plugin 1.5.0** generates 10 pages and 13 editable native frames in a new blank Lunacy document. Its inventory covers Admin sign-in, Command Center, groups and internal roster, courses, QR sessions, attendance operations, Access & RBAC, reports/audit, break monitor and scanner-only mobile check-in.
 
-- `students`, `groups`, `lecturers`, `courses`
-- `app_users` and `user_sessions`
-- `attendance_sessions` and `attendance_records`
-- `audit_events` with an append-only database trigger
+The Sketch is a visual product specification, not the running app. Real API data, rotating QR tokens, authentication, device camera access and permission enforcement are provided by the application.
 
-### 6. Create the first Staff account
+## Notes and limits
 
-There is intentionally no public Staff registration page. Create the first Staff login from the terminal:
-
-```bash
-npm run staff:create
-```
-
-Enter the Staff member's full name, email and a password of at least 12 characters. The password is hashed before it is stored.
-
-Staff can provision Student and Lecturer logins from **User accounts** in the application. The login is linked to an existing student or lecturer profile. Staff accounts are created through the trusted bootstrap command.
-
-### 7. Start the application
-
-```bash
-npm start
-```
-
-Open:
-
-- Application: http://localhost:3000
-- Database health check: http://localhost:3000/api/health
-
-The health endpoint should return:
-
-```json
-{
-  "status": "ok",
-  "database": "connected"
-}
-```
-
-Run the built-in permission tests:
-
-```bash
-npm test
-```
-
-## Role-based access control
-
-RBAC is enforced on the Express API. Hiding a navigation item or button is not considered authorization.
-
-| Capability | Staff | Lecturer | Student |
-|---|---:|---:|---:|
-| Academy-wide student CRUD | Yes | No | No |
-| Lecturer CRUD | Yes | No | No |
-| Group and course management | Yes | No | No |
-| Read assigned groups | Yes | Yes | Own only |
-| Create sessions | Any group | Assigned groups | No |
-| Review session attendance | Any group | Assigned groups | Own history |
-| Correct attendance | Any group | Assigned groups | No |
-| Change attendance with mandatory reason | Yes | Yes | No |
-| View/export group reports | All groups | Assigned groups | No |
-| Manage login accounts | Yes | No | No |
-| Edit own profile and photo | Yes | Yes | Yes |
-| Read Academy audit history | Yes | No | No |
-
-The server reloads the active account from PostgreSQL for authenticated requests. Session cookies are HTTP-only and use `SameSite=Lax`; production cookies are marked Secure. Sign-in requests are rate-limited.
-
-## API outline
-
-### Authentication
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/auth/login` | Sign in |
-| POST | `/api/auth/logout` | Sign out |
-| GET | `/api/auth/me` | Current authenticated account |
-
-### Profiles and user accounts
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/profile` | Read own profile and privileges |
-| PATCH | `/api/profile` | Update own name and bio |
-| POST | `/api/profile/avatar` | Upload own JPG, PNG or WebP avatar (max 3 MB) |
-| GET | `/api/users` | Staff: list accounts |
-| POST | `/api/users` | Staff: provision Student or Lecturer login |
-| PATCH | `/api/users/:id/status` | Staff: activate/deactivate an account |
-
-### Academy records
-
-Students, Groups, Lecturers and Courses expose REST CRUD endpoints. Example for Students:
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/students` | List students |
-| GET | `/api/students/:id` | Read one student |
-| POST | `/api/students` | Create student |
-| PATCH | `/api/students/:id` | Update student |
-| DELETE | `/api/students/:id` | Delete student |
-
-The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/courses`. Staff-only writes and role-scoped reads are checked on the server.
-
-### Attendance and reports
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/attendance/sessions` | List sessions within the current role's scope |
-| POST | `/api/attendance/sessions` | Create a scheduled session |
-| POST | `/api/attendance/sessions/:id/start` | Start a scheduled session and enable live QR check-in |
-| GET | `/api/attendance/sessions/:id/qr` | Get the current signed rotating QR token (Staff / assigned Lecturer) |
-| POST | `/api/attendance/check-in` | Student checks in using the scanned QR token |
-| GET | `/api/attendance/sessions/:id/records` | Read a session roster (Staff / assigned Lecturer) |
-| GET | `/api/attendance/sessions/:id/events` | Authenticated Server-Sent Events stream for live roster updates (Staff / assigned Lecturer) |
-| PATCH | `/api/attendance/records/:id` | Correct a status; reason required |
-| POST | `/api/attendance/sessions/:id/close` | Close a session |
-| POST | `/api/attendance/sessions/:id/finalize` | Finalize remaining attendance after close; reason required |
-| GET | `/api/attendance/mine` | Read own Student attendance |
-| GET | `/api/reports/groups/:id` | Read a group report |
-| GET | `/api/reports/groups/:id.csv` | Export a group report |
-| GET | `/api/analytics/overview` | Staff: read PostgreSQL-backed attendance analytics and open retention follow-ups |
-| POST | `/api/analytics/follow-ups/:id/resolve` | Staff: resolve a retention follow-up and audit the action |
-| GET | `/api/audit` | Staff: read audit events |
-
-Attendance records and corrections are stored in PostgreSQL. Closing a session does not automatically mark pending students absent; a separate finalization action is required and audited. Manual attendance corrections write the actor, old status, new status, reason and timestamp to `audit_events`. Audit rows cannot be updated or deleted through the database trigger.
-
-### QR Check-In flow
-
-1. A Staff member or Lecturer creates a session for a group.
-2. The assigned Lecturer (or Staff) selects **Start session**. The session becomes `Live`.
-3. The **Active QR session** screen displays a QR code and countdown. A signed HMAC token is regenerated at the configured 30-, 45- or 60-second interval.
-4. A Student opens **Scan QR**, grants camera permission, and scans the lecturer's screen. Attendance is recorded against the authenticated Student profile; the browser cannot submit another student's ID.
-5. The server verifies the token signature and expiry, live session, account status, group membership, and optional Academy network allowlist. One unique attendance row per student/session prevents duplicate check-ins. The record is marked `Present` or `Late`, and an immutable audit event is written.
-6. The Lecturer's roster refreshes automatically while the QR screen is open.
-
-Camera access requires a secure browser context. `localhost` works for desktop development; mobile devices must open the application through HTTPS. The browser does not expose the Wi-Fi SSID to ordinary web applications. To restrict check-in to the Academy network, configure `CHECKIN_ALLOWED_CIDRS` with the Academy's public IPv4 address or CIDR ranges. With this setting empty, local development check-in is allowed without a network restriction; the API reports that network verification is not configured. The QR scanner uses camera access plus a QR decoder; if the CDN cannot load, scanning cannot start.
-
-After each attendance finalization, the server checks each student's three most recent finalized sessions. Three consecutive `Absent` records create one open `retention_followups` item for Staff. Staff can resolve it from Analytics; the resolution is recorded in the audit log.
-
-The Lecturer live roster uses an authenticated Server-Sent Events (SSE) stream. Successful QR check-ins, break transitions, manual attendance corrections, session closure and finalization publish push events. The browser falls back to six-second polling while the stream is unavailable; the rotating QR token continues to refresh independently.
-
-## Project structure
-
-```text
-.
-├── db/
-│   ├── schema.sql
-│   └── seed.sql
-├── docs/
-│   ├── REMASTER_SCOPE.md
-│   └── Smart Check-in CRUD.postman_collection.json
-├── public/
-│   ├── css/
-│   │   ├── styles.css
-│   │   ├── animations.css
-│   │   └── academy-remaster.css
-│   ├── js/
-│   │   └── portal.js
-│   └── uploads/avatars/
-├── scripts/
-│   ├── setupDatabase.js
-│   └── createStaffAccount.js
-├── src/
-│   ├── db/pool.js
-│   ├── middleware/auth.js
-│   ├── routes/
-│   └── utils/
-│       ├── databaseErrors.js
-│       ├── qrTokens.js
-│       └── networkAccess.js
-├── tests/
-│   ├── rbac.test.js
-│   ├── qrTokens.test.js
-│   └── networkAccess.test.js
-├── server.js
-└── package.json
-```
-
-## UI Sketch synchronization
-
-The product design source is `Smart-Checkin.free` in Lunacy. New screens and workflows must be reflected in that file as well as in the application. The current screen inventory and acceptance criteria are tracked in [docs/REMASTER_SCOPE.md](docs/REMASTER_SCOPE.md). The QR workflow adds a Lecturer Active QR screen (large rotating code, expiry countdown, fullscreen action and live roster) and a Student Scan QR screen (camera permission, rear-camera preview, scan state, denied-permission state and check-in success/error states). These additions must also be copied into the Lunacy source document.
-
-The application now has a dedicated sign-in, role-based workspaces, profile views, data-management tables and modal workflows. The updated UI Sketch should include the additional states listed in the scope document: account provisioning, attendance correction, group reports, permission denied, loading, empty, validation-error and success.
-
-## Timed Breaks and Return Notifications
-
-Sessions support a lecturer-configured break allowance, reminder lead time and grace period. Students receive persistent in-app reminders before the return deadline and a return-due notice when it expires. The lecturer dashboard includes a scoped live break monitor and an auditable manual-return confirmation for students who forget to scan on the way back.
-
-The attendance percentage is separate from physical in-class seconds: approved break allowance and grace are not penalized; only late arrival and break overrun reduce the session score. Excused records are excluded from percentage averages. The future 50% At Risk classification remains a Command Center analytics responsibility.
-
-Apply the new local database migration with `npm run db:setup` after verifying `.env` points to a development database. See [docs/timed-breaks.md](docs/timed-breaks.md) for rules, API endpoints and limitations.
-
-The updated Lunacy UI Sketch generator is version 1.4.0 (37 pages / 122 editable frames), with student notifications, lecturer break policy and return-resolution flows. The generator remains additive; run it on a duplicate of the existing .free document first.
-
-## Current implementation boundaries
-
-This is an active development branch, not a production release. The current work adds the real login/session foundation, role permission middleware, PostgreSQL user/profile/attendance schema, CRUD-backed records, attendance correction, CSV group reports and a remastered application shell.
-
-The following still require end-to-end verification or further implementation before production use:
-
-- Configure `CHECKIN_ALLOWED_CIDRS` with the Academy's real public IPv4/CIDR ranges in the production host. Production check-in now fails closed with HTTP 503 until this allowlist is configured; local development may leave it empty.
-- Complete the actual Lunacy UI Sketch update and visual QA. The application code and this screen inventory are updated, but the binary `.free` source design file is not stored in this repository.
-- Full integration tests against a fresh PostgreSQL instance and role-specific test accounts, including camera scanning on physical iOS and Android devices over HTTPS.
-- Connect the local retention-follow-up queue to an external Core Engine / Retention Radar service once that service's API contract, authentication method and credentials are supplied; the current app records and surfaces follow-up tasks internally.
-- Production-grade avatar content validation and deployment storage strategy.
-- Additional CRUD auditing and tests for delete/modify edge cases.
+- Temporary HTTPS tunnel URLs are public while the tunnel is active. Use test accounts and sample data.
+- Browser camera access on phones requires a secure context (HTTPS).
+- Web Notification API notices require an open browser tab and permission. Persistent in-app notifications remain available after reload; there is no Web Push delivery to a fully closed browser.
+- SSE fanout is process-local; multiple application replicas require a shared event broker.
+- Sample UI counts and group names in the Lunacy Sketch are illustrative, not live Academy records.

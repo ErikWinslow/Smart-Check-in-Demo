@@ -1,100 +1,78 @@
-# Smart Check-In — Product Remaster Scope
-
-Target branch: `feature/postgresql-crud`. Keep `main` untouched until the feature is reviewed.
+# Smart Check-In — Admin Command Center Scope
 
 ## Product direction
 
-Remaster the existing Smart Check-In site to match the approved dark UI Sketch: near-black surfaces, restrained violet accents, compact information density, strong typography, clean data tables, and purposeful micro-interactions. Use Picsart Academy's public identity as context, not as a reason to copy its marketing site. Keep the product recognizable as an Academy operations tool.
+Smart Check-In is one Admin Command Center for Academy operations. The application must not contain separate Student or Lecturer workspaces. The administrator sees the state of all groups, active QR sessions, check-in coverage and operational alerts from one dashboard.
 
-The official Academy site emphasizes practice-first education, experienced industry instructors, current curricula, and career support. Reflect that tone through a precise, professional workspace rather than a generic admin template.
+The design uses dark graphite surfaces, restrained violet accents, compact but readable tables, strong hierarchy, and responsive desktop/mobile layouts.
 
-## Roles and server-enforced permissions
+## Main navigation
 
-- **Staff**: academy-wide administration. Full CRUD for students, lecturers, groups, courses/classes, sessions and user accounts; academy-wide attendance management; group reports; audit history.
-- **Lecturer**: access only to assigned groups and their students/sessions. Can open and close their own sessions, review attendance, and correct attendance with a mandatory reason. Cannot delete students, lecturers, or groups, or access unrelated groups.
-- **Student**: access only to their own profile, timetable, check-in flow, and attendance history. Can update permitted profile fields and upload their own avatar. Cannot edit attendance records.
+1. Overview — group health, active groups, live sessions, roster totals and latest attendance.
+2. Groups — CRUD group records; open a group detail view with internal roster and that group's session history.
+3. Courses — course CRUD.
+4. QR & Sessions — create, schedule, start and close QR attendance sessions.
+5. Attendance — live session roster, check-in status, attendance correction and finalization.
+6. Group Reports — Admin / Super Admin only.
+7. Analytics — Academy attendance and retention indicators.
+8. Access & RBAC — account lifecycle and role assignments.
+9. Audit Log — append-only action history.
+10. Account Settings — own account information and theme.
 
-Hiding a button is not authorization. Every protected API route must authenticate the session and check the user's role and resource scope on the server.
+## Data and QR identity
 
-## Product workstreams
+The old Student portal is removed. Student database rows remain only as internal group-roster identities. Admin manages this roster from a selected group's detail page; it is not a separate navigation page or student workspace. The authenticated scanner-only account is linked to one roster identity so that a valid QR scan creates the correct attendance record.
 
-1. **UI remaster** — shared design tokens, responsive application shell, readable tables/forms, role-specific navigation, accessible focus states, loading/empty/error states, restrained animations, and reduced-motion support.
-2. **PostgreSQL domain model** — users and role links, profiles, courses/groups, class sessions, attendance records, and append-only audit events. Keep existing PostgreSQL CRUD contracts working or document intentional API changes.
-3. **Authentication and RBAC** — secure password hashing, httpOnly session cookies stored in PostgreSQL, login/logout/current-user endpoints, rate limiting, and centralized authorization middleware. Staff provisions accounts; public self-registration is not enabled by default.
-4. **Staff workspace** — student and lecturer CRUD, group/course management, attendance review/correction, session management, group information report, and audit trail.
-5. **Lecturer workspace** — assigned groups/classes, session controls, live attendance view, correction workflow with reason, and personal profile.
-6. **Student workspace** — personal timetable, camera-based QR check-in entry point, attendance history, and personal profile.
-7. **Profiles** — separate profile view for Staff, Lecturer, and Student with avatar, full name, email, bio, role/privileges, and role-specific affiliation (assigned groups for lecturers; group/course for students). Users may edit only their own allowed profile fields; staff manage account role and assignments.
-8. **Attendance persistence** — session and attendance data must come from PostgreSQL, not hard-coded browser arrays. Corrections store actor, previous value, new value, reason, and timestamp. QR check-ins must be tied to the authenticated student's linked profile, the live session, and that student's group.
-10. **Retention follow-up** — three consecutive finalized absences create a Staff follow-up item. Resolution must be recorded in the immutable audit history.
-9. **Design synchronization** — every new screen or material workflow added to the application must also be represented in the updated Smart Check-In UI Sketch.
+A Student Check-In login opens directly on the mobile scanner and can read its own break status only. It does not have a dashboard, personal timetable or attendance-history page.
 
-## Required UI Sketch additions/updates
+The Lecturer portal and Lecturer CRUD are removed. Historical Lecturer database rows and foreign keys are retained to preserve old attendance data and audit context. Existing Lecturer login accounts are disabled by migration rather than deleted.
 
-- Sign in / session-expired state.
-- Staff dashboard, analytics and Staff profile.
-- Lecturer dashboard and Lecturer profile.
-- Student portal, Student QR camera scanner and Student profile.
-- Lecturer Active QR session display with rotation countdown, fullscreen mode, and live roster.
-- Student camera permission, scanner, invalid/expired QR, network denied, duplicate check-in, and successful check-in states.
-- User account create/edit flow with role assignment.
-- Attendance management and correction-reason dialog.
-- Session close confirmation and a separate attendance-finalization dialog (including pending, finalized, and audit states).
-- Group detail and printable/exportable group report.
-- Staff analytics view with weekly attendance trends and status breakdown.
-- Staff retention follow-up queue for students with three consecutive absences, including Open and Resolved states.
-- Profile photo upload, profile edit, and role-specific privilege summaries.
-- Staff user-account provisioning and account activation/deactivation states.
-- Empty, loading, validation-error, permission-denied, and success states where applicable.
+## RBAC
 
-## Definition of done
+- **Super Admin:** full CRUD and system administration; create/assign Admin and Operator; manage all role assignments; view reports, analytics and audit.
+- **Admin:** manage groups, internal roster, courses, QR sessions, attendance, reports, analytics and audit; create Operator and Student Check-In accounts; cannot manage privileged Admin roles.
+- **Operator:** monitor aggregate group state, run QR sessions, handle live attendance and break returns; no roster CRUD, account management, RBAC or personal group reports.
+- **Student Check-In:** scanner-only with own break status. No admin page.
 
-- A clean database setup starts the app without manual SQL edits.
-- Existing Students, Groups, and Lecturers CRUD is verified against PostgreSQL.
-- Staff, Lecturer, and Student test accounts see only their permitted areas.
-- Direct API requests cannot bypass RBAC.
-- Lecturer/Staff can start only sessions within their permitted group scope and see a signed rotating QR.
-- Students can check in only through a valid unexpired QR token for their own group; duplicate attendance submissions are rejected and audited.
-- Student camera scanner works in secure browser contexts; configured Academy network CIDRs are enforced by the server and missing production configuration blocks check-in.
-- The Lecturer live roster receives authenticated server-push events for check-in, break transitions, corrections, session closure and finalization, with polling used only as a fallback.
-- Attendance changes persist after restart and create immutable audit entries.
-- Three consecutive finalized absences create one open Student follow-up; Staff resolution is audited.
-- Profile edits and avatar uploads persist and respect ownership.
-- Group report reflects database records.
-- UI works on desktop and narrow mobile screens; animations respect `prefers-reduced-motion`.
-- README documents setup, role permissions, demo-account provisioning, API routes, and tests.
-- All work stays on `feature/postgresql-crud` until review.
+Every protected API must enforce permissions server-side. Navigation hiding is only presentation, not authorization. Prevent deactivation/demotion/deletion of the final active Super Admin. All account and attendance changes must be auditable.
 
+## Required user journeys
 
-## Implemented application routes and design sync notes
+- Admin login → Command Center → group list → group details → manage internal roster → create QR session.
+- Admin/operator → start session → display rotating QR → monitor attendance → close session → separately finalize with a reason.
+- Student Check-In → login → scanner → scan live QR → receive check-in / break confirmation.
+- Student Check-In → active break timer → reminder / due state → scan return QR.
+- Admin/operator → live break monitor → identify due/overdue/unconfirmed return → confirm actual return with reason.
+- Super Admin → Access & RBAC → create Admin/Operator/scanner account → change role or status → review audit entry.
+- Admin / Super Admin → analytics and group reports → review attendance trend / follow-up → action recorded in audit.
 
-The refreshed web entry point loads `public/js/portal.js` and the shared Academy visual layer. The old local role-preview switcher is no longer used by the active entry point. The role workspaces are generated from the authenticated account.
+## UI Sketch inventory
 
-The current application flows that must be represented in the Lunacy source are: sign-in; Staff dashboard, people/course/group management, user accounts, attendance, PostgreSQL-backed analytics, reports, three-absence retention follow-up queue and audit; Lecturer assigned groups, sessions, active QR display with rotation countdown and live roster; Student overview, camera-based Scan QR flow and attendance history; all three personal profile variants; profile editing/avatar upload; attendance correction with a reason; close-session and separate finalization confirmation; group CSV export and print layout.
+The Lunacy plugin generates:
+- Admin Sign In
+- Admin Command Center
+- Groups (list and group detail/internal roster)
+- Courses CRUD
+- QR Sessions (session operations and projector QR screen)
+- Attendance Operations
+- Access & RBAC
+- Reports & Audit
+- Live Break Monitor
+- Mobile QR Check-In Only (scanner and confirmation / break status)
 
-The Lunacy `.free` document remains the design source of truth. This repository document tracks the changes needed in that file; it does not replace the actual visual QA and synchronization pass in Lunacy.
+The generated sketch is 10 pages / 13 editable native frames. No standalone Students, Lecturers, Staff or personal Student portal pages are included. The QR image is illustrative; runtime tokens are generated by the backend.
 
+## Acceptance criteria
 
-## QR check-in contract
-
-- Session lifecycle: `Scheduled → Live → Closed → Finalized`. Starting a session switches it to `Live`; closing stops new check-ins; finalization remains a separate audited action.
-- The Lecturer/Staff Active QR view requests the current server-signed token. Tokens are HMAC-signed with `SESSION_SECRET`, bound to a session and rotation interval, and rotate every 30, 45 or 60 seconds with only a short expiry grace.
-- Student Scan QR requests the rear-facing camera when available. The browser sends only the scanned token; the authenticated session identifies the Student profile. The server checks account status, group membership, live session status, token signature/expiry and duplicate attendance before writing a QR-sourced record and audit event.
-- The Lecturer view receives attendance changes through an authenticated Server-Sent Events stream. QR check-in, break transitions, manual corrections, session closure and finalization publish push events; six-second polling is retained only as a reconnect/unsupported-browser fallback. QR token rotation continues to refresh independently.
-- Academy network restriction uses `CHECKIN_ALLOWED_CIDRS` with trusted public IPv4 addresses/CIDR ranges. Local development may leave it empty; production check-in fails closed until the real Academy ranges are configured. The browser does not expose the Wi-Fi SSID, so the server validates the request source IP against the configured allowlist.
-- Camera permission requires HTTPS on phones. Localhost is supported for development.
-- Three consecutive finalized absences create an open Staff retention follow-up. Resolving the follow-up writes an audit event.
-- The QR workflow does not replace teacher corrections: manual overrides still require a reason and create audit entries.
-
-
-## Timed Breaks and Return Notifications — December 2, 2026
-
-The Smart Check-In UI Sketch must include all new timed-break states in both dark and light themes. The 1.4.0 Lunacy generator adds:
-
-- Lecturer break policy editor: allowance, reminder lead time and grace period.
-- Student countdown state, pre-deadline reminder, return-due notice and unconfirmed-return guidance.
-- Lecturer live monitor with On break, Return due, Overdue and Return unconfirmed states.
-- Return-review queue and confirmation form requiring actual time and a 5–500 character reason.
-- Return history showing QR and manual events; manual correction is auditable.
-
-Design totals after this extension: 37 pages and 122 editable frames. Approved break allowance plus grace is not deducted from the session attendance percentage; only late arrival and overrun are. The 50% At Risk threshold remains in the future Command Center analytics scope.
+- Staff and Lecturer pages are absent from the active frontend navigation.
+- Student Check-In can access only the mobile scanner and own break status.
+- Admin can see all groups and session health in one dashboard.
+- Internal roster CRUD is available only inside a selected Group detail page.
+- Operator does not receive member PII from the group summary or personal group reports.
+- Admin / Super Admin can manage groups, roster, courses, attendance and QR sessions.
+- Super Admin alone has privileged role assignment and account deletion.
+- The final active Super Admin is protected.
+- Existing attendance/session/roster records are preserved by the migration.
+- QR scan, timed breaks, reminders, overdue states and return confirmation continue to work.
+- All role checks are enforced by APIs.
+- Lunacy sketch matches navigation, role scope and core journeys above.
