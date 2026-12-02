@@ -1,17 +1,17 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { handleDatabaseError } = require("../utils/databaseErrors");
-
 const { requirePermission } = require("../middleware/auth");
 const { writeAudit } = require("../utils/writeAudit");
 
 const router = express.Router();
 
-
-
 async function findCourseId(name) {
   if (!name || !name.trim()) return null;
-  const result = await pool.query("SELECT id FROM courses WHERE LOWER(name) = LOWER($1)", [name.trim()]);
+  const result = await pool.query(
+    "SELECT id FROM courses WHERE LOWER(name) = LOWER($1)",
+    [name.trim()]
+  );
   return result.rows[0]?.id ?? null;
 }
 
@@ -32,9 +32,8 @@ async function getGroupById(id) {
   return result.rows[0] || null;
 }
 
-
-
-// READ: GET /api/groups
+// Group CRUD is part of the Admin Command Center. Member records are managed
+// from Group details and are never exposed as a separate application workspace.
 router.get("/", requirePermission("groups:read"), async (_req, res) => {
   try {
     const result = await pool.query(
@@ -55,48 +54,31 @@ router.get("/", requirePermission("groups:read"), async (_req, res) => {
   }
 });
 
-
-
-// READ: GET /api/groups/1
-router.get("/:id", requirePermission("groups:read", "groups:read:assigned"), async (req, res) => {
+router.get("/:id", requirePermission("groups:read"), async (req, res) => {
   const id = Number(req.params.id);
-
   if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Group ID must be a positive number." });
   }
 
   try {
     const group = await getGroupById(id);
-
-    if (!group) {
-      return res.status(404).json({ message: "Group not found." });
-    }
-
-    if (req.user.role === "lecturer" &&
-      Number(group.lecturerId) !== Number(req.user.lecturerId)) {
-      return res.status(403).json({ message: "You can view only your assigned groups." });
-    }
-
+    if (!group) return res.status(404).json({ message: "Group not found." });
     res.status(200).json(group);
   } catch (error) {
     handleDatabaseError(res, error);
   }
 });
 
-// CREATE: POST /api/groups
 router.post("/", requirePermission("groups:write"), async (req, res) => {
   const { groupId, program } = req.body || {};
-
   if (typeof groupId !== "string" || !groupId.trim()) {
     return res.status(400).json({ message: "Group ID is required." });
   }
-
   if (typeof program !== "string" || !program.trim()) {
     return res.status(400).json({ message: "Program name is required." });
   }
 
-    const courseId = await findCourseId(program);
-
+  try {
     const courseId = await findCourseId(program);
     const result = await pool.query(
       `INSERT INTO groups (group_code, program, course_id)
@@ -104,7 +86,6 @@ router.post("/", requirePermission("groups:write"), async (req, res) => {
        RETURNING id`,
       [groupId.trim().toUpperCase(), program.trim(), courseId]
     );
-
     const newGroup = await getGroupById(result.rows[0].id);
     await writeAudit(req.user.id, "group", newGroup.id, "group.created", null, newGroup, "Admin created a group.");
     res.status(201).json(newGroup);
@@ -113,10 +94,8 @@ router.post("/", requirePermission("groups:write"), async (req, res) => {
   }
 });
 
-// UPDATE: PATCH /api/groups/1
 router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
   const id = Number(req.params.id);
-
   if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Group ID must be a positive number." });
   }
@@ -124,11 +103,9 @@ router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
   const changes = req.body || {};
   const allowedFields = ["groupId", "program", "status"];
   const fields = Object.keys(changes);
-
   if (fields.length === 0) {
     return res.status(400).json({ message: "Send at least one field to update." });
   }
-
   if (fields.some((field) => !allowedFields.includes(field))) {
     return res.status(400).json({ message: "One or more fields cannot be updated." });
   }
@@ -137,59 +114,35 @@ router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
     if (typeof changes[field] !== "string" || !changes[field].trim()) {
       return res.status(400).json({ message: `${field} must not be empty.` });
     }
-
     changes[field] = changes[field].trim();
   }
-
   if (changes.status && !["Active", "Inactive"].includes(changes.status)) {
     return res.status(400).json({ message: "Status must be Active or Inactive." });
   }
 
   try {
     const currentGroup = await getGroupById(id);
-
-    if (!currentGroup) {
-      return res.status(404).json({ message: "Group not found." });
-    }
-
-    const databaseFields = {
-      groupId: "group_code",
-      program: "program",
-      status: "status",
-    };
+    if (!currentGroup) return res.status(404).json({ message: "Group not found." });
 
     const setParts = [];
     const values = [];
-
     for (const field of fields) {
       if (field === "program") {
-
- else if (field === "program") {
         const courseId = await findCourseId(changes.program);
         values.push(courseId);
-        setParts.push(`course_id = ${values.length}`);
-        values.push(changes.program);
-        setParts.push(`program = ${values.length}`);
-      } else {
-        const value = field === "groupId" ? changes.groupId.toUpperCase() : changes[field];
-        values.push(value);
-        setParts.push(`${databaseFields[field]} = ${values.length}`);
+        setParts.push(`course_id = $${values.length}`);
       }
+      const column = field === "groupId" ? "group_code" : field;
+      const value = field === "groupId" ? changes.groupId.toUpperCase() : changes[field];
+      values.push(value);
+      setParts.push(`${column} = $${values.length}`);
     }
 
     values.push(id);
-
-    const result = await pool.query(
-      `UPDATE groups
-       SET ${setParts.join(", ")}, updated_at = NOW()
-       WHERE id = $${values.length}
-       RETURNING id`,
+    await pool.query(
+      `UPDATE groups SET ${setParts.join(", ")}, updated_at = NOW() WHERE id = $${values.length}`,
       values
     );
-
-    if (result.rowCount === 0) {
-      return res.status(404).json({ message: "Group not found." });
-    }
 
     const updatedGroup = await getGroupById(id);
     await writeAudit(req.user.id, "group", id, "group.updated", currentGroup, updatedGroup, "Admin updated a group.");
@@ -199,21 +152,15 @@ router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
   }
 });
 
-// DELETE: a group cannot be removed while students are assigned to it.
 router.delete("/:id", requirePermission("groups:write"), async (req, res) => {
   const id = Number(req.params.id);
-
   if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(400).json({ message: "Group ID must be a positive number." });
   }
 
   try {
     const group = await getGroupById(id);
-
-    if (!group) {
-      return res.status(404).json({ message: "Group not found." });
-    }
-
+    if (!group) return res.status(404).json({ message: "Group not found." });
     if (group.studentCount > 0) {
       return res.status(409).json({
         message: "Cannot delete this group while members are assigned to it. Remove or reassign the members first.",
@@ -222,11 +169,7 @@ router.delete("/:id", requirePermission("groups:write"), async (req, res) => {
 
     await pool.query("DELETE FROM groups WHERE id = $1", [id]);
     await writeAudit(req.user.id, "group", id, "group.deleted", group, null, "Admin deleted a group.");
-
-    res.status(200).json({
-      message: "Group deleted successfully.",
-      group,
-    });
+    res.status(200).json({ message: "Group deleted successfully.", group });
   } catch (error) {
     handleDatabaseError(res, error);
   }

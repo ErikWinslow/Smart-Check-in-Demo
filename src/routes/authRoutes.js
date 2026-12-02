@@ -57,7 +57,7 @@ router.post("/login", async (req, res) => {
                app_users.avatar_url AS "avatarUrl",
                app_users.student_id::int AS "studentId",
                students.student_code AS "studentCode",
-               COALESCE(student_group.group_code, 'Unassigned') AS "groupCode",
+               COALESCE(student_group.group_code, 'Unassigned') AS "groupCode"
              FROM app_users
              LEFT JOIN students ON students.id = app_users.student_id
              LEFT JOIN groups AS student_group ON student_group.id = students.group_id
