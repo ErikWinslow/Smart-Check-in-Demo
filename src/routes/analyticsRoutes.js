@@ -10,7 +10,6 @@ router.get("/overview", requirePermission("analytics:read"), async (_req, res) =
       pool.query(
         `SELECT
            (SELECT COUNT(*)::int FROM students WHERE status = 'Active') AS students,
-           (SELECT COUNT(*)::int FROM lecturers WHERE status = 'Active') AS lecturers,
            (SELECT COUNT(*)::int FROM groups WHERE status = 'Active') AS groups,
            (SELECT COUNT(*)::int FROM courses WHERE status = 'Active') AS courses,
            (SELECT COUNT(*)::int FROM attendance_sessions) AS sessions,
