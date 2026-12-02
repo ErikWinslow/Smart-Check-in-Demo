@@ -135,23 +135,21 @@
 
   const labels = {
     overview: ["Overview", "Your Academy workspace at a glance."],
-    management: ["Academy management", "Manage students, lecturers, groups, courses and accounts from one place."],
-    students: ["Students", "Manage student records, group assignments and account status."],
-    lecturers: ["Lecturers", "Manage lecturer profiles and group assignments."],
+    overview: ["Command Center", "Monitor Academy groups, sessions and attendance at a glance."],
     courses: ["Courses", "Maintain the Academy course catalog."],
-    groups: ["Groups", "Manage cohorts, lecturers and enrolled students."],
-    sessions: ["Sessions", "Create class sessions and review attendance progress."],
+    groups: ["Groups", "Manage cohorts and their internal check-in rosters."],
+    sessions: ["QR & Sessions", "Create QR sessions and monitor check-in activity."],
     attendance: ["Attendance", "Review session rosters and correct attendance records."],
     reports: ["Group reports", "Review attendance summaries and export group information."],
     analytics: ["Analytics", "Academy-wide attendance and activity trends."],
-    users: ["User accounts", "Provision access and manage account status."],
+    users: ["Access & RBAC", "Manage Admin, Operator and scanner-only accounts."],
     audit: ["Audit log", "Review recorded changes across the Academy."],
     profile: ["My profile", "Your Academy identity and account privileges."],
     session: ["Session attendance", "Review the roster and record justified corrections."],
     "qr-session": ["Active QR session", "Display the rotating check-in code and monitor attendance live."],
     checkin: ["Mobile QR Check-In", "Scan the current classroom QR code."],
     "group-detail": ["Group details", "Group activity and internal attendance roster."],
-    report: ["Group report", "Attendance summary and student-level history."],
+    report: ["Group report", "Attendance summary and group roster performance."],
   };
 
   function roleName(role = state.user?.role) {
@@ -159,8 +157,10 @@
   }
   function navigation() {
     if (state.user.role === "student") return [{ label: "MOBILE", items: [["checkin", "Scan QR", "scan"]] }];
+    const commandItems = [["overview", "Overview", "dashboard"], ["groups", "Groups", "users"]];
+    if (state.user.permissions.includes("courses:read")) commandItems.push(["courses", "Courses", "book"]);
     const sections = [
-      { label: "COMMAND CENTER", items: [["overview", "Overview", "dashboard"], ["groups", "Groups", "users"], ["courses", "Courses", "book"]] },
+      { label: "COMMAND CENTER", items: commandItems },
       { label: "ATTENDANCE", items: [["sessions", "QR & Sessions", "qr"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"]] },
     ];
     if (["super_admin", "admin", "staff"].includes(state.user.role)) {
@@ -190,10 +190,10 @@
           <div class="login-story">
             <div class="eyebrow">ACADEMY OPERATIONS</div>
             <h1>Attendance,<br /><span>made clear.</span></h1>
-            <p>A focused workspace for students, lecturers and the Academy team.</p>
-            <div class="login-feature"><span class="feature-number">01</span><span><strong>One Academy workspace</strong><small>Classes, groups and people in one place.</small></span></div>
+            <p>A clear operational workspace for group health, QR attendance and access control.</p>
+            <div class="login-feature"><span class="feature-number">01</span><span><strong>Group command center</strong><small>Monitor cohort status and recent attendance.</small></span></div>
             <div class="login-feature"><span class="feature-number">02</span><span><strong>Reliable attendance records</strong><small>Session history and accountable corrections.</small></span></div>
-            <div class="login-feature"><span class="feature-number">03</span><span><strong>Access by role</strong><small>Each account sees only its permitted workspace.</small></span></div>
+            <div class="login-feature"><span class="feature-number">03</span><span><strong>Secure QR check-in</strong><small>Rotating codes and audited attendance records.</small></span></div>
           </div>
           <div class="login-foot">PICSART ACADEMY <span>·</span> SMART CHECK-IN</div>
         </section>
@@ -426,7 +426,7 @@ ${rosterSection}
       </tr>`;
     });
     const action = state.user.role === "student" ? "" : `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>`;
-    return `${heading(state.user.role === "lecturer" ? "QR Check-in" : "Sessions", "Create a class session for an assigned group, start it, then display the rotating QR code.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions scheduled yet. Select Create session, choose your assigned group, and save the class to make its QR code available.")}`;
+    return `${heading("QR & Sessions", "Create an Academy session, start it and display the rotating QR code.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions scheduled yet. Create a session, choose a group, and save it to prepare the QR check-in.")}`;
   }
 
 
@@ -440,8 +440,8 @@ ${rosterSection}
       <td>${statusBadge("Present")} ${escapeHtml(session.present)} <span class="muted">·</span> ${statusBadge("Late")} ${escapeHtml(session.late)} <span class="muted">·</span> ${statusBadge("Absent")} ${escapeHtml(session.absent)}</td>
       <td><button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">Manage roster</button></td>
     </tr>`);
-    return `${heading(state.user.role === "student" ? "My attendance" : "Attendance", state.user.role === "student" ? "Your attendance history from recorded class sessions." : "Review session rosters and make accountable attendance corrections.")}
-      ${state.user.role === "student" ? renderStudentAttendance() : table(["SESSION", "GROUP", "DATE", "STATUS", "SUMMARY", "ACTIONS"], rows, "No attendance sessions found.")}`;
+    return `${heading("Attendance", "Review session rosters and make accountable attendance corrections.")}
+      ${table(["SESSION", "GROUP", "DATE", "STATUS", "SUMMARY", "ACTIONS"], rows, "No attendance sessions found.")}`;
   }
 
   function renderStudentAttendance() {
@@ -796,11 +796,10 @@ ${rosterSection}
       <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
       <td><strong>${escapeHtml(group.program)}</strong></td>
       <td>${escapeHtml(group.studentCount)}</td>
-      <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
       <td><button class="btn btn-secondary btn-sm" data-action="open-report" data-id="${group.id}">View report ${icon("arrow", 13)}</button></td>
     </tr>`);
-    return `${heading("Group reports", "Generate a group-level attendance summary and export student information.")}
-      ${table(["GROUP", "COURSE", "STUDENTS", "LECTURER", "REPORT"], rows, "No groups are available for reporting.")}`;
+    return `${heading("Group reports", "Generate a group-level attendance summary and export attendance records.")}
+      ${table(["GROUP", "COURSE", "ROSTER SIZE", "REPORT"], rows, "No groups are available for reporting.")}`;
   }
 
   function renderReport() {
@@ -816,7 +815,7 @@ ${rosterSection}
       <td>${escapeHtml(student.absent)}</td>
       <td>${escapeHtml(student.excused)}</td>
     </tr>`);
-    return `${heading(escapeHtml(group.groupCode) + " report", escapeHtml(group.program) + " · " + escapeHtml(group.lecturerName || "Unassigned lecturer"), `<button class="btn btn-ghost" data-page="reports">Back</button><a class="btn btn-primary" href="/api/reports/groups/${group.id}.csv">${icon("download", 15)} Export CSV</a><button class="btn btn-secondary" data-action="print-report">Print report</button>`)}
+    return `${heading(escapeHtml(group.groupCode) + " report", escapeHtml(group.program), `<button class="btn btn-ghost" data-page="reports">Back</button><a class="btn btn-primary" href="/api/reports/groups/${group.id}.csv">${icon("download", 15)} Export CSV</a><button class="btn btn-secondary" data-action="print-report">Print report</button>`)}
       <div class="grid stats-grid">
         ${statCard("Present", total.present, "check", "Recorded sessions", "success")}
         ${statCard("Late", total.late, "clock", "Late arrivals", "warning")}
@@ -849,9 +848,9 @@ ${rosterSection}
     }).join("");
     return `${heading("Academy analytics", "Attendance activity and Academy participation based on persisted records.")}
       <div class="grid stats-grid">
-        ${statCard("Active students", summary.students ?? 0, "users", "Current student records")}
-${statCard("Sessions", summary.sessions ?? 0, "calendar", "Recorded QR sessions")}
+        ${statCard("Roster members", summary.students ?? 0, "users", "Internal check-in identities")}
         ${statCard("Active groups", summary.groups ?? 0, "book", "Current cohorts")}
+        ${statCard("QR sessions", summary.sessions ?? 0, "calendar", "Recorded sessions")}
         ${statCard("Attendance rate", `${summary.attendanceRate ?? 0}%`, "chart", "Present and late / all records", "success")}
       </div>
       <div class="section two-col analytics-layout">
