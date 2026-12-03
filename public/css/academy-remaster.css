@@ -908,3 +908,36 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   margin: 0 0 16px;
 }
 .attendance-mode-switch .btn { min-width: 132px; }
+
+
+/* Permanent-room QR session and TA assignment components. */
+.qr-room-placeholder {
+  display: grid;
+  place-items: center;
+  width: min(100%, 280px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border: 1px dashed var(--border-strong, rgba(255,255,255,.2));
+  border-radius: 18px;
+  color: var(--accent, #a78bfa);
+  background: var(--surface-2, rgba(255,255,255,.025));
+}
+.ta-assignment-list {
+  display: grid;
+  gap: 10px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 4px 0;
+}
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 12px;
+  cursor: pointer;
+}
+.checkbox-row input { flex: 0 0 auto; }
+.checkbox-row span { display: grid; gap: 3px; }
+.checkbox-row small { color: var(--text-muted, #999); }
