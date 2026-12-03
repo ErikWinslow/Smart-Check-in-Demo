@@ -1,20 +1,22 @@
 # Smart Check-In — Picsart Academy
 
-Smart Check-In is an Academy workspace for students, lecturers and staff. This branch is the ongoing product remaster: dark graphite surfaces, restrained violet accents, Academy-branded sign-in, role-specific navigation, PostgreSQL-backed records and server-enforced role permissions.
+Smart Check-In is an Academy room-attendance workspace. The active product uses permanent QR codes assigned to classrooms, individual check-ins, punctuality tracking and server-enforced role permissions.
 
-> Active development branch: `feature/postgresql-crud`. Keep `main` untouched until this branch has been reviewed and the acceptance checks pass.
+> Active implementation branch: `feature/timed-break-notifications`. Review this branch before merging it into `main`.
 
 ## Product areas
 
 | Workspace | Main capabilities |
 |---|---|
-| Staff | Academy overview; CRUD for students, lecturers, groups and courses; user-account provisioning; session management; attendance corrections; three-absence retention follow-ups; group reports; audit history |
-| Lecturer | Assigned groups; sessions for assigned groups; attendance review and corrections with a reason; own profile |
-| Student | Personal overview; camera-based QR check-in; own attendance history; personal profile and avatar |
+| Admin | Create classrooms, issue permanent room QR codes, print posters and replace invalidated codes. No attendance review or account-management access. |
+| Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can also scan QR and view own attendance. |
+| Staff | Scan classroom QR codes and view own attendance and lateness history. |
+| Lecturer | Scan classroom QR codes and view own attendance and lateness history. |
+| Mentor | Scan classroom QR codes and view own attendance and lateness history. |
+| Intern | Scan classroom QR codes and view own attendance and lateness history. |
+| Student | Scan classroom QR codes and view own attendance and lateness history. |
 
-Each account has a separate profile with its name, email, role, bio and profile photo. Student profiles include their student ID and group; Lecturer profiles include assigned groups; Staff profiles show Academy-wide privileges.
-
-The interface no longer uses the old role-preview dropdown as an authorization mechanism. Users sign in with an account provided by Academy staff. Navigation is selected from the authenticated server-side identity.
+The Admin role is deliberately limited to classroom QR administration. All other user roles have their own camera scanner and can access only their personal check-in history. Administration is a separate, read-only oversight role.
 
 ## Technology
 
@@ -116,19 +118,32 @@ The schema includes:
 - `attendance_sessions` and `attendance_records`
 - `audit_events` with an append-only database trigger
 
-### 6. Create the first Staff account
+### 6. Create trusted Academy accounts
 
-There is intentionally no public Staff registration page. Create the first Staff login from the terminal:
+There is no public self-registration page. Trusted accounts are created from the terminal.
+
+Create Admin, Administration, Staff, Mentor or Intern accounts:
 
 ```bash
-npm run staff:create
+npm run account:create -- admin
+npm run account:create -- administration
+npm run account:create -- staff
+npm run account:create -- mentor
+npm run account:create -- intern
 ```
 
-Enter the Staff member's full name, email and a password of at least 12 characters. The password is hashed before it is stored.
+The command prompts for the user's name, email and a password of at least 12 characters. Passwords are hashed before storage. The legacy `npm run staff:create` command remains available and creates a Staff account.
 
-Staff can provision Student and Lecturer logins from **User accounts** in the application. The login is linked to an existing student or lecturer profile. Staff accounts are created through the trusted bootstrap command.
+Student and Lecturer accounts must be linked to an existing active profile:
 
-### 7. Start the application
+```bash
+npm run account:link -- student 12
+npm run account:link -- lecturer 3
+```
+
+Replace the IDs with the corresponding profile IDs in your database. The command asks for an initial password and links the login account to the existing Student or Lecturer profile.
+
+## 7. Start the application
 
 ```bash
 npm start
@@ -156,24 +171,22 @@ npm test
 
 ## Role-based access control
 
-RBAC is enforced on the Express API. Hiding a navigation item or button is not considered authorization.
+RBAC is enforced by Express middleware on the server. Hiding a navigation item or button is not authorization.
 
-| Capability | Staff | Lecturer | Student |
+| Capability | Admin | Administration | Staff / Lecturer / Mentor / Intern / Student |
 |---|---:|---:|---:|
-| Academy-wide student CRUD | Yes | No | No |
-| Lecturer CRUD | Yes | No | No |
-| Group and course management | Yes | No | No |
-| Read assigned groups | Yes | Yes | Own only |
-| Create sessions | Any group | Assigned groups | No |
-| Review session attendance | Any group | Assigned groups | Own history |
-| Correct attendance | Any group | Assigned groups | No |
-| Change attendance with mandatory reason | Yes | Yes | No |
-| View/export group reports | All groups | Assigned groups | No |
-| Manage login accounts | Yes | No | No |
-| Edit own profile and photo | Yes | Yes | Yes |
-| Read Academy audit history | Yes | No | No |
+| Create a classroom | Yes | No | No |
+| Generate / reissue a permanent room QR | Yes | No | No |
+| Print the classroom QR poster | Yes | No | No |
+| Scan a classroom QR | No | Yes | Yes |
+| View own attendance history | No | Yes | Yes |
+| View Academy-wide attendance by role | No | Yes | No |
+| Review other users' punctuality | No | Yes | No |
+| Edit another user's attendance | No | No | No |
+| Manage Academy people / accounts | No | No | No |
+| Edit own profile and appearance | Yes | Yes | Yes |
 
-The server reloads the active account from PostgreSQL for authenticated requests. Session cookies are HTTP-only and use `SameSite=Lax`; production cookies are marked Secure. Sign-in requests are rate-limited.
+The room QR token is a random secret. Only its SHA-256 hash is stored in PostgreSQL. Reissuing a room's QR invalidates the previous printed code. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
 
 ## API outline
 
@@ -210,43 +223,28 @@ Students, Groups, Lecturers and Courses expose REST CRUD endpoints. Example for 
 
 The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/courses`. Staff-only writes and role-scoped reads are checked on the server.
 
-### Attendance and reports
+### Room QR attendance and performance
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/attendance/sessions` | List sessions within the current role's scope |
-| POST | `/api/attendance/sessions` | Create a scheduled session |
-| POST | `/api/attendance/sessions/:id/start` | Start a scheduled session and enable live QR check-in |
-| GET | `/api/attendance/sessions/:id/qr` | Get the current signed rotating QR token (Staff / assigned Lecturer) |
-| POST | `/api/attendance/check-in` | Student checks in using the scanned QR token |
-| GET | `/api/attendance/sessions/:id/records` | Read a session roster (Staff / assigned Lecturer) |
-| GET | `/api/attendance/sessions/:id/events` | Authenticated Server-Sent Events stream for live roster updates (Staff / assigned Lecturer) |
-| PATCH | `/api/attendance/records/:id` | Correct a status; reason required |
-| POST | `/api/attendance/sessions/:id/close` | Close a session |
-| POST | `/api/attendance/sessions/:id/finalize` | Finalize remaining attendance after close; reason required |
-| GET | `/api/attendance/mine` | Read own Student attendance |
-| GET | `/api/reports/groups/:id` | Read a group report |
-| GET | `/api/reports/groups/:id.csv` | Export a group report |
-| GET | `/api/analytics/overview` | Staff: read PostgreSQL-backed attendance analytics and open retention follow-ups |
-| POST | `/api/analytics/follow-ups/:id/resolve` | Staff: resolve a retention follow-up and audit the action |
-| GET | `/api/audit` | Staff: read audit events |
+| GET | `/api/rooms` | Admin: list registered classrooms and QR status |
+| POST | `/api/rooms` | Admin: create a classroom and expected arrival time |
+| POST | `/api/rooms/:id/qr` | Admin: generate or replace the permanent QR token |
+| POST | `/api/room-attendance/check-in` | Signed-in user: record a room check-in from the scanned QR |
+| GET | `/api/room-attendance/mine` | Read the current user's personal attendance history |
+| GET | `/api/performance/overview` | Administration: read role-based attendance and lateness totals |
 
-Attendance records and corrections are stored in PostgreSQL. Closing a session does not automatically mark pending students absent; a separate finalization action is required and audited. Manual attendance corrections write the actor, old status, new status, reason and timestamp to `audit_events`. Audit rows cannot be updated or deleted through the database trigger.
+A classroom has one active printable QR code. The QR token is stored as a hash; the raw token is returned only when a new QR is generated. Replacing the code deactivates the previous token, so the old poster must be removed.
 
-### QR Check-In flow
+The room attendance record is unique per user, room and Academy calendar day. A second scan for the same room and day returns a duplicate-check-in response rather than toggling a break state. The server calculates the local attendance date and expected arrival in the `Asia/Yerevan` time zone. Each room has an expected daily arrival time, defaulting to 09:00 and configurable when the room is created. Check-ins after that time are marked Late and include the number of minutes late.
 
-1. A Staff member or Lecturer creates a session for a group.
-2. The assigned Lecturer (or Staff) selects **Start session**. The session becomes `Live`.
-3. The **Active QR session** screen displays a QR code and countdown. A signed HMAC token is regenerated at the configured 30-, 45- or 60-second interval.
-4. A Student opens **Scan QR**, grants camera permission, and scans the lecturer's screen. Attendance is recorded against the authenticated Student profile; the browser cannot submit another student's ID.
-5. The server verifies the token signature and expiry, live session, account status, group membership, and optional Academy network allowlist. One unique attendance row per student/session prevents duplicate check-ins. The record is marked `Present` or `Late`, and an immutable audit event is written.
-6. The Lecturer's roster refreshes automatically while the QR screen is open.
+The server continues to enforce `CHECKIN_ALLOWED_CIDRS`. In production, configure it with the Academy's trusted public IPv4 address or CIDR ranges before enabling check-in. The browser cannot read a Wi-Fi SSID; the server can only validate the request IP against the allowlist. A printed static QR is a room identifier, not cryptographic proof of physical presence, so the network restriction and operational controls remain important.
 
-Camera access requires a secure browser context. `localhost` works for desktop development; mobile devices must open the application through HTTPS. The browser does not expose the Wi-Fi SSID to ordinary web applications. To restrict check-in to the Academy network, configure `CHECKIN_ALLOWED_CIDRS` with the Academy's public IPv4 address or CIDR ranges. With this setting empty, local development check-in is allowed without a network restriction; the API reports that network verification is not configured. The QR scanner uses camera access plus a QR decoder; if the CDN cannot load, scanning cannot start.
+The Administration dashboard reports check-ins and punctuality for the last 30 days, grouped by Staff, Lecturer, Mentor, Intern and Student. The current room-based model has no class timetable or daily roster, so it can report recorded check-ins and late arrivals but cannot reliably infer absences for people who were expected but never scanned.
 
-After each attendance finalization, the server checks each student's three most recent finalized sessions. Three consecutive `Absent` records create one open `retention_followups` item for Staff. Staff can resolve it from Analytics; the resolution is recorded in the audit log.
+### Legacy attendance data
 
-The Lecturer live roster uses an authenticated Server-Sent Events (SSE) stream. Successful QR check-ins, break transitions, manual attendance corrections, session closure and finalization publish push events. The browser falls back to six-second polling while the stream is unavailable; the rotating QR token continues to refresh independently.
+The previous rotating session QR and timed-break schema are retained in PostgreSQL so existing historical records are not destroyed. The old timed-break widget and its scheduled notification service are no longer loaded by the active website. The old session check-in APIs do not receive permissions from the new roles. Break & Return is now a design-only concept in the UI Sketch area.
 
 ## Project structure
 
@@ -285,6 +283,11 @@ The Lecturer live roster uses an authenticated Server-Sent Events (SSE) stream. 
 └── package.json
 ```
 
+## UI Sketch
+
+The active website contains a separate **UI Sketch** section for concepts that are not yet part of the live attendance workflow. The first concept is **Break & Return**: scan to start a break, countdown and reminder, return to the classroom, then scan to confirm return. It is explicitly design-only and does not trigger timers, attendance transitions or notifications in the live product.
+
+Future design ideas should be added to the UI Sketch section before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; this branch contains the in-app UI Sketch area and its concept description.
 ## UI Sketch synchronization
 
 The product design source is `Smart-Checkin.free` in Lunacy. New screens and workflows must be reflected in that file as well as in the application. The current screen inventory and acceptance criteria are tracked in [docs/REMASTER_SCOPE.md](docs/REMASTER_SCOPE.md). The QR workflow adds a Lecturer Active QR screen (large rotating code, expiry countdown, fullscreen action and live roster) and a Student Scan QR screen (camera permission, rear-camera preview, scan state, denied-permission state and check-in success/error states). These additions must also be copied into the Lunacy source document.
