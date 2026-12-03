@@ -1632,6 +1632,8 @@
     if (!allowedPages.includes(page)) return;
     if (page !== "qr-session") stopQrMonitoring();
     if (page !== "checkin") stopCamera();
+    clearInterval(state.breakPollTimer);
+    state.breakPollTimer = null;
     state.page = page;
     state.loading = true;
     renderShell(renderPage());
@@ -1643,6 +1645,17 @@
       state.loading = false;
       renderShell(renderPage());
       if (page === "qr-session") drawQrCode();
+      if (page === "notifications" || page === "break-monitor") {
+        state.breakPollTimer = setInterval(async () => {
+          if (state.page !== page || document.hidden) return;
+          try {
+            await loadPageData(page);
+            if (state.page === page) renderShell(renderPage());
+          } catch (error) {
+            toast(error.message, true);
+          }
+        }, 30000);
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
@@ -2006,6 +2019,53 @@
       </form>`);
   }
 
+  function openBreakReturnForm(breakId) {
+    const item = (state.cache.activeBreaks || []).find((record) => Number(record.breakId) === Number(breakId));
+    if (!item) {
+      toast("Break record was not found. Refresh the monitor and try again.", true);
+      return;
+    }
+    showModal(`
+      <form class="modal" data-form="break-return" data-id="${item.breakId}">
+        <div class="modal-head"><div><div class="eyebrow">MANUAL RETURN CONFIRMATION</div><h2 class="h2">${escapeHtml(item.studentName)}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <p class="muted small">${escapeHtml(item.sessionTitle)} · ${escapeHtml(item.groupCode)}</p>
+        ${field("Actual return time", "returnedAt", dateTimeLocalValue(new Date()), "datetime-local", "required")}
+        <label class="field-label" for="form-reason">Reason for manual confirmation</label>
+        <textarea id="form-reason" name="reason" required minlength="5" maxlength="500" placeholder="Describe how the Student's return was verified."></textarea>
+        <p class="field-help">This action updates the break record and writes an audit event.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Confirm return</button></div>
+      </form>`);
+  }
+
+  async function markNotificationRead(id) {
+    try {
+      await api(`/api/notifications/${id}/read`, { method: "PATCH" });
+      const data = state.cache.notificationsData || { notifications: [], unreadCount: 0 };
+      data.notifications = (data.notifications || []).map((item) =>
+        Number(item.id) === Number(id) ? { ...item, readAt: new Date().toISOString() } : item
+      );
+      data.unreadCount = Math.max(0, Number(data.unreadCount || 0) - 1);
+      state.cache.notificationsData = data;
+      renderShell(renderPage());
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    try {
+      await api("/api/notifications/read-all", { method: "POST" });
+      const data = state.cache.notificationsData || { notifications: [], unreadCount: 0 };
+      data.notifications = (data.notifications || []).map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }));
+      data.unreadCount = 0;
+      state.cache.notificationsData = data;
+      renderShell(renderPage());
+      toast("All notifications marked as read.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
   function openProfileForm() {
     const profile = state.cache.profile?.profile || state.user;
     showModal(`
@@ -2331,6 +2391,24 @@
         return;
       }
 
+      if (form.dataset.form === "break-return") {
+        const data = getFormValues(form);
+        const returnedAt = new Date(data.returnedAt);
+        if (!data.returnedAt || Number.isNaN(returnedAt.getTime())) {
+          toast("Choose a valid return time.", true);
+          return;
+        }
+        data.returnedAt = returnedAt.toISOString();
+        await api(`/api/breaks/${form.dataset.id}/return`, {
+          method: "PATCH",
+          body: JSON.stringify(data),
+        });
+        closeModal();
+        await navigate("break-monitor");
+        toast("Student return confirmed and added to the Audit Log.");
+        return;
+      }
+
       if (form.dataset.form === "correction") {
         const data = getFormValues(form);
         await api(`/api/attendance/records/${form.dataset.id}`, { method: "PATCH", body: JSON.stringify(data) });
@@ -2437,6 +2515,8 @@
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* local sign-out still follows */ }
     stopQrMonitoring();
     stopCamera();
+    clearInterval(state.breakPollTimer);
+    state.breakPollTimer = null;
     state.user = null;
     state.cache = {};
     state.currentQr = null;
@@ -2501,6 +2581,10 @@
     }
     if (action === "open-session") await openSession(id);
     if (action === "close-session") await closeSession(id);
+    if (action === "confirm-break-return") openBreakReturnForm(id);
+    if (action === "read-notification") await markNotificationRead(id);
+    if (action === "read-all-notifications") await markAllNotificationsRead();
+    if (action === "refresh-page") await navigate(state.page);
     if (action === "finalize-session") openFinalizeForm(id);
     if (action === "correct-attendance") {
       const record = state.currentSession?.records.find((item) => Number(item.id) === Number(id));
