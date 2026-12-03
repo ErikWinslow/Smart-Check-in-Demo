@@ -291,6 +291,8 @@ The Admin workspace also includes a **Team Accounts** CRUD with a strict Admin /
 
 The Admin workspace includes a live **Attendance History** screen backed by `room_attendance`. Admin can review the latest 1,000 real check-ins, search and filter by role/status, create a manual record when in-person attendance is verified but a QR scan was missed, correct the check-in time/status/room, and delete an erroneous or suspicious check-in. Every manual operation requires a reason and is written to the immutable Audit Log. The history covers Student, Lecturer, Mentor, Intern and Staff attendance; it does not provide CRUD for those people's profiles or accounts.
 
+The same Admin page has a separate **Demo Records** mode containing 20 fictional people across Student, Lecturer, Mentor, Intern and Staff roles. Demo attendance supports create, read, update and delete for UI testing. Its changes persist in the current browser's localStorage only, can be reset to the original sample set, and never create or alter PostgreSQL rows. The Live Records and Demo Records modes are deliberately separated and clearly labelled.
+
 The existing Academy network allowlist blocks check-ins from IP addresses outside configured Academy ranges. A static QR code alone cannot prove physical presence, and this application does not infer a person's physical location from a scan. Admin should verify attendance with the responsible instructor before adding a manual record or removing a questionable one.
 
 ### Legacy attendance data
