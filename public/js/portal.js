@@ -1108,26 +1108,32 @@
   function renderMyAttendance() {
     const roomRecords = state.cache.myAttendance || [];
     const sessionRecords = state.cache.mySessionAttendance || [];
-    const rows = [
-      ...sessionRecords.map((record) => `<tr>
-        <td><span class="badge purple">SESSION</span></td>
-        <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode || "Academy session")}</small></td>
-        <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
-        <td>${statusBadge(record.status)}</td>
-        <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-        <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}</td>
-      </tr>`),
-      ...roomRecords.map((record) => `<tr>
-        <td><span class="badge neutral">ROOM</span></td>
-        <td><strong>${escapeHtml(record.roomName)}</strong><small class="cell-subtitle">${escapeHtml(record.roomCode)} · ${escapeHtml(record.location || "")}</small></td>
-        <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
-        <td>${statusBadge(record.status)}</td>
-        <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min late` : "On time"}</td>
-        <td>${escapeHtml(formatDate(record.expectedAt))}</td>
-      </tr>`),
-    ].sort((left, right) => right.localeCompare(left));
+    const entries = [
+      ...sessionRecords.map((record) => ({
+        sortAt: record.checkedInAt,
+        html: `<tr>
+          <td><span class="badge purple">SESSION</span></td>
+          <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode || "Academy session")}</small></td>
+          <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+          <td>${statusBadge(record.status)}</td>
+          <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
+          <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}</td>
+        </tr>`,
+      })),
+      ...roomRecords.map((record) => ({
+        sortAt: record.checkedInAt,
+        html: `<tr>
+          <td><span class="badge neutral">ROOM</span></td>
+          <td><strong>${escapeHtml(record.roomName)}</strong><small class="cell-subtitle">${escapeHtml(record.roomCode)} · ${escapeHtml(record.location || "")}</small></td>
+          <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+          <td>${statusBadge(record.status)}</td>
+          <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min late` : "On time"}</td>
+          <td>${escapeHtml(formatDate(record.expectedAt))}</td>
+        </tr>`,
+      })),
+    ].sort((left, right) => new Date(right.sortAt || 0).getTime() - new Date(left.sortAt || 0).getTime());
     return `${heading("My attendance", "Your personal attendance across permanent classroom QR and live session QR check-ins.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
-      ${table(["TYPE", "CLASSROOM / SESSION", "CHECKED IN", "STATUS", "TIME IN CLASS / LATENESS", "BREAK TIME / EXPECTED"], rows, "No classroom or live-session check-ins have been recorded for your account yet.")}`;
+      ${table(["TYPE", "CLASSROOM / SESSION", "CHECKED IN", "STATUS", "TIME IN CLASS / LATENESS", "BREAK TIME / EXPECTED"], entries.map((entry) => entry.html), "No classroom or live-session check-ins have been recorded for your account yet.")}`;
   }
 
   function renderNotifications() {
