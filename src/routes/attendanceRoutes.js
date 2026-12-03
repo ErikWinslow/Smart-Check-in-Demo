@@ -573,12 +573,20 @@ router.post("/room-check-in", requireRoles("student"), async (req, res) => {
     }
 
     const session = sessionResult.rows[0];
-    const attendanceStatus = Date.now() > new Date(session.startsAt).getTime() ? "Late" : "Present";
+    // The session roster is pre-created with "Not checked-in" rows.
+    // Only the first successful scan may fill the existing attendance record.
+    const attendanceStatus = "Present";
     const inserted = await client.query(
       `INSERT INTO attendance_records
          (session_id, student_id, status, checked_in_at, source, updated_by, updated_at)
        VALUES ($1, $2, $3, NOW(), 'QR', $4, NOW())
-       ON CONFLICT (session_id, student_id) DO NOTHING
+       ON CONFLICT (session_id, student_id) DO UPDATE
+         SET status = EXCLUDED.status,
+             checked_in_at = EXCLUDED.checked_in_at,
+             source = 'QR',
+             updated_by = EXCLUDED.updated_by,
+             updated_at = NOW()
+         WHERE attendance_records.checked_in_at IS NULL
        RETURNING id::int AS id, status, checked_in_at AS "checkedInAt"`,
       [session.id, session.studentId, attendanceStatus, req.user.id]
     );
