@@ -98,3 +98,34 @@ The Smart Check-In UI Sketch must include all new timed-break states in both dar
 - Return history showing QR and manual events; manual correction is auditable.
 
 Design totals after this extension: 37 pages and 122 editable frames. Approved break allowance plus grace is not deducted from the session attendance percentage; only late arrival and overrun are. The 50% At Risk threshold remains in the future Command Center analytics scope.
+
+
+---
+
+## Product direction update — December 3, 2026
+
+This update supersedes the original three-role / rotating-session-QR scope above for the active application workflow.
+
+### Active roles
+
+- **Admin** — create classrooms, generate or reissue each classroom's permanent QR code, and print the poster. No attendance oversight or account administration.
+- **Administration** — read-only attendance and punctuality overview for Staff, Lecturer, Mentor, Intern and Student; can also scan QR and review their own attendance.
+- **Staff, Lecturer, Mentor, Intern and Student** — scan the classroom QR with their own account and view only their own check-in history.
+
+### Permanent classroom QR
+
+- A QR token identifies a classroom and does not rotate.
+- Only the SHA-256 token hash is stored.
+- Reissuing a room QR revokes the previous poster.
+- A user can record one check-in per room per Academy day.
+- The room's expected daily arrival time determines Present vs Late. It defaults to 09:00 Asia/Yerevan time and is configurable per room.
+- The active scanner endpoint is `POST /api/room-attendance/check-in`; personal history is `GET /api/room-attendance/mine`.
+- Administration reads the 30-day role-based report from `GET /api/performance/overview`.
+
+### Timed breaks
+
+Timed Break & Return is removed from the active website UI and scheduler. Existing timed-break database tables and historical data are retained. The concept is documented separately in [UI_SKETCH.md](UI_SKETCH.md) and is not part of the current room QR attendance flow.
+
+### Validation boundary
+
+The GitHub branch is updated with syntax and unit-test changes. Full PostgreSQL and device-camera acceptance tests still need to run in a configured local environment. The new room-based model records successful check-ins and lateness; without a timetable or expected roster it cannot infer absences from a missing scan.
