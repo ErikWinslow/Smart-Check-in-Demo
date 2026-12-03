@@ -191,9 +191,11 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | Print the classroom QR poster | Yes | No | No |
 | Scan a classroom QR | No | Yes | Yes |
 | View own attendance history | No | Yes | Yes |
-| View Academy-wide attendance by role | No | Yes | No |
-| Review other users' punctuality | No | Yes | No |
-| Edit another user's attendance | No | No | No |
+| View individual room-attendance records | Yes | Yes (latest 250) | No |
+| Review punctuality analytics by role | No | Yes | No |
+| Manually create a missed attendance record | Yes | No | No |
+| Correct another user's attendance record | Yes | No | No |
+| Delete an erroneous / suspicious attendance record | Yes | No | No |
 | Manage Student / Intern / Lecturer / Mentor profiles or accounts | No | No | No |
 | Manage Admin / Administration / Staff accounts | Yes | No | No |
 | Edit own profile and appearance | Yes | Yes | Yes |
@@ -247,6 +249,21 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 
 This API is protected by an Admin-only role check. It never returns Student, Intern, Lecturer or Mentor accounts. Passwords are hashed with bcrypt. The final active Admin cannot be demoted, deactivated or deleted. When an account already owns attendance history, deletion is blocked and the account can instead be marked Inactive.
 
+### Admin attendance history
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/admin/attendance` | Admin: list up to 1,000 latest room-attendance records |
+| GET | `/api/admin/attendance/:id` | Admin: read one attendance record |
+| GET | `/api/admin/attendance/options` | Admin: load active people and classrooms for manual entries |
+| POST | `/api/admin/attendance` | Admin: manually create a missed check-in |
+| PATCH | `/api/admin/attendance/:id` | Admin: correct room, check-in time or status |
+| DELETE | `/api/admin/attendance/:id` | Admin: delete an erroneous or suspicious attendance record |
+
+This API is Admin-only. Manual creation requires an active account belonging to Student, Lecturer, Mentor, Intern or Staff, an active classroom, a check-in time and a reason. Corrections and deletions also require a reason. Every manual create, correction and deletion writes the full before/after context into the append-only audit log; deleted attendance data remains represented in that audit event. Records edited by Admin are marked `Manual`. The user's identity cannot be changed through attendance editing.
+
+The server derives the Academy date and expected arrival using `Asia/Yerevan`. Attendance status is calculated automatically from the room's expected arrival time unless Admin deliberately selects a Present/Late override. A person can have only one record per classroom per Academy date; duplicate manual creation is rejected and the existing record can be corrected instead.
+
 ### Room QR attendance and performance
 
 | Method | Endpoint | Purpose |
@@ -260,7 +277,7 @@ This API is protected by an Admin-only role check. It never returns Student, Int
 | GET | `/api/room-attendance/mine` | Read the current user's personal attendance history |
 | GET | `/api/performance/overview` | Administration: read role-based attendance and lateness totals |
 
-Admin's classroom CRUD manages room records. The separate Team Accounts CRUD manages only Admin, Administration and Staff accounts; Student, Intern, Lecturer and Mentor remain outside Admin account management. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
+Admin's classroom CRUD manages room records. The separate Team Accounts CRUD manages only Admin, Administration and Staff accounts; Student, Intern, Lecturer and Mentor remain outside Admin account management. The Attendance History CRUD manages their check-in records only, not their identity/profile data. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
 
 A classroom has one active printable QR code. The QR token is stored as a hash; the raw token is returned only when a new QR is generated. Replacing the code deactivates the previous token, so the old poster must be removed.
 
@@ -272,7 +289,9 @@ The Administration dashboard reports check-ins and punctuality for the last 30 d
 
 The Admin workspace also includes a **Team Accounts** CRUD with a strict Admin / Administration / Staff role allowlist. It supports create, read, update and delete operations, password hashing, append-only audit events and protection for the last active Admin. Accounts with attendance history cannot be hard-deleted; they must be deactivated instead.
 
-The Admin workspace also includes an **Attendance History** preview with fictional Student, Lecturer, Mentor, Intern and Staff check-ins, including Present and Late examples. This screen is static mock data for interface review only: it does not call attendance APIs, create database rows or represent real Academy attendance.
+The Admin workspace includes a live **Attendance History** screen backed by `room_attendance`. Admin can review the latest 1,000 real check-ins, search and filter by role/status, create a manual record when in-person attendance is verified but a QR scan was missed, correct the check-in time/status/room, and delete an erroneous or suspicious check-in. Every manual operation requires a reason and is written to the immutable Audit Log. The history covers Student, Lecturer, Mentor, Intern and Staff attendance; it does not provide CRUD for those people's profiles or accounts.
+
+The existing Academy network allowlist blocks check-ins from IP addresses outside configured Academy ranges. A static QR code alone cannot prove physical presence, and this application does not infer a person's physical location from a scan. Admin should verify attendance with the responsible instructor before adding a manual record or removing a questionable one.
 
 ### Legacy attendance data
 
