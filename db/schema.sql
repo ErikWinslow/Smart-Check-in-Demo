@@ -163,6 +163,19 @@ ALTER TABLE attendance_sessions ADD COLUMN IF NOT EXISTS finalized_at TIMESTAMPT
 ALTER TABLE attendance_sessions
   ADD COLUMN IF NOT EXISTS break_duration_minutes SMALLINT NOT NULL DEFAULT 10,
   ADD COLUMN IF NOT EXISTS break_grace_minutes SMALLINT NOT NULL DEFAULT 2;
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'attendance_sessions_break_duration_check') THEN
+    ALTER TABLE attendance_sessions
+      ADD CONSTRAINT attendance_sessions_break_duration_check
+      CHECK (break_duration_minutes BETWEEN 1 AND 60);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'attendance_sessions_break_grace_check') THEN
+    ALTER TABLE attendance_sessions
+      ADD CONSTRAINT attendance_sessions_break_grace_check
+      CHECK (break_grace_minutes BETWEEN 0 AND 15);
+  END IF;
+END $;
 
 CREATE INDEX IF NOT EXISTS attendance_sessions_group_date_index
   ON attendance_sessions (group_id, starts_at DESC);
