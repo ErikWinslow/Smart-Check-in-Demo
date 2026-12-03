@@ -377,7 +377,8 @@ router.post("/sessions/:id/start", requirePermission(
     await client.query("BEGIN");
     const result = await client.query(
       `SELECT sessions.id::int AS id, sessions.title, sessions.status,
-              sessions.ends_at AS "endsAt", groups.lecturer_id::int AS "assignedLecturerId",
+              sessions.group_id::int AS "groupId", sessions.ends_at AS "endsAt",
+              groups.lecturer_id::int AS "assignedLecturerId",
               groups.group_code AS "groupCode"
        FROM attendance_sessions AS sessions
        JOIN groups ON groups.id = sessions.group_id
@@ -423,13 +424,19 @@ router.post("/sessions/:id/start", requirePermission(
     await client.query(
       `INSERT INTO audit_events
          (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'attendance_session', $2, 'session.started', $3::jsonb, 'Lecturer or Staff started the QR check-in session.')`,
+       VALUES ($1, 'attendance_session', $2, 'session.started', $3::jsonb, 'An authorized Lecturer, TA or Admin started the session.')`,
       [req.user.id, sessionId, JSON.stringify(updated.rows[0])]
     );
     await client.query("COMMIT");
     res.status(200).json({ message: "Session is live. QR check-in is enabled.", session: updated.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
+    if (error.code === "23505" && error.constraint === "attendance_sessions_one_live_per_group_unique") {
+      return res.status(409).json({
+        code: "GROUP_SESSION_ALREADY_LIVE",
+        message: "This group already has an active session. Close it before starting another one.",
+      });
+    }
     console.error("Attendance session start failed:", error.message);
     res.status(500).json({ message: "Could not start the attendance session." });
   } finally {
@@ -891,10 +898,9 @@ router.patch("/records/:id", requirePermission(
     }
 
     const current = currentResult.rows[0];
-    if (req.user.role === "lecturer" &&
-      Number(current.assignedLecturerId) !== Number(req.user.lecturerId)) {
+    if (!(await canManageSession(req.user, current))) {
       await client.query("ROLLBACK");
-      return res.status(403).json({ message: "You can correct attendance only for your assigned groups." });
+      return res.status(403).json({ message: "You can correct attendance only for sessions you are authorized to manage." });
     }
 
     if (!["Present", "Late"].includes(status)) {
@@ -967,8 +973,8 @@ router.post("/sessions/:id/close", requirePermission(
     await client.query("BEGIN");
 
     const scopeResult = await client.query(
-      `SELECT sessions.id::int AS id, sessions.status,
-              groups.lecturer_id::int AS "assignedLecturerId"
+      `SELECT sessions.id::int AS id, sessions.group_id::int AS "groupId",
+              sessions.status, groups.lecturer_id::int AS "assignedLecturerId"
        FROM attendance_sessions AS sessions
        JOIN groups ON groups.id = sessions.group_id
        WHERE sessions.id = $1
