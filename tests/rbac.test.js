@@ -11,92 +11,73 @@ function responseMock() {
   return {
     statusCode: null,
     body: null,
-    status(code) {
-      this.statusCode = code;
-      return this;
-    },
-    json(body) {
-      this.body = body;
-      return this;
-    },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
   };
 }
 
-test("role matrix gives staff Academy-wide management permissions", () => {
-  assert.ok(ROLE_PERMISSIONS.staff.includes("students:write"));
-  assert.ok(ROLE_PERMISSIONS.staff.includes("lecturers:write"));
-  assert.ok(ROLE_PERMISSIONS.staff.includes("attendance:write:all"));
-  assert.ok(ROLE_PERMISSIONS.staff.includes("users:manage"));
-  assert.ok(ROLE_PERMISSIONS.staff.includes("audit:read"));
-  assert.ok(ROLE_PERMISSIONS.staff.includes("analytics:read"));
-  assert.ok(!ROLE_PERMISSIONS.lecturer.includes("analytics:read"));
-  assert.ok(!ROLE_PERMISSIONS.student.includes("analytics:read"));
+test("Admin can manage room QR codes but cannot browse Academy performance", () => {
+  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:read"));
+  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("students:write"));
 });
 
-test("lecturers can correct attendance only in their assigned scope", () => {
-  assert.ok(ROLE_PERMISSIONS.lecturer.includes("attendance:write:assigned"));
-  assert.ok(ROLE_PERMISSIONS.lecturer.includes("groups:read:assigned"));
-  assert.ok(!ROLE_PERMISSIONS.lecturer.includes("students:write"));
-  assert.ok(!ROLE_PERMISSIONS.lecturer.includes("users:manage"));
+test("Administration has read-only Academy performance access and personal check-in", () => {
+  assert.ok(ROLE_PERMISSIONS.administration.includes("performance:read:all"));
+  assert.ok(ROLE_PERMISSIONS.administration.includes("attendance:read:all"));
+  assert.ok(ROLE_PERMISSIONS.administration.includes("room-checkin:create:own"));
+  assert.ok(!ROLE_PERMISSIONS.administration.includes("rooms:write"));
+  assert.ok(!ROLE_PERMISSIONS.administration.includes("attendance:write:all"));
 });
 
-test("students receive only personal attendance and profile permissions", () => {
-  assert.ok(ROLE_PERMISSIONS.student.includes("attendance:read:own"));
-  assert.ok(ROLE_PERMISSIONS.student.includes("checkin:create:own"));
-  assert.ok(ROLE_PERMISSIONS.student.includes("profile:update:own"));
-  assert.ok(!ROLE_PERMISSIONS.student.includes("attendance:write:all"));
-  assert.ok(!ROLE_PERMISSIONS.student.includes("students:write"));
-});
+for (const role of ["staff", "lecturer", "mentor", "intern", "student"]) {
+  test(`${role} can scan a room QR and view only own attendance`, () => {
+    assert.ok(ROLE_PERMISSIONS[role].includes("room-checkin:create:own"));
+    assert.ok(ROLE_PERMISSIONS[role].includes("attendance:read:own"));
+    assert.ok(!ROLE_PERMISSIONS[role].includes("attendance:read:all"));
+    assert.ok(!ROLE_PERMISSIONS[role].includes("rooms:write"));
+  });
+}
 
-test("requirePermission allows a matching staff permission", () => {
+test("requirePermission permits a matching room permission", () => {
   const res = responseMock();
   let nextCalled = false;
-
-  requirePermission("students:write")(
-    { user: { role: "staff" } },
-    res,
-    () => { nextCalled = true; }
-  );
-
+  requirePermission("rooms:write")({ user: { role: "admin" } }, res, () => { nextCalled = true; });
   assert.equal(nextCalled, true);
   assert.equal(res.statusCode, null);
 });
 
-test("requirePermission rejects a student trying to modify attendance", () => {
+test("requirePermission rejects a Student trying to read all attendance", () => {
   const res = responseMock();
   let nextCalled = false;
-
-  requirePermission("attendance:write:all", "attendance:write:assigned")(
+  requirePermission("attendance:read:all")(
     { user: { role: "student" } },
     res,
     () => { nextCalled = true; }
   );
-
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 403);
-  assert.equal(res.body.message, "You do not have permission to perform this action.");
 });
 
 test("requirePermission rejects unauthenticated requests", () => {
   const res = responseMock();
-
-  requirePermission("students:read")({}, res, () => assert.fail("next must not run"));
-
+  requirePermission("rooms:read")({}, res, () => assert.fail("next must not run"));
   assert.equal(res.statusCode, 401);
 });
 
-test("publicUser omits password data and returns the account role", () => {
+test("publicUser omits password data and retains the new role", () => {
   const user = publicUser({
-    id: 4,
-    email: "student@academy.edu",
-    role: "student",
-    fullName: "Sample Student",
+    id: 7,
+    email: "administration@academy.edu",
+    role: "administration",
+    fullName: "Academy Administration",
     status: "Active",
     password_hash: "must-never-be-exposed",
   });
-
-  assert.equal(user.id, 4);
-  assert.equal(user.role, "student");
+  assert.equal(user.id, 7);
+  assert.equal(user.role, "administration");
   assert.equal(user.status, "Active");
   assert.equal("password_hash" in user, false);
 });
