@@ -28,6 +28,7 @@
     qrRosterTimer: null,
     qrEventsSource: null,
     qrCountdownTimer: null,
+    breakPollTimer: null,
     scannerStream: null,
     scanFrameId: null,
     scanLastAt: 0,
@@ -303,7 +304,8 @@
     const styles = {
       Active: "success", Present: "success", Closed: "neutral", Finalized: "success", Scheduled: "warning",
       Live: "success", Late: "warning", Absent: "danger", Excused: "info",
-      "In class": "success", "On break": "warning",
+      "In class": "success", "On break": "warning", "Return due": "warning",
+      Overdue: "danger", "Return unconfirmed": "danger",
       Inactive: "danger", "Not checked-in": "neutral", "QR active": "success", "Not generated": "neutral",
     };
     return `<span class="badge ${styles[status] || "purple"}">${escapeHtml(status || "—")}</span>`;
@@ -1104,17 +1106,87 @@
   }
 
   function renderMyAttendance() {
-    const records = state.cache.myAttendance || [];
-    const rows = records.map((record) => `<tr>
-      <td>${escapeHtml(formatCalendarDate(record.attendanceDate))}</td>
-      <td><strong>${escapeHtml(record.roomName)}</strong><small class="cell-subtitle">${escapeHtml(record.roomCode)} · ${escapeHtml(record.location || "")}</small></td>
-      <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
-      <td>${escapeHtml(formatDate(record.expectedAt))}</td>
-      <td>${statusBadge(record.status)}</td>
-      <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min` : "—"}</td>
-    </tr>`);
-    return `${heading("My attendance", "Your own check-in history for classrooms and recorded arrival times.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
-      ${table(["DATE", "CLASSROOM", "CHECKED IN", "EXPECTED", "STATUS", "LATE BY"], rows, "No classroom check-ins have been recorded for your account yet.")}`;
+    const roomRecords = state.cache.myAttendance || [];
+    const sessionRecords = state.cache.mySessionAttendance || [];
+    const rows = [
+      ...sessionRecords.map((record) => `<tr>
+        <td><span class="badge purple">SESSION</span></td>
+        <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode || "Academy session")}</small></td>
+        <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+        <td>${statusBadge(record.status)}</td>
+        <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
+        <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}</td>
+      </tr>`),
+      ...roomRecords.map((record) => `<tr>
+        <td><span class="badge neutral">ROOM</span></td>
+        <td><strong>${escapeHtml(record.roomName)}</strong><small class="cell-subtitle">${escapeHtml(record.roomCode)} · ${escapeHtml(record.location || "")}</small></td>
+        <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+        <td>${statusBadge(record.status)}</td>
+        <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min late` : "On time"}</td>
+        <td>${escapeHtml(formatDate(record.expectedAt))}</td>
+      </tr>`),
+    ].sort((left, right) => right.localeCompare(left));
+    return `${heading("My attendance", "Your personal attendance across permanent classroom QR and live session QR check-ins.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
+      ${table(["TYPE", "CLASSROOM / SESSION", "CHECKED IN", "STATUS", "TIME IN CLASS / LATENESS", "BREAK TIME / EXPECTED"], rows, "No classroom or live-session check-ins have been recorded for your account yet.")}`;
+  }
+
+  function renderNotifications() {
+    const data = state.cache.notificationsData || { notifications: [], unreadCount: 0 };
+    const notifications = data.notifications || [];
+    const activeBreaks = state.cache.activeBreaks || [];
+    const currentBreak = activeBreaks.find((item) => !item.endedAt);
+    const rows = notifications.map((item) => `<article class="notification-card ${item.readAt ? "" : "is-unread"}">
+      <div class="notification-card-copy">
+        <div class="notification-card-meta"><span class="eyebrow">${escapeHtml(String(item.notificationType || "NOTICE").replaceAll("_", " ").toUpperCase())}</span>${item.readAt ? "" : '<span class="badge purple">NEW</span>'}</div>
+        <strong>${escapeHtml(item.title)}</strong>
+        <p class="muted small">${escapeHtml(item.body)}</p>
+        <small class="muted tiny">${escapeHtml(formatDate(item.createdAt))}</small>
+      </div>
+      ${item.readAt ? '<span class="badge neutral">Read</span>' : `<button class="btn btn-secondary btn-sm" data-action="read-notification" data-id="${item.id}">Mark read</button>`}
+    </article>`).join("");
+    const activeBreakPanel = currentBreak
+      ? `<section class="card active-break-card">
+          <div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">${escapeHtml(currentBreak.sessionTitle)}</h2></div>${statusBadge(currentBreak.status)}</div>
+          <p class="muted small">Group ${escapeHtml(currentBreak.groupCode)} · Started ${escapeHtml(formatDate(currentBreak.startedAt))}</p>
+          <div class="active-break-deadline"><span>Expected return</span><strong>${escapeHtml(formatDate(currentBreak.expectedReturnAt))}</strong></div>
+          <p class="muted tiny">Return to class and scan the same live session QR to confirm your return.</p>
+        </section>`
+      : `<section class="card active-break-card"><div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">No active break</h2></div>${statusBadge("In class")}</div><p class="muted small">When you scan a live session QR to start a break, its countdown and return reminders will appear here.</p></section>`;
+    const readAll = Number(data.unreadCount) > 0
+      ? '<button class="btn btn-secondary" data-action="read-all-notifications">Mark all as read</button>'
+      : "";
+    return `${heading("Notifications", "Personal break reminders and attendance notices for your account.", readAll)}
+      ${activeBreakPanel}
+      <section class="section">
+        <div class="section-head"><div><h2 class="h2">Notification history</h2><p class="muted small">${Number(data.unreadCount) || 0} unread · Latest 50 notices</p></div><button class="btn btn-ghost btn-sm" data-action="refresh-page">Refresh</button></div>
+        <div class="notification-list">${rows || emptyState("You're all caught up", "New break reminders and return notices will appear here.")}</div>
+      </section>`;
+  }
+
+  function renderBreakMonitor() {
+    const breaks = state.cache.activeBreaks || [];
+    const overdue = breaks.filter((item) => item.status === "Overdue").length;
+    const returnDue = breaks.filter((item) => item.status === "Return due").length;
+    const admin = state.user.role === "admin";
+    const rows = breaks.map((item) => `<tr>
+      <td><strong>${escapeHtml(item.studentName)}</strong><small class="cell-subtitle">${escapeHtml(item.groupCode)}</small></td>
+      <td>${escapeHtml(item.sessionTitle)}</td>
+      <td>${escapeHtml(formatDate(item.startedAt))}</td>
+      <td>${escapeHtml(formatDate(item.expectedReturnAt))}</td>
+      <td>${statusBadge(item.status)}</td>
+      <td>${item.status === "Overdue" ? escapeHtml(formatDuration(item.overdueSeconds)) : "—"}</td>
+      <td>${admin ? `<button class="btn btn-secondary btn-sm" data-action="confirm-break-return" data-id="${item.breakId}">Confirm return</button>` : '<span class="muted small">Read only</span>'}</td>
+    </tr>`).join("");
+    return `${heading("Break monitor", admin ? "Review active breaks and confirm a Student return when attendance has been verified." : "Read-only view of active breaks in your assigned groups.")}
+      <div class="grid stats-grid">
+        ${statCard("Break records", breaks.length, "clock", "Active or awaiting return confirmation")}
+        ${statCard("Return due", returnDue, "alert", "Deadline reached", "warning")}
+        ${statCard("Overdue", overdue, "alert", "Past grace period", "danger")}
+      </div>
+      <section class="card">
+        <div class="card-title-row"><div><h2 class="h2">Live Student breaks</h2><p class="muted small">Admin and Administration see Academy-wide records; Lecturers see assigned groups only.</p></div><button class="btn btn-ghost btn-sm" data-action="refresh-page">Refresh</button></div>
+        ${table(["STUDENT", "SESSION", "STARTED", "EXPECTED RETURN", "STATUS", "OVERDUE BY", "ACTION"], rows, "No active or unconfirmed Student breaks.") }
+      </section>`;
   }
 
   function renderRooms() {
@@ -1389,6 +1461,8 @@
       case "team-accounts": return renderTeamAccounts();
       case "performance": return renderPerformance();
       case "my-attendance": return renderMyAttendance();
+      case "notifications": return renderNotifications();
+      case "break-monitor": return renderBreakMonitor();
       case "attendance-history": return renderAttendanceHistory();
       case "management": return renderManagement();
       case "students": return renderStudents();
