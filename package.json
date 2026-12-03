@@ -9,7 +9,8 @@
     "db:setup": "node scripts/setupDatabase.js",
     "staff:create": "node scripts/createStaffAccount.js",
     "test": "node --test",
-    "account:create": "node scripts/createStaffAccount.js"
+    "account:create": "node scripts/createStaffAccount.js",
+    "account:link": "node scripts/createLinkedAccount.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
