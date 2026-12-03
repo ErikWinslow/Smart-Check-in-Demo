@@ -30,9 +30,15 @@ test("Admin can manage classrooms, academic records and existing sessions but ca
     assert.ok(ROLE_PERMISSIONS.admin.includes(permission), `Admin must receive ${permission}`);
   }
   assert.ok(!ROLE_PERMISSIONS.admin.includes("sessions:create:assigned"));
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+  assert.ok(ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("users:manage"));
+});
+
+test("Every active role has permission to scan the permanent classroom QR", () => {
+  for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+    assert.ok(ROLE_PERMISSIONS[role].includes("room-checkin:create:own"), `${role} must be allowed to scan a classroom QR`);
+  }
 });
 
 test("Only Admin can write classroom records", () => {
