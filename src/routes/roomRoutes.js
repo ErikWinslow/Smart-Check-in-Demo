@@ -339,7 +339,7 @@ router.post("/:id/qr", requirePermission("rooms:write"), async (req, res) => {
         ? "The existing permanent classroom QR is ready to download or print again."
         : "Permanent classroom QR generated. Print and place it in the matching room.",
       room,
-      qr: { token, generatedAt: currentQr?.created_at || new Date().toISOString() },
+      qr: { token, generatedAt: qrAlreadyStable ? currentQr.created_at : new Date().toISOString() },
     });
   } catch (error) {
     await client.query("ROLLBACK");
