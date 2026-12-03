@@ -24,9 +24,6 @@ const reportRoutes = require("./src/routes/reportRoutes");
 const auditRoutes = require("./src/routes/auditRoutes");
 const analyticsRoutes = require("./src/routes/analyticsRoutes");
 const courseRoutes = require("./src/routes/courseRoutes");
-const breakRoutes = require("./src/routes/breakRoutes");
-const notificationRoutes = require("./src/routes/notificationRoutes");
-const { startBreakNotificationScheduler } = require("./src/utils/breakNotificationScheduler");
 const { requireAuth } = require("./src/middleware/auth");
 
 const app = express();
@@ -108,8 +105,6 @@ app.use("/api/performance", requireAuth, performanceRoutes);
 app.use("/api/reports", requireAuth, reportRoutes);
 app.use("/api/audit", requireAuth, auditRoutes);
 app.use("/api/analytics", requireAuth, analyticsRoutes);
-app.use("/api/notifications", requireAuth, notificationRoutes);
-app.use("/api", requireAuth, breakRoutes);
 
 // Serve the application and uploaded profile images.
 app.use(express.static(path.join(__dirname, "public")));
@@ -129,7 +124,6 @@ app.use((error, _req, res, _next) => {
 
 async function startServer() {
   await pool.query("SELECT 1");
-  startBreakNotificationScheduler();
 
   app.listen(PORT, "0.0.0.0" , () => {
     console.log(`Smart Check-In is running: http://localhost:${PORT}`);
