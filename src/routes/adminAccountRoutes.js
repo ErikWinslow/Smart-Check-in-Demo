@@ -4,7 +4,7 @@ const pool = require("../db/pool");
 const { requireAuth, requireRoles } = require("../middleware/auth");
 
 const router = express.Router();
-const MANAGEABLE_ROLES = ["admin", "administration", "staff"];
+const MANAGEABLE_ROLES = ["admin", "administration", "staff", "mentor"];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.use(requireAuth, requireRoles("admin"));
@@ -33,7 +33,7 @@ function validateIdentity(body) {
     return { error: "Enter a valid email address." };
   }
   if (!MANAGEABLE_ROLES.includes(role)) {
-    return { error: "Only Admin, Administration and Staff accounts can be managed here." };
+    return { error: "Only Admin, Administration, Staff and TA / Mentor accounts can be managed here." };
   }
 
   return { fullName, email, role };
@@ -53,7 +53,7 @@ router.get("/", async (_req, res) => {
               created_at AS "createdAt", updated_at AS "updatedAt"
        FROM app_users
        WHERE role = ANY($1::varchar[])
-       ORDER BY CASE role WHEN 'admin' THEN 1 WHEN 'administration' THEN 2 ELSE 3 END,
+       ORDER BY CASE role WHEN 'admin' THEN 1 WHEN 'administration' THEN 2 WHEN 'staff' THEN 3 ELSE 4 END,
                 LOWER(full_name)`,
       [MANAGEABLE_ROLES]
     );
@@ -155,7 +155,7 @@ router.patch("/:id", async (req, res) => {
   }
   if (changes.role !== undefined &&
       (typeof changes.role !== "string" || !MANAGEABLE_ROLES.includes(changes.role.trim().toLowerCase()))) {
-    return res.status(400).json({ message: "Only Admin, Administration and Staff roles can be assigned here." });
+    return res.status(400).json({ message: "Only Admin, Administration, Staff and TA / Mentor roles can be assigned here." });
   }
   if (id === req.user.id &&
       ((changes.role !== undefined && changes.role.trim().toLowerCase() !== "admin") || changes.status === "Inactive")) {
