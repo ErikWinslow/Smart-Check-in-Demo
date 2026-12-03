@@ -266,7 +266,8 @@ The previous rotating session QR and timed-break schema are retained in PostgreS
 │   └── uploads/avatars/
 ├── scripts/
 │   ├── setupDatabase.js
-│   └── createStaffAccount.js
+│   ├── createStaffAccount.js
+│   └── createLinkedAccount.js
 ├── src/
 │   ├── db/pool.js
 │   ├── middleware/auth.js
@@ -274,6 +275,7 @@ The previous rotating session QR and timed-break schema are retained in PostgreS
 │   └── utils/
 │       ├── databaseErrors.js
 │       ├── qrTokens.js
+│       ├── roomQrTokens.js
 │       └── networkAccess.js
 ├── tests/
 │   ├── rbac.test.js
@@ -283,11 +285,6 @@ The previous rotating session QR and timed-break schema are retained in PostgreS
 └── package.json
 ```
 
-## UI Sketch
-
-The active website contains a separate **UI Sketch** section for concepts that are not yet part of the live attendance workflow. The first concept is **Break & Return**: scan to start a break, countdown and reminder, return to the classroom, then scan to confirm return. It is explicitly design-only and does not trigger timers, attendance transitions or notifications in the live product.
-
-Future design ideas should be added to the UI Sketch section before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; this branch contains the in-app UI Sketch area and its concept description.
 ## UI Sketch
 
 The active website has a separate **UI Sketch** section for concepts that are not yet part of the live attendance workflow. The first concept is **Break & Return**:
