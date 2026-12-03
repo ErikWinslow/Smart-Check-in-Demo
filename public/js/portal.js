@@ -485,11 +485,9 @@
       <td>${escapeHtml(formatDate(record.startsAt))}</td>
       <td>${statusBadge(record.status)}</td>
       <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
-      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
-      <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
+      <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
     </tr>`);
-    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE"], rows, "Your attendance history will appear here after your first session.");
+    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "CHECKED IN"], rows, "Your attendance history will appear here after your first session.");
   }
 
   function renderSession() {
@@ -1121,6 +1119,37 @@
         </section>`;
     }
 
+    if (state.user.role === "student") {
+      const records = state.cache.myAttendance || [];
+      const latest = records[0];
+      return `${heading("Your class attendance", "Scan the permanent classroom QR during an active session.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
+        <div class="grid stats-grid">
+          ${statCard("Sessions", records.length, "calendar", "Recorded for your account")}
+          ${statCard("Present", records.filter((item) => item.status === "Present").length, "check", "Checked in", "success")}
+          ${statCard("Late", records.filter((item) => item.status === "Late").length, "clock", "Late arrivals", "warning")}
+          ${statCard("Group", latest?.groupCode || state.user.groupCode || "—", "users", "Your assigned group")}
+        </div>
+        <section class="card section"><div class="card-title-row"><h2 class="h2">Recent sessions</h2><button class="btn btn-ghost btn-sm" data-page="my-attendance">View history</button></div>
+          ${records.slice(0,5).map((item) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(item.title)}</strong><div class="muted tiny">${escapeHtml(item.groupCode)} · ${escapeHtml(formatDate(item.startsAt))}</div></div>${statusBadge(item.status)}</div>`).join("") || '<p class="muted small">No session attendance has been recorded yet.</p>'}
+        </section>`;
+    }
+
+    if (["lecturer", "mentor"].includes(state.user.role)) {
+      const groups = state.cache.groups || [];
+      const sessions = state.cache.sessions || [];
+      const live = sessions.filter((item) => item.status === "Live");
+      return `${heading("Teaching workspace", "Your assigned groups and class sessions.", `<button class="btn btn-primary" data-page="sessions">Open sessions</button>`)}
+        <div class="grid stats-grid">
+          ${statCard("Assigned groups", groups.length, "users", "Groups you can teach")}
+          ${statCard("Sessions", sessions.length, "calendar", "Your session history")}
+          ${statCard("Live now", live.length, "activity", "Active sessions", live.length ? "success" : "neutral")}
+          ${statCard("Upcoming", sessions.filter((item) => item.status === "Scheduled").length, "clock", "Scheduled sessions")}
+        </div>
+        <section class="card section"><div class="card-title-row"><h2 class="h2">My groups</h2><button class="btn btn-ghost btn-sm" data-page="groups">View groups</button></div>
+          ${groups.slice(0,6).map((group) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(group.groupId)}</strong><div class="muted tiny">${escapeHtml(group.program)} · ${escapeHtml(group.studentCount)} students</div></div><span class="badge purple">${escapeHtml(group.status)}</span></div>`).join("") || '<p class="muted small">No groups have been assigned to this account.</p>'}
+        </section>`;
+    }
+
     const records = state.cache.myAttendance || [];
     const onTime = records.filter((record) => record.status === "Present").length;
     const late = records.filter((record) => record.status === "Late").length;
@@ -1490,6 +1519,16 @@
         state.cache.rooms = data.rooms || [];
       } else if (user.role === "administration") {
         state.cache.performance = await api("/api/performance/overview");
+      } else if (user.role === "student") {
+        const data = await api("/api/attendance/mine");
+        state.cache.myAttendance = data.records || [];
+      } else if (["lecturer", "mentor"].includes(user.role)) {
+        const [groups, sessions] = await Promise.all([
+          api("/api/groups"),
+          api("/api/attendance/sessions"),
+        ]);
+        state.cache.groups = groups;
+        state.cache.sessions = sessions;
       } else {
         const data = await api("/api/room-attendance/mine");
         state.cache.myAttendance = data.records || [];
