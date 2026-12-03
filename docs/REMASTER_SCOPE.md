@@ -129,3 +129,28 @@ Timed Break & Return is removed from the active website UI and scheduler. Existi
 ### Validation boundary
 
 The GitHub branch is updated with syntax and unit-test changes. Full PostgreSQL and device-camera acceptance tests still need to run in a configured local environment. The new room-based model records successful check-ins and lateness; without a timetable or expected roster it cannot infer absences from a missing scan.
+
+## Product direction update — December 4, 2026
+
+This update supersedes the December 3 role boundary for administrative access.
+
+### Active server permissions
+
+- **Admin** — full CRUD for the existing administrative resources: classrooms, Students, Groups, Courses and Lecturers; Admin / Administration / Staff team accounts; Student / Lecturer login provisioning; all-record attendance operations; and attendance-session creation, start, close, review and QR display.
+- **Administration** — read-only role-based attendance and punctuality reporting, plus personal room check-in and personal attendance history.
+- **Staff** — personal room check-in and personal attendance history only. No session management, group management or participant CRUD.
+- **Lecturer, Mentor, Intern and Student** — personal room check-in and personal attendance history only. No QR creation or session management.
+
+The server permission matrix is authoritative. Frontend navigation must be derived from the same permissions but must never replace server checks.
+
+### QR/session migration boundary
+
+- The permanent classroom QR flow remains available for all seven roles and records one personal check-in per room and Academy day.
+- Admin alone may create and control attendance sessions and display their rotating session QR.
+- The legacy rotating-session scan endpoint is still Student-profile-specific and is not enabled by the current role matrix. Do not treat the room QR endpoint as a session QR endpoint.
+- The next QR/session implementation phase must make a session QR usable by the intended scanning roles while retaining Admin-only session creation/control. It must bind the authenticated account to an appropriate attendance record without granting session-management permissions.
+- The personal-attendance permission must never grant access to the global session list.
+
+### Verification status
+
+RBAC middleware and tests have been updated on feature/timed-break-notifications. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration, mobile-camera acceptance and the all-role session QR workflow remain to be verified in their dedicated phases.
