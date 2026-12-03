@@ -36,10 +36,19 @@ async function getSessionScope(sessionId) {
   return result.rows[0] || null;
 }
 
-function canManageSession(user, session) {
-  return user.role === "staff" ||
-    (user.role === "lecturer" &&
-      Number(user.lecturerId) === Number(session.assignedLecturerId));
+async function canManageSession(user, session) {
+  if (user.role === "admin") return true;
+  if (user.role === "lecturer") {
+    return Number(user.lecturerId) === Number(session.assignedLecturerId);
+  }
+  if (user.role === "mentor") {
+    const assignment = await pool.query(
+      "SELECT 1 FROM group_ta_assignments WHERE group_id = $1 AND mentor_user_id = $2",
+      [session.groupId, user.id]
+    );
+    return assignment.rowCount > 0;
+  }
+  return false;
 }
 
 router.get("/sessions/:id/events", requirePermission(
@@ -54,7 +63,7 @@ router.get("/sessions/:id/events", requirePermission(
   try {
     const session = await getSessionScope(sessionId);
     if (!session) return res.status(404).json({ message: "Attendance session not found." });
-    if (!canManageSession(req.user, session)) {
+    if (!(await canManageSession(req.user, session))) {
       return res.status(403).json({ message: "You cannot monitor attendance for this group." });
     }
     if (session.status !== "Live") {
@@ -214,6 +223,12 @@ router.get("/sessions", requirePermission(
   if (req.user.role === "lecturer") {
     scope = "WHERE groups.lecturer_id = $1";
     values.push(req.user.lecturerId);
+  } else if (req.user.role === "mentor") {
+    scope = `WHERE EXISTS (
+      SELECT 1 FROM group_ta_assignments AS ta
+      WHERE ta.group_id = groups.id AND ta.mentor_user_id = $1
+    )`;
+    values.push(req.user.id);
   } else if (req.user.role === "student") {
     scope = "WHERE groups.id = (SELECT group_id FROM students WHERE id = $1)";
     values.push(req.user.studentId);
@@ -258,8 +273,7 @@ router.get("/sessions", requirePermission(
 });
 
 router.post("/sessions", requirePermission(
-  "sessions:write:all",
-  "sessions:write:assigned"
+  "sessions:create:assigned"
 ), async (req, res) => {
   const { groupId, title, startsAt, endsAt, qrRotationSeconds = 30 } = req.body || {};
   const parsedGroupId = Number(groupId);
@@ -302,6 +316,16 @@ router.post("/sessions", requirePermission(
       await client.query("ROLLBACK");
       return res.status(403).json({ message: "You can create sessions only for your assigned groups." });
     }
+    if (req.user.role === "mentor") {
+      const assignment = await client.query(
+        "SELECT 1 FROM group_ta_assignments WHERE group_id = $1 AND mentor_user_id = $2",
+        [parsedGroupId, req.user.id]
+      );
+      if (assignment.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ message: "You can create sessions only for groups assigned to you as a TA." });
+      }
+    }
 
     const inserted = await client.query(
       `INSERT INTO attendance_sessions
@@ -340,8 +364,8 @@ router.post("/sessions", requirePermission(
 
 
 router.post("/sessions/:id/start", requirePermission(
-  "sessions:write:all",
-  "sessions:write:assigned"
+  "sessions:manage:all",
+  "sessions:manage:assigned"
 ), async (req, res) => {
   const sessionId = Number(req.params.id);
   if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
@@ -368,7 +392,7 @@ router.post("/sessions/:id/start", requirePermission(
     }
 
     const session = result.rows[0];
-    if (!canManageSession(req.user, session)) {
+    if (!(await canManageSession(req.user, session))) {
       await client.query("ROLLBACK");
       return res.status(403).json({ message: "You can start sessions only for your assigned groups." });
     }
@@ -414,8 +438,8 @@ router.post("/sessions/:id/start", requirePermission(
 });
 
 router.get("/sessions/:id/qr", requirePermission(
-  "sessions:write:all",
-  "sessions:write:assigned"
+  "sessions:manage:all",
+  "sessions:manage:assigned"
 ), async (req, res) => {
   const sessionId = Number(req.params.id);
   if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
@@ -425,7 +449,7 @@ router.get("/sessions/:id/qr", requirePermission(
   try {
     const session = await getSessionScope(sessionId);
     if (!session) return res.status(404).json({ message: "Attendance session not found." });
-    if (!canManageSession(req.user, session)) {
+    if (!(await canManageSession(req.user, session))) {
       return res.status(403).json({ message: "You cannot display a QR code for this group." });
     }
     if (session.status !== "Live" || new Date(session.endsAt).getTime() <= Date.now()) {
@@ -723,7 +747,7 @@ router.get("/sessions/:id/records", requirePermission(
     const session = await getSessionScope(sessionId);
     if (!session) return res.status(404).json({ message: "Attendance session not found." });
 
-    if (!canManageSession(req.user, session)) {
+    if (!(await canManageSession(req.user, session))) {
       return res.status(403).json({ message: "You cannot view attendance for this group." });
     }
 
@@ -929,8 +953,8 @@ router.patch("/records/:id", requirePermission(
 });
 
 router.post("/sessions/:id/close", requirePermission(
-  "sessions:write:all",
-  "sessions:write:assigned"
+  "sessions:manage:all",
+  "sessions:manage:assigned"
 ), async (req, res) => {
   const sessionId = Number(req.params.id);
   if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
@@ -958,10 +982,9 @@ router.post("/sessions/:id/close", requirePermission(
     }
 
     const current = scopeResult.rows[0];
-    if (req.user.role === "lecturer" &&
-      Number(current.assignedLecturerId) !== Number(req.user.lecturerId)) {
+    if (!(await canManageSession(req.user, current))) {
       await client.query("ROLLBACK");
-      return res.status(403).json({ message: "You can close only sessions for your assigned groups." });
+      return res.status(403).json({ message: "You can close only sessions you are authorized to manage." });
     }
     if (current.status === "Closed") {
       await client.query("ROLLBACK");
