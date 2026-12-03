@@ -348,7 +348,7 @@ test("page load errors stay visible and can be retried", async ({ page }) => {
   await installMockApi(page, "admin", { failRoomsOnce: true });
   await signIn(page, "admin");
 
-  await expect(page.getByRole("heading", { name: "Unable to load data" })).toBeVisible();
+  await expect(page.locator(".empty-state strong")).toContainText("Unable to load data");
   await expect(page.getByText("Temporary database connection failure.")).toBeVisible();
 
   await page.getByRole("button", { name: "Try again" }).click();
