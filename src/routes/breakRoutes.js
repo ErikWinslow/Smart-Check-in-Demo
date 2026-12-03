@@ -2,14 +2,16 @@ const express = require("express");
 const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
 const { publishAttendanceEvent } = require("../utils/attendanceEvents");
+const { getBreakAccessScope } = require("../utils/breakAccess");
 const router = express.Router();
 
 router.get("/breaks/active", requirePermission("attendance:read:all", "attendance:read:assigned", "attendance:read:own"), async (req, res) => {
+  const access = getBreakAccessScope(req.user);
+  if (!access) {
+    return res.status(403).json({ message: "You can view only your own attendance; active break oversight is not available for this role." });
+  }
+
   try {
-    const values = [];
-    let scope = "";
-    if (req.user.role === "student") { scope = "AND records.student_id = $1"; values.push(req.user.studentId); }
-    else if (req.user.role === "lecturer") { scope = "AND groups.lecturer_id = $1"; values.push(req.user.lecturerId); }
     const result = await pool.query(
       `SELECT breaks.id::int AS "breakId", records.id::int AS "recordId",
               sessions.id::int AS "sessionId", sessions.title AS "sessionTitle",
@@ -37,9 +39,9 @@ router.get("/breaks/active", requirePermission("attendance:read:all", "attendanc
        JOIN groups ON groups.id = sessions.group_id
        WHERE (breaks.ended_at IS NULL OR breaks.end_source = 'System')
          AND sessions.status IN ('Live', 'Closed')
-         ${scope}
+         ${access.sql}
        ORDER BY breaks.started_at DESC LIMIT 100`,
-      values
+      access.values
     );
     res.status(200).json({ breaks: result.rows });
   } catch (error) {
@@ -109,7 +111,7 @@ router.patch("/breaks/:id/return", requirePermission("attendance:write:all", "at
   } finally { client.release(); }
 });
 
-router.patch("/sessions/:id/break-policy", requirePermission("sessions:write:all", "sessions:write:assigned"), async (req, res) => {
+router.patch("/attendance/sessions/:id/break-policy", requirePermission("sessions:write:all", "sessions:write:assigned"), async (req, res) => {
   const sessionId = Number(req.params.id);
   const duration = Number(req.body?.breakDurationMinutes);
   const reminder = Number(req.body?.breakReminderMinutes);
