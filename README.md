@@ -1,6 +1,6 @@
 # Smart Check-In — Picsart Academy
 
-Smart Check-In is an Academy attendance workspace with server-enforced RBAC. It supports permanent classroom QR check-ins and rotating session QR check-ins. Admin creates and controls attendance sessions; all seven Academy roles can scan a live session QR, while Student break tracking remains tied to the existing Student roster.
+Smart Check-In is an Academy attendance workspace with server-enforced RBAC. It supports permanent classroom QR check-ins and rotating session QR check-ins. Admin generates a session QR to create and start the live session in one flow. The six non-Admin roles scan QR codes; Admin manages QR codes and sessions but does not scan.
 
 > Active implementation branch: `feature/timed-break-notifications`. Review this branch before merging it into `main`.
 
@@ -8,15 +8,15 @@ Smart Check-In is an Academy attendance workspace with server-enforced RBAC. It 
 
 | Workspace | Main capabilities |
 |---|---|
-| Admin | Full CRUD for classrooms, Students, Groups, Courses and Lecturers; Admin / Administration / Staff team-account CRUD; Student / Lecturer account provisioning; all-record attendance management; and attendance-session creation and control. Admin can also generate permanent room QR codes. |
+| Admin | Full CRUD for classrooms, Students, Groups, Courses and Lecturers; team-account CRUD; Student / Lecturer login provisioning; all-record attendance management; and permanent room QR plus live session QR generation/control. Admin does not scan QR codes. |
 | Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can scan room and live-session QR codes and view own attendance. |
 | Staff | Scan room and live-session QR codes and view own attendance. No group, participant or session management. |
 | Lecturer | Scan room and live-session QR codes and view own attendance. No session or QR creation. |
 | Mentor | Scan room and live-session QR codes and view own attendance. |
 | Intern | Scan room and live-session QR codes and view own attendance. |
-| Student | Scan room and live-session QR codes, view own attendance and use the existing session break flow. |
+| Student | Scan room and live-session QR codes and view own attendance. Each session allows one check-in. |
 
-Admin is the only role with write access to Academy records and attendance sessions. Administration retains read-only oversight; all seven roles can scan room and live-session QR codes, but only Admin can create or control sessions.
+Admin is the only role with write access to Academy records and attendance sessions. Administration retains read-only oversight. The six non-Admin roles can scan permanent room and live-session QR codes; Admin alone generates and controls these QR codes.
 
 ## Technology
 
@@ -187,10 +187,10 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | CRUD Students, Groups, Courses and Lecturers | Yes | No | No | No | No | No | No |
 | Manage Admin / Administration / Staff accounts | Yes | No | No | No | No | No | No |
 | Provision Student / Lecturer login accounts | Yes | No | No | No | No | No | No |
-| Create, start, close and review attendance sessions | Yes | No | No | No | No | No | No |
+| Generate QR (creates and starts session), close and review attendance sessions |
 | Generate / display a rotating session QR | Yes | No | No | No | No | No | No |
-| Scan a permanent room QR | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Scan an active rotating session QR | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Scan a permanent room QR | No | Yes | Yes | Yes | Yes | Yes | Yes |
+| Scan an active rotating session QR | No | Yes | Yes | Yes | Yes | Yes | Yes |
 | View own attendance history | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | View all room-attendance records | Yes | Yes (latest 250) | No | No | No | No | No |
 | Review punctuality analytics by role | No | Yes | No | No | No | No | No |
@@ -199,7 +199,7 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 
 The room QR token is a random secret. Only its SHA-256 hash is stored in PostgreSQL. Reissuing a room's QR invalidates the previous printed code. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
 
-**Session QR flow:** Admin creates a session for a group, starts it, and displays its short-lived rotating QR. Scanning the QR does not create a session; it records attendance in an already-live session. Student scans update the existing group roster and retain break tracking. Admin, Administration, Staff, Lecturer, Mentor and Intern check-ins are stored in `attendance_session_checkins`, separate from the Student roster. `POST /api/attendance/check-in` accepts all seven roles with `session-checkin:create:own`; `GET /api/attendance/mine` returns each account's own session history. Only Admin can create, start, close or display a session QR.
+**Session QR flow:** From the Admin Sessions page, `Generate session QR` collects the group, title and session times, creates the attendance session, starts it and immediately displays its short-lived rotating QR. Existing scheduled sessions can be started with `Start & show QR`. Scanning never creates a session; it records attendance in an already-live session. Student QR attendance is a single check-in per session; repeated scans return `409` and do not toggle a break. Administration, Staff, Lecturer, Mentor, Intern and Student check-ins are recorded separately from the Admin workspace. `POST /api/attendance/check-in` is available to the six non-Admin roles; Admin has no room/session check-in permissions. `GET /api/attendance/mine` returns each account's own session history.
 
 ## API outline
 
@@ -280,7 +280,7 @@ Admin's classroom CRUD manages room records. The separate Team Accounts CRUD man
 
 A classroom has one active printable QR code. The QR token is stored as a hash; the raw token is returned only when a new QR is generated. Replacing the code deactivates the previous token, so the old poster must be removed.
 
-The room attendance record is unique per user, room and Academy calendar day. A second scan for the same room and day returns a duplicate-check-in response rather than toggling a break state. The server calculates the local attendance date and expected arrival in the `Asia/Yerevan` time zone. Each room has an expected daily arrival time, defaulting to 09:00 and configurable when the room is created. Check-ins after that time are marked Late and include the number of minutes late.
+The room attendance record is unique per user, room and Academy calendar day. A second scan for the same room and day returns a duplicate-check-in response rather than changing the existing check-in. The server calculates the local attendance date and expected arrival in the `Asia/Yerevan` time zone. Each room has an expected daily arrival time, defaulting to 09:00 and configurable when the room is created. Check-ins after that time are marked Late and include the number of minutes late.
 
 The server continues to enforce `CHECKIN_ALLOWED_CIDRS`. In production, configure it with the Academy's trusted public IPv4 address or CIDR ranges before enabling check-in. The browser cannot read a Wi-Fi SSID; the server can only validate the request IP against the allowlist. A printed static QR is a room identifier, not cryptographic proof of physical presence, so the network restriction and operational controls remain important.
 
@@ -294,21 +294,13 @@ The same Admin page has a separate **Demo Records** mode containing 20 fictional
 
 The existing Academy network allowlist blocks check-ins from IP addresses outside configured Academy ranges. A static QR code alone cannot prove physical presence, and this application does not infer a person's physical location from a scan. Admin should verify attendance with the responsible instructor before adding a manual record or removing a questionable one.
 
-### Live sessions and Break Notifications
+### Live sessions
 
-Admin creates and controls attendance sessions. All seven Academy roles can scan an active rotating session QR; Student attendance stays in the existing Student roster and break tables, while other roles are written to `attendance_session_checkins`.
+Admin opens **Sessions**, selects **Generate session QR**, chooses the group and session details, and confirms. The application creates the attendance session, starts it and displays the rotating QR in one workflow. Admin manages and closes the session from the QR display; Admin does not scan.
 
-The timed-break backend is mounted and active for Student session check-ins:
+Administration, Staff, Lecturer, Mentor, Intern and Student scan the active session QR to record their own check-in. Students receive one roster check-in per session; repeated scans return `409` and do not create break records. The other five non-Admin roles are recorded in `attendance_session_checkins`.
 
-- Default break allowance: **10 minutes**.
-- Reminder: **2 minutes before** the return deadline.
-- Grace period: **2 minutes** after the deadline.
-- `PATCH /api/attendance/sessions/:id/break-policy` — Admin-only session policy.
-- `GET /api/breaks/active` — Student sees own break, Lecturer sees assigned groups, Admin and Administration see the Academy-wide queue. Staff, Mentor and Intern cannot read other people's break activity.
-- `GET /api/notifications`, `PATCH /api/notifications/:id/read`, and `POST /api/notifications/read-all` — authenticated user's own in-app notifications.
-- The server scheduler checks due break notifications every 15 seconds by default. Configure `BREAK_NOTIFICATION_INTERVAL_MS` to change the interval (minimum 5 seconds).
-
-The existing website now includes a Student Notifications page with a live break countdown, deadline/grace/overdue states, personal notification history and read controls. Admin and Administration have an Academy-wide Break Monitor; Lecturer has a read-only monitor for assigned groups. Admin can manually confirm a verified Student return with an audit reason. The session creation form exposes all three break-policy values. The separate `docs/UI_SKETCH.md` remains a future-design reference, not a separate UI package or route.
+**Break & Return is a future UI Sketch concept only.** Break Monitor, Student Notifications, break QR toggling, the break API and the background notification scheduler are not part of the active application. Legacy schema, migrations and historical records are retained for compatibility; the routes are unmounted and no new break activity is recorded.
 
 ## Project structure
 
@@ -351,14 +343,14 @@ The existing website now includes a Student Notifications page with a live break
 
 ## UI Sketch
 
-The separate `docs/UI_SKETCH.md` document tracks concepts that are not part of the live attendance workflow; it is not a page or navigation item in the application. The first concept is **Break & Return**:
+The separate `docs/UI_SKETCH.md` document tracks concepts that are not part of the live attendance workflow; it is not a page or navigation item in the application. One future concept is **Break & Return**:
 
 1. Scan to start a break.
 2. Show a countdown and reminder.
 3. Prompt the user to return to class.
 4. Scan again to confirm return.
 
-The break policy, Student QR break/return transitions, database deadlines and notification scheduler are now active in the backend. The website exposes the Student countdown and personal notification center, plus the Admin / Administration / Lecturer break monitor. The existing break tables and historical records are preserved.
+Break & Return is not implemented in the active product. No Student countdown, notification center or Break Monitor is exposed. The legacy break tables and migrations are preserved only for compatibility.
 
 Future concepts should be added to the separate UI Sketch design source before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; `docs/UI_SKETCH.md` is a lightweight written reference only.
 
