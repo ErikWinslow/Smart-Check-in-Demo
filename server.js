@@ -14,6 +14,7 @@ const authRoutes = require("./src/routes/authRoutes");
 const profileRoutes = require("./src/routes/profileRoutes");
 const userRoutes = require("./src/routes/userRoutes");
 const adminAccountRoutes = require("./src/routes/adminAccountRoutes");
+const adminAttendanceRoutes = require("./src/routes/adminAttendanceRoutes");
 const attendanceRoutes = require("./src/routes/attendanceRoutes");
 const attendanceFinalizationRoutes = require("./src/routes/attendanceFinalizationRoutes");
 const roomRoutes = require("./src/routes/roomRoutes");
@@ -89,6 +90,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/admin/accounts", adminAccountRoutes);
+app.use("/api/admin/attendance", adminAttendanceRoutes);
 
 // Protected Academy API. Route modules enforce role permissions and data scope.
 app.use("/api/students", requireAuth, studentRoutes);
