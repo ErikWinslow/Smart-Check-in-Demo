@@ -29,6 +29,7 @@
     qrEventsSource: null,
     qrCountdownTimer: null,
     breakPollTimer: null,
+    breakCountdownTimer: null,
     scannerStream: null,
     scanFrameId: null,
     scanLastAt: 0,
@@ -1139,6 +1140,30 @@
       ${table(["TYPE", "CLASSROOM / SESSION", "CHECKED IN", "STATUS", "TIME IN CLASS / LATENESS", "BREAK TIME / EXPECTED"], entries.map((entry) => entry.html), "No classroom or live-session check-ins have been recorded for your account yet.")}`;
   }
 
+  function updateBreakCountdown() {
+    const countdown = document.getElementById("break-countdown");
+    if (!countdown) return;
+
+    const expectedAt = new Date(countdown.dataset.expectedReturnAt).getTime();
+    if (!Number.isFinite(expectedAt)) {
+      countdown.textContent = "Return time unavailable";
+      return;
+    }
+
+    const secondsUntilReturn = Math.ceil((expectedAt - Date.now()) / 1000);
+    const graceSeconds = Math.max(0, Number(countdown.dataset.graceSeconds) || 0);
+    if (secondsUntilReturn > 0) {
+      countdown.textContent = `${formatDuration(secondsUntilReturn)} remaining`;
+      countdown.dataset.state = "on-time";
+    } else if (secondsUntilReturn >= -graceSeconds) {
+      countdown.textContent = `Return due · ${formatDuration(Math.abs(secondsUntilReturn))} past deadline`;
+      countdown.dataset.state = "return-due";
+    } else {
+      countdown.textContent = `Overdue · ${formatDuration(Math.abs(secondsUntilReturn) - graceSeconds)}`;
+      countdown.dataset.state = "overdue";
+    }
+  }
+
   function renderNotifications() {
     const data = state.cache.notificationsData || { notifications: [], unreadCount: 0 };
     const notifications = data.notifications || [];
@@ -1157,7 +1182,8 @@
       ? `<section class="card active-break-card">
           <div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">${escapeHtml(currentBreak.sessionTitle)}</h2></div>${statusBadge(currentBreak.status)}</div>
           <p class="muted small">Group ${escapeHtml(currentBreak.groupCode)} · Started ${escapeHtml(formatDate(currentBreak.startedAt))}</p>
-          <div class="active-break-deadline"><span>Expected return</span><strong>${escapeHtml(formatDate(currentBreak.expectedReturnAt))}</strong></div>
+          <div class="active-break-deadline"><span>Time to return</span><strong id="break-countdown" data-expected-return-at="${escapeHtml(currentBreak.expectedReturnAt)}" data-grace-seconds="${Number(currentBreak.breakGraceMinutes || 0) * 60}">Calculating…</strong></div>
+          <p class="muted tiny">Expected return: ${escapeHtml(formatDate(currentBreak.expectedReturnAt))}</p>
           <p class="muted tiny">Return to class and scan the same live session QR to confirm your return.</p>
         </section>`
       : `<section class="card active-break-card"><div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">No active break</h2></div>${statusBadge("In class")}</div><p class="muted small">When you scan a live session QR to start a break, its countdown and return reminders will appear here.</p></section>`;
@@ -1646,7 +1672,9 @@
     if (page !== "qr-session") stopQrMonitoring();
     if (page !== "checkin") stopCamera();
     clearInterval(state.breakPollTimer);
+    clearInterval(state.breakCountdownTimer);
     state.breakPollTimer = null;
+    state.breakCountdownTimer = null;
     state.page = page;
     state.loading = true;
     renderShell(renderPage());
@@ -1658,6 +1686,10 @@
       state.loading = false;
       renderShell(renderPage());
       if (page === "qr-session") drawQrCode();
+      if (page === "notifications") {
+        updateBreakCountdown();
+        state.breakCountdownTimer = setInterval(updateBreakCountdown, 1000);
+      }
       if (page === "notifications" || page === "break-monitor") {
         state.breakPollTimer = setInterval(async () => {
           if (state.page !== page || document.hidden) return;
@@ -2529,7 +2561,9 @@
     stopQrMonitoring();
     stopCamera();
     clearInterval(state.breakPollTimer);
+    clearInterval(state.breakCountdownTimer);
     state.breakPollTimer = null;
+    state.breakCountdownTimer = null;
     state.user = null;
     state.cache = {};
     state.currentQr = null;
