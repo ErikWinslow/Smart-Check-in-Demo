@@ -129,3 +129,28 @@ Timed Break & Return is removed from the active website UI and scheduler. Existi
 ### Validation boundary
 
 The GitHub branch is updated with syntax and unit-test changes. Full PostgreSQL and device-camera acceptance tests still need to run in a configured local environment. The new room-based model records successful check-ins and lateness; without a timetable or expected roster it cannot infer absences from a missing scan.
+
+
+## Product direction update — December 3, 2026: Lecturer / TA session model
+
+This update supersedes earlier role descriptions for session ownership.
+
+### Approved role rules
+
+- **Admin** can manage existing sessions, including start, close, finalization and attendance corrections, but cannot create sessions.
+- **Lecturer** sees only assigned groups and can create / manage sessions for those groups.
+- **TA** is represented by the existing `mentor` account role. A TA sees only groups explicitly assigned to that account and can create / manage sessions for those groups, with the same session permissions as Lecturer.
+- **Staff, Student, Intern and Administration** may scan permanent classroom QR codes but cannot create or manage class sessions.
+- QR-scanning permission is separate from session-management permission.
+
+### Group assignments and concurrency
+
+- A group continues to have one assigned Lecturer through `groups.lecturer_id`.
+- TA assignments are many-to-many through `group_ta_assignments(group_id, mentor_user_id)`; one TA may support several groups and one group may have multiple TAs.
+- Admin manages TA assignments through `GET/PUT /api/groups/:id/teaching-assistants`.
+- PostgreSQL partial unique index `attendance_sessions_one_live_per_group_unique` allows at most one `Live` session per group. It does not prevent multiple future `Scheduled` sessions.
+- A duplicate start attempt returns HTTP 409 and does not create a second Live session.
+
+### Implementation boundary
+
+The `feature/lecturer-ta-room-sessions` branch contains the first backend phase: RBAC permissions, TA assignment persistence/API, session ownership checks, Admin management rights without creation rights, and the database concurrency constraint. The permanent classroom QR-to-session binding and corresponding Lecturer / TA / Student UI flow remain to be implemented and tested. Do not treat this backend phase as completion of the end-to-end product workflow.
