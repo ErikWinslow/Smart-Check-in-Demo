@@ -15,9 +15,9 @@ const profileRoutes = require("./src/routes/profileRoutes");
 const userRoutes = require("./src/routes/userRoutes");
 const attendanceRoutes = require("./src/routes/attendanceRoutes");
 const attendanceFinalizationRoutes = require("./src/routes/attendanceFinalizationRoutes");
-const breakRoutes = require("./src/routes/breakRoutes");
-const notificationRoutes = require("./src/routes/notificationRoutes");
-const { processDueBreakNotifications } = require("./src/utils/breakNotificationScheduler");
+const roomRoutes = require("./src/routes/roomRoutes");
+const roomAttendanceRoutes = require("./src/routes/roomAttendanceRoutes");
+const performanceRoutes = require("./src/routes/performanceRoutes");
 const reportRoutes = require("./src/routes/reportRoutes");
 const auditRoutes = require("./src/routes/auditRoutes");
 const analyticsRoutes = require("./src/routes/analyticsRoutes");
@@ -95,8 +95,9 @@ app.use("/api/courses", requireAuth, courseRoutes);
 app.use("/api/lecturers", requireAuth, lecturerRoutes);
 app.use("/api/attendance/sessions", requireAuth, attendanceFinalizationRoutes);
 app.use("/api/attendance", requireAuth, attendanceRoutes);
-app.use("/api/attendance", requireAuth, breakRoutes);
-app.use("/api/notifications", requireAuth, notificationRoutes);
+app.use("/api/rooms", requireAuth, roomRoutes);
+app.use("/api/room-attendance", requireAuth, roomAttendanceRoutes);
+app.use("/api/performance", requireAuth, performanceRoutes);
 app.use("/api/reports", requireAuth, reportRoutes);
 app.use("/api/audit", requireAuth, auditRoutes);
 app.use("/api/analytics", requireAuth, analyticsRoutes);
@@ -119,18 +120,6 @@ app.use((error, _req, res, _next) => {
 
 async function startServer() {
   await pool.query("SELECT 1");
-
-  // The scheduler uses PostgreSQL timestamps, so deadlines continue to be
-  // evaluated even when no student browser tab is open.
-  processDueBreakNotifications().catch((error) => {
-    console.error("Initial break notification sweep failed:", error.message);
-  });
-  const breakNotificationTimer = setInterval(() => {
-    processDueBreakNotifications().catch((error) => {
-      console.error("Break notification sweep failed:", error.message);
-    });
-  }, 15000);
-  breakNotificationTimer.unref?.();
 
   app.listen(PORT, "0.0.0.0" , () => {
     console.log(`Smart Check-In is running: http://localhost:${PORT}`);
