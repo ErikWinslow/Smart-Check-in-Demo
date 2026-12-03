@@ -264,9 +264,10 @@ router.get("/sessions", requirePermission(
        FROM attendance_sessions AS sessions
        JOIN groups ON groups.id = sessions.group_id
        LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
+       LEFT JOIN rooms ON rooms.id = sessions.room_id
        LEFT JOIN attendance_records AS records ON records.session_id = sessions.id
        ${scope}
-       GROUP BY sessions.id, groups.id, lecturers.full_name
+       GROUP BY sessions.id, groups.id, lecturers.full_name, rooms.id
        ORDER BY sessions.starts_at DESC
        LIMIT 200`,
       values
