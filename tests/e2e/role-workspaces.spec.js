@@ -315,25 +315,33 @@ test("Admin CRUD pages load and the Student create form opens", async ({ page })
   await expect(page.locator('#modal input[name="name"]')).toBeVisible();
 });
 
-test("Administration and Lecturer oversight pages remain read-only", async ({ page }) => {
-  await installMockApi(page, "administration", { includeBreak: true });
-  await signIn(page, "administration");
-
-  await page.locator('#sidebar button[data-page="performance"]').click();
-  await expect(page.locator(".page-heading h1")).toContainText("Attendance review");
-  await expect(page.getByText("READ ONLY")).toBeVisible();
-  await expect(page.locator('[data-action^="create"]')).toHaveCount(0);
+test("only Admin can confirm a break return; Administration and Lecturer are read-only", async ({ page, context }) => {
+  const { scanEndpoints: unusedAdminScans } = await installMockApi(page, "admin", { includeBreak: true });
+  await signIn(page, "admin");
 
   await page.locator('#sidebar button[data-page="break-monitor"]').click();
-  await expect(page.locator(".page-heading h1")).toContainText("Break monitor");
-  await expect(page.getByText("Read only")).toBeVisible();
-  await expect(page.locator('[data-action="confirm-break-return"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="confirm-break-return"]')).toHaveCount(1);
 
-  // Lecturer gets the same read-only presentation, scoped by the backend.
-  await page.evaluate(async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    window.location.reload();
-  });
+  const administrationPage = await context.newPage();
+  await installMockApi(administrationPage, "administration", { includeBreak: true });
+  await signIn(administrationPage, "administration");
+
+  await administrationPage.locator('#sidebar button[data-page="performance"]').click();
+  await expect(administrationPage.locator(".page-heading h1")).toContainText("Attendance review");
+  await expect(administrationPage.getByText("READ ONLY")).toBeVisible();
+  await expect(administrationPage.locator('[data-action^="create"]')).toHaveCount(0);
+
+  await administrationPage.locator('#sidebar button[data-page="break-monitor"]').click();
+  await expect(administrationPage.locator(".page-heading h1")).toContainText("Break monitor");
+  await expect(administrationPage.getByText("Read only")).toBeVisible();
+  await expect(administrationPage.locator('[data-action="confirm-break-return"]')).toHaveCount(0);
+
+  const lecturerPage = await context.newPage();
+  await installMockApi(lecturerPage, "lecturer", { includeBreak: true });
+  await signIn(lecturerPage, "lecturer");
+  await lecturerPage.locator('#sidebar button[data-page="break-monitor"]').click();
+  await expect(lecturerPage.getByText("Read only")).toBeVisible();
+  await expect(lecturerPage.locator('[data-action="confirm-break-return"]')).toHaveCount(0);
 });
 
 test("page load errors stay visible and can be retried", async ({ page }) => {
