@@ -308,7 +308,7 @@ The timed-break backend is mounted and active for Student session check-ins:
 - `GET /api/notifications`, `PATCH /api/notifications/:id/read`, and `POST /api/notifications/read-all` — authenticated user's own in-app notifications.
 - The server scheduler checks due break notifications every 15 seconds by default. Configure `BREAK_NOTIFICATION_INTERVAL_MS` to change the interval (minimum 5 seconds).
 
-The Student-facing countdown and notification-center UI, plus compact Lecturer break controls, are part of the next frontend phase. The separate `docs/UI_SKETCH.md` remains a design reference for those interface states; it is not a route or navigation page.
+The existing website now includes a Student Notifications page with a live break countdown, deadline/grace/overdue states, personal notification history and read controls. Admin and Administration have an Academy-wide Break Monitor; Lecturer has a read-only monitor for assigned groups. Admin can manually confirm a verified Student return with an audit reason. The session creation form exposes all three break-policy values. The separate `docs/UI_SKETCH.md` remains a future-design reference, not a separate UI package or route.
 
 ## Project structure
 
@@ -358,7 +358,7 @@ The separate `docs/UI_SKETCH.md` document tracks concepts that are not part of t
 3. Prompt the user to return to class.
 4. Scan again to confirm return.
 
-The break policy, Student QR break/return transitions, database deadlines and notification scheduler are now active in the backend. The visual countdown, reminder center, return-due state and Lecturer monitor are not yet exposed in the frontend; those UI states remain design work. Existing break tables and historical records are preserved.
+The break policy, Student QR break/return transitions, database deadlines and notification scheduler are now active in the backend. The website exposes the Student countdown and personal notification center, plus the Admin / Administration / Lecturer break monitor. The existing break tables and historical records are preserved.
 
 Future concepts should be added to the separate UI Sketch design source before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; `docs/UI_SKETCH.md` is a lightweight written reference only.
 
