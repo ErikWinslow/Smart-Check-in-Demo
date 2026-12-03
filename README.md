@@ -260,7 +260,7 @@ This API is protected by an Admin-only role check. It never returns Student, Int
 | GET | `/api/room-attendance/mine` | Read the current user's personal attendance history |
 | GET | `/api/performance/overview` | Administration: read role-based attendance and lateness totals |
 
-Admin's classroom CRUD manages rooms only; there are no people-management screens for Student, Intern, Lecturer or Mentor. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
+Admin's classroom CRUD manages room records. The separate Team Accounts CRUD manages only Admin, Administration and Staff accounts; Student, Intern, Lecturer and Mentor remain outside Admin account management. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
 
 A classroom has one active printable QR code. The QR token is stored as a hash; the raw token is returned only when a new QR is generated. Replacing the code deactivates the previous token, so the old poster must be removed.
 
