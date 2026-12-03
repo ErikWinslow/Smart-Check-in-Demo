@@ -1510,9 +1510,11 @@
           : selectField("Academy member", "userId", peopleOptions, peopleOptions[0]?.[0])}
         ${selectField("Classroom", "roomId", roomOptions, record?.roomId || roomOptions[0]?.[0])}
         ${field("Check-in date and time · local timezone", "checkedInAt", dateTimeLocalValue(record?.checkedInAt), "datetime-local", "required")}
-        ${selectField("Attendance status", "status", editing
-          ? [["Present", "Present"], ["Late", "Late"]]
-          : [["", "Automatic (based on room arrival time)"], ["Present", "Present"], ["Late", "Late"]], record?.status || "")}
+        ${selectField("Attendance status", "status", [
+          ["Automatic", "Automatic (based on room arrival time)"],
+          ["Present", "Present"],
+          ["Late", "Late"],
+        ], "Automatic")}
         <label class="field-label" for="attendance-reason">Reason for ${editing ? "correction" : "manual entry"}</label>
         <textarea class="field" id="attendance-reason" name="reason" rows="3" minlength="5" maxlength="500" required placeholder="${editing ? "Explain why this attendance record is being corrected..." : "Example: Student attended class but forgot to scan the classroom QR..."}"></textarea>
         <p class="muted tiny">The record will be marked as Manual. Your reason and the previous values will be saved in the immutable Audit Log. Dates are evaluated using Asia/Yerevan.</p>
