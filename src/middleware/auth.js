@@ -3,6 +3,7 @@ const { normalizeTheme } = require("../utils/themePreference");
 
 const ROLE_PERMISSIONS = Object.freeze({
   admin: [
+    "session-checkin:create:own",
     "dashboard:read",
     "rooms:read", "rooms:write",
     "students:read", "students:write",
@@ -16,32 +17,38 @@ const ROLE_PERMISSIONS = Object.freeze({
     "profile:read:own", "profile:update:own",
   ],
   administration: [
+    "session-checkin:create:own",
     "dashboard:read",
     "performance:read:all", "attendance:read:all",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   staff: [
+    "session-checkin:create:own",
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   lecturer: [
+    "session-checkin:create:own",
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   mentor: [
+    "session-checkin:create:own",
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   intern: [
+    "session-checkin:create:own",
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   student: [
+    "session-checkin:create:own",
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
