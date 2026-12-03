@@ -1223,14 +1223,14 @@
         </div>
       </td>
     </tr>`);
-    return `${heading("Team accounts", "Create and manage Admin, Administration and Staff login accounts.", `<button class="btn btn-primary" data-action="create-team-account">${icon("plus", 15)} Add account</button>`)}
-      <section class="card room-qr-notice"><strong>Restricted account directory</strong><p class="muted small">This CRUD includes only Admin, Administration and Staff. Student, Intern, Lecturer and Mentor accounts are intentionally excluded. The last active Admin cannot be removed or deactivated.</p></section>
+    return `${heading("Team accounts", "Create and manage Admin, Administration, Staff and TA / Mentor login accounts.", `<button class="btn btn-primary" data-action="create-team-account">${icon("plus", 15)} Add account</button>`)}
+      <section class="card room-qr-notice"><strong>Restricted account directory</strong><p class="muted small">This CRUD includes Admin, Administration, Staff and TA / Mentor accounts. Student, Intern and Lecturer profiles are managed separately. The last active Admin cannot be removed or deactivated.</p></section>
       ${managementToolbar(accounts, "Search team accounts...")}
       ${table(["TEAM MEMBER", "ROLE", "STATUS", "ACTIONS"], rows, "No team accounts yet.")}`;
   }
 
   function renderRoleSummary(items) {
-    const names = { staff: "Staff", lecturer: "Lecturer", mentor: "Mentor", intern: "Intern", student: "Student" };
+    const names = { staff: "Staff", lecturer: "Lecturer", mentor: "TA / Mentor", intern: "Intern", student: "Student" };
     const rows = items.map((item) => `<tr>
       <td><strong>${names[item.role] || escapeHtml(item.role)}</strong></td>
       <td>${escapeHtml(item.activeUsers)}</td>
