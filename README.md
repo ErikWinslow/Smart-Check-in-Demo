@@ -1,6 +1,6 @@
 # Smart Check-In — Picsart Academy
 
-Smart Check-In is an Academy room-attendance workspace. The active product uses permanent QR codes assigned to classrooms, individual check-ins, punctuality tracking and server-enforced role permissions.
+Smart Check-In is an Academy attendance workspace with server-enforced RBAC. The current room QR flow records individual check-ins and punctuality; Admin also manages Academy records and attendance sessions. The room QR and rotating session QR flows are still separate while the all-role session check-in workflow is being integrated.
 
 > Active implementation branch: `feature/timed-break-notifications`. Review this branch before merging it into `main`.
 
@@ -8,15 +8,15 @@ Smart Check-In is an Academy room-attendance workspace. The active product uses 
 
 | Workspace | Main capabilities |
 |---|---|
-| Admin | Full CRUD for classrooms, Admin / Administration / Staff team accounts, and real attendance records for monitored roles; also generates and prints permanent room QR codes. Student, Intern, Lecturer and Mentor profiles/accounts are excluded from account CRUD. |
-| Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can also scan QR and view own attendance. |
-| Staff | Scan classroom QR codes and view own attendance and lateness history. |
-| Lecturer | Scan classroom QR codes and view own attendance and lateness history. |
-| Mentor | Scan classroom QR codes and view own attendance and lateness history. |
-| Intern | Scan classroom QR codes and view own attendance and lateness history. |
-| Student | Scan classroom QR codes and view own attendance and lateness history. |
+| Admin | Full CRUD for classrooms, Students, Groups, Courses and Lecturers; Admin / Administration / Staff team-account CRUD; Student / Lecturer account provisioning; all-record attendance management; and attendance-session creation and control. Admin can also generate permanent room QR codes. |
+| Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can scan a room QR and view own attendance. |
+| Staff | Scan a room QR and view own attendance. No group, participant or session management. |
+| Lecturer | Scan a room QR and view own attendance. No session or QR creation. |
+| Mentor | Scan a room QR and view own attendance. |
+| Intern | Scan a room QR and view own attendance. |
+| Student | Scan a room QR and view own attendance. |
 
-The Admin role owns classroom CRUD, permanent QR administration, restricted Team Accounts CRUD for Admin / Administration / Staff, and Attendance History CRUD for real Student / Lecturer / Mentor / Intern / Staff check-in records. Attendance operations do not grant access to edit those people's profiles or accounts. All non-admin roles can access only their personal check-in history, while Administration has a separate read-only oversight dashboard.
+Admin is the only role with write access to Academy records and attendance sessions. Administration retains read-only oversight; the remaining roles can check in with the permanent room QR and access only their own attendance. The older rotating session QR check-in endpoint is still being replaced by the agreed all-role session workflow.
 
 ## Technology
 
@@ -181,26 +181,24 @@ npm test
 
 RBAC is enforced by Express middleware on the server. Hiding a navigation item or button is not authorization.
 
-| Capability | Admin | Administration | Staff / Lecturer / Mentor / Intern / Student |
-|---|---:|---:|---:|
-| Create a classroom | Yes | No | No |
-| Read classroom records | Yes | No | No |
-| Update classroom records | Yes | No | No |
-| Delete a classroom without attendance history | Yes | No | No |
-| Generate / reissue a permanent room QR | Yes | No | No |
-| Print the classroom QR poster | Yes | No | No |
-| Scan a classroom QR | No | Yes | Yes |
-| View own attendance history | No | Yes | Yes |
-| View individual room-attendance records | Yes | Yes (latest 250) | No |
-| Review punctuality analytics by role | No | Yes | No |
-| Manually create a missed attendance record | Yes | No | No |
-| Correct another user's attendance record | Yes | No | No |
-| Delete an erroneous / suspicious attendance record | Yes | No | No |
-| Manage Student / Intern / Lecturer / Mentor profiles or accounts | No | No | No |
-| Manage Admin / Administration / Staff accounts | Yes | No | No |
-| Edit own profile and appearance | Yes | Yes | Yes |
+| Capability | Admin | Administration | Staff | Lecturer | Mentor | Intern | Student |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CRUD classrooms and permanent room QR | Yes | No | No | No | No | No | No |
+| CRUD Students, Groups, Courses and Lecturers | Yes | No | No | No | No | No | No |
+| Manage Admin / Administration / Staff accounts | Yes | No | No | No | No | No | No |
+| Provision Student / Lecturer login accounts | Yes | No | No | No | No | No | No |
+| Create, start, close and review attendance sessions | Yes | No | No | No | No | No | No |
+| Generate / display a rotating session QR | Yes | No | No | No | No | No | No |
+| Scan a permanent room QR | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| View own attendance history | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| View all room-attendance records | Yes | Yes (latest 250) | No | No | No | No | No |
+| Review punctuality analytics by role | No | Yes | No | No | No | No | No |
+| Manually create / correct / delete attendance records | Yes | No | No | No | No | No | No |
+| Edit own profile and appearance | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 
 The room QR token is a random secret. Only its SHA-256 hash is stored in PostgreSQL. Reissuing a room's QR invalidates the previous printed code. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
+
+**Session QR transition:** Admin session creation and session QR management are now protected by Admin-only permissions. The legacy POST /api/attendance/check-in endpoint remains disabled for the current role matrix and still expects a linked Student profile. The next QR/session phase will replace this limitation so the intended roles can scan a session QR without receiving session-management rights.
 
 ## API outline
 
@@ -219,9 +217,9 @@ The room QR token is a random secret. Only its SHA-256 hash is stored in Postgre
 | GET | `/api/profile` | Read own profile and privileges |
 | PATCH | `/api/profile` | Update own name and bio |
 | POST | `/api/profile/avatar` | Upload own JPG, PNG or WebP avatar (max 3 MB) |
-| GET | `/api/users` | Staff: list accounts |
-| POST | `/api/users` | Staff: provision Student or Lecturer login |
-| PATCH | `/api/users/:id/status` | Staff: activate/deactivate an account |
+| GET | `/api/users` | Admin: list accounts |
+| POST | `/api/users` | Admin: provision Student or Lecturer login |
+| PATCH | `/api/users/:id/status` | Admin: activate/deactivate an account |
 
 ### Academy records
 
@@ -235,7 +233,7 @@ Students, Groups, Lecturers and Courses expose REST CRUD endpoints. Example for 
 | PATCH | `/api/students/:id` | Update student |
 | DELETE | `/api/students/:id` | Delete student |
 
-The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/courses`. Staff-only writes and role-scoped reads are checked on the server.
+The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/courses`. Admin-only writes and role-scoped reads are checked on the server.
 
 ### Admin team accounts
 
@@ -297,7 +295,7 @@ The existing Academy network allowlist blocks check-ins from IP addresses outsid
 
 ### Legacy attendance data
 
-The previous rotating session QR and timed-break schema are retained in PostgreSQL so existing historical records are not destroyed. The old timed-break widget and its scheduled notification service are no longer loaded by the active website. The old session check-in APIs do not receive permissions from the new roles. Break & Return is now a design-only concept documented separately in `docs/UI_SKETCH.md`.
+The rotating session and timed-break schema are retained in PostgreSQL so historical data is not destroyed. Admin-only session creation, start, close, attendance review and session QR display are now enabled through the existing session routes. The legacy session check-in endpoint is still disabled for the current role matrix and remains Student-profile-specific; it will be replaced in the next QR/session integration phase. The timed-break widget and scheduled notification service are not yet mounted in the active website. Break & Return remains a design-only concept in docs/UI_SKETCH.md until the notification phase is implemented.
 
 ## Project structure
 
