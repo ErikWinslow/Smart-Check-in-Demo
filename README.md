@@ -2,21 +2,23 @@
 
 Smart Check-In is an Academy room-attendance workspace. The active product uses permanent QR codes assigned to classrooms, individual check-ins, punctuality tracking and server-enforced role permissions.
 
-> Active implementation branch: `feature/timed-break-notifications`. Review this branch before merging it into `main`.
+> Active implementation branch: `feature/lecturer-ta-room-sessions`. This branch adds the first backend phase for Lecturer / TA session access; the permanent-room-QR session flow and its UI are still pending review.
 
 ## Product areas
 
 | Workspace | Main capabilities |
 |---|---|
-| Admin | Full CRUD for classrooms, Admin / Administration / Staff team accounts, and real attendance records for monitored roles; also generates and prints permanent room QR codes. Student, Intern, Lecturer and Mentor profiles/accounts are excluded from account CRUD. |
-| Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can also scan QR and view own attendance. |
-| Staff | Scan classroom QR codes and view own attendance and lateness history. |
-| Lecturer | Scan classroom QR codes and view own attendance and lateness history. |
-| Mentor | Scan classroom QR codes and view own attendance and lateness history. |
-| Intern | Scan classroom QR codes and view own attendance and lateness history. |
-| Student | Scan classroom QR codes and view own attendance and lateness history. |
+| Admin | Manages classrooms and permanent room QR codes, administrative CRUD, attendance records, and existing sessions. Cannot create sessions. |
+| Administration | Read-only attendance and punctuality overview; can scan QR and view own attendance. |
+| Lecturer | Sees assigned groups, selects a group, scans its classroom QR, and creates / manages sessions for assigned groups. |
+| TA (Mentor) | Same session permissions as Lecturer; sees only groups assigned to that TA. |
+| Staff | Can scan classroom QR and view own attendance; cannot create or manage sessions. |
+| Intern | Can scan classroom QR and view own attendance; cannot create or manage sessions. |
+| Student | Can scan classroom QR and view own attendance; cannot create or manage sessions. |
 
-The Admin role owns classroom CRUD, permanent QR administration, restricted Team Accounts CRUD for Admin / Administration / Staff, and Attendance History CRUD for real Student / Lecturer / Mentor / Intern / Staff check-in records. Attendance operations do not grant access to edit those people's profiles or accounts. All non-admin roles can access only their personal check-in history, while Administration has a separate read-only oversight dashboard.
+The Admin role owns classroom CRUD, permanent QR administration, academic-record CRUD, existing-session management, restricted Team Accounts CRUD, and Attendance History CRUD. Admin cannot create sessions. Lecturer and TA (the existing Mentor role) can create and manage sessions only for their assigned groups. Staff, Student, Intern and Administration cannot manage sessions. Every role can scan a classroom QR; QR-scanning permission does not grant session-management permission.
+
+The new backend foundation stores TA-to-group assignments in `group_ta_assignments`. A partial unique PostgreSQL index permits at most one `Live` session per group; multiple future `Scheduled` sessions remain possible. Admin can manage existing sessions but the session-creation permission is deliberately absent from the Admin role.
 
 ## Technology
 
@@ -35,13 +37,13 @@ The Admin role owns classroom CRUD, permanent QR administration, restricted Team
 
 ```bash
 git fetch origin
-git switch --track origin/feature/timed-break-notifications
+git switch --track origin/feature/lecturer-ta-room-sessions
 ```
 
 If you already have the branch locally:
 
 ```bash
-git switch feature/timed-break-notifications
+git switch feature/lecturer-ta-room-sessions
 git pull
 ```
 
@@ -113,7 +115,7 @@ This creates the PostgreSQL tables and adds the starter Students, Groups, Lectur
 
 The schema includes:
 
-- `students`, `groups`, `lecturers`, `courses`
+- `students`, `groups`, `lecturers`, `courses`, and `group_ta_assignments`
 - `app_users` and `user_sessions`
 - `attendance_sessions` and `attendance_records`
 - `audit_events` with an append-only database trigger
@@ -358,3 +360,16 @@ Future concepts should be added to the separate UI Sketch design source before t
 - The Administration report is based on recorded check-ins over the previous 30 days. There is no session roster in this new flow, so missing scans cannot be reliably classified as absences.
 - Static QR codes identify a room, not the person. The account session identifies the user; the configured Academy IP allowlist restricts where scans are accepted.
 - Full end-to-end verification still requires a real PostgreSQL database and camera tests on HTTPS-enabled devices.
+
+
+## Session authorization rules (backend phase)
+
+- Admin may read, start, close, finalize and manage existing sessions, but cannot create them.
+- Lecturer may create and manage sessions only for groups where `groups.lecturer_id` matches the linked Lecturer profile.
+- TA uses the existing `mentor` account role. An Admin assigns active Mentor accounts to groups through `PUT /api/groups/:id/teaching-assistants` with `{ "mentorUserIds": [1, 2] }`.
+- Lecturer and TA can read only their assigned groups and sessions.
+- Staff, Student, Intern and Administration have no session creation or management permissions.
+- PostgreSQL enforces at most one `Live` session per group. A conflicting attempt to start another Live session returns HTTP 409 (`GROUP_SESSION_ALREADY_LIVE`).
+- The database setup script applies `20261204_lecturer_ta_session_rules.sql`. If duplicate Live sessions already exist for a group, setup stops and requires an explicit reconciliation; it does not silently close or delete historical sessions.
+
+This branch is the authorization and data-integrity foundation. Binding session creation to the permanent classroom QR and updating the Lecturer / TA / Student scanner UI are subsequent implementation steps; the old rotating session-QR UI is not yet replaced in this phase.
