@@ -23,6 +23,7 @@
     currentReport: null,
     currentQr: null,
     currentRoomQr: null,
+    sessionQrScanMode: false,
     refreshRoomsAfterQrModal: false,
     qrPollTimer: null,
     qrRosterTimer: null,
@@ -144,6 +145,8 @@
     "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
     "attendance-history": ["Attendance History", "Review and correct real classroom attendance records."],
     "team-accounts": ["Team Accounts", "Manage Admin, Administration and Staff accounts."],
+    groups: ["My Groups", "Groups assigned to your account."],
+    sessions: ["Sessions", "Create and manage sessions for your assigned groups."],
     profile: ["My profile", "Your Academy identity and account privileges."],
   };
 
@@ -153,7 +156,7 @@
       administration: "Administration",
       staff: "Staff",
       lecturer: "Lecturer",
-      mentor: "Mentor",
+      mentor: "TA / Mentor",
       intern: "Intern",
       student: "Student",
     })[role] || "Member";
@@ -167,6 +170,9 @@
         { label: "ADMIN WORKSPACE", items: [
           ["overview", "Overview", "dashboard"],
           ["rooms", "Classrooms", "qr"],
+          ["groups", "Groups", "users"],
+          ["sessions", "Sessions", "calendar"],
+          ["checkin", "Scan QR", "scan"],
           ["attendance-history", "Attendance History", "clipboard"],
           ["team-accounts", "Team Accounts", "users"],
         ] },
@@ -178,6 +184,13 @@
       return [
         { label: "OVERSIGHT", items: [["overview", "Overview", "dashboard"], ["performance", "Attendance review", "chart"]] },
         { label: "MY ATTENDANCE", items: [["checkin", "Scan QR", "scan"], ["my-attendance", "My attendance", "clipboard"]] },
+        { label: "ACCOUNT", items: account },
+      ];
+    }
+
+    if (["lecturer", "mentor"].includes(state.user.role)) {
+      return [
+        { label: "TEACHING", items: [["groups", "My Groups", "users"], ["sessions", "Sessions", "calendar"]] },
         { label: "ACCOUNT", items: account },
       ];
     }
@@ -383,7 +396,7 @@
   }
 
   function renderGroups() {
-    const canManage = state.user.role === "staff";
+    const canManage = state.user.role === "admin";
     const rows = (state.cache.groups || []).map((group) => `<tr data-status="${escapeHtml(group.status)}">
       <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
       <td><strong>${escapeHtml(group.program)}</strong></td>
@@ -413,21 +426,25 @@
 
   function renderSessions() {
     const sessions = state.cache.sessions || [];
+    const canManage = ["admin", "lecturer", "mentor"].includes(state.user.role);
+    const canCreate = ["lecturer", "mentor"].includes(state.user.role);
     const rows = sessions.map((session) => {
       let sessionAction = "";
-      if (state.user.role !== "student" && session.status === "Scheduled") {
+      if (canManage && session.status === "Scheduled") {
         sessionAction = `<button class="btn btn-primary btn-sm" data-action="start-session" data-id="${session.id}">Start session</button>`;
-      } else if (state.user.role !== "student" && session.status === "Live") {
-        sessionAction = `<button class="btn btn-primary btn-sm" data-action="open-qr" data-id="${session.id}">${icon("qr", 14)} Show QR</button>`;
+      } else if (canManage && session.status === "Live") {
+        sessionAction = `<button class="btn btn-primary btn-sm" data-action="open-qr" data-id="${session.id}">View live session</button>`;
       }
-      const rosterAction = state.user.role === "student" ? "" : `<button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>`;
-      const closeAction = state.user.role !== "student" && session.status === "Live"
+      const rosterAction = canManage
+        ? `<button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>`
+        : "";
+      const closeAction = canManage && session.status === "Live"
         ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>`
-        : session.status === "Closed" && !session.finalizedAt && state.user.role !== "student"
+        : session.status === "Closed" && !session.finalizedAt && canManage
           ? `<button class="btn btn-ghost btn-sm" data-action="finalize-session" data-id="${session.id}">Finalize</button>`
           : session.finalizedAt ? statusBadge("Finalized") : "";
       return `<tr>
-        <td><strong>${escapeHtml(session.title)}</strong><small class="cell-subtitle">${escapeHtml(session.program || "")}</small></td>
+        <td><strong>${escapeHtml(session.title)}</strong><small class="cell-subtitle">${escapeHtml(session.roomName || "Room not linked")}</small></td>
         <td><span class="code-pill">${escapeHtml(session.groupCode)}</span></td>
         <td>${escapeHtml(formatDate(session.startsAt))}</td>
         <td>${statusBadge(session.status)}</td>
@@ -435,9 +452,14 @@
         <td><div class="actions">${sessionAction}${rosterAction}${closeAction}</div></td>
       </tr>`;
     });
-    const action = state.user.role === "student" ? "" : `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>`;
-    return `${heading(state.user.role === "lecturer" ? "QR Check-in" : "Sessions", "Create a class session for an assigned group, start it, then display the rotating QR code.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions scheduled yet. Select Create session, choose your assigned group, and save the class to make its QR code available.")}`;
+    const action = canCreate ? `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>` : "";
+    const description = canCreate
+      ? "Choose one of your assigned groups, scan the permanent QR posted in the classroom, then create the session."
+      : "Review and manage existing sessions. Admin can manage sessions but cannot create them.";
+    return `${heading("Sessions", description, action)}
+      ${table(["SESSION / ROOM", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions found for this account.")}`;
   }
+
 
 
   function renderAttendance() {
@@ -496,28 +518,27 @@
 
 
   function renderQrSession() {
-    const session = state.currentSession?.session || state.currentQr?.session;
+    const session = state.currentSession?.session;
     const records = state.currentSession?.records || [];
-    if (!session) return emptyState("No active session", "Start a scheduled session to generate its rotating QR code.");
+    if (!session) return emptyState("No active session", "Start a scheduled session to open its live roster.");
     const checked = records.filter((item) => ["Present", "Late"].includes(item.status)).length;
     const waiting = records.filter((item) => item.status === "Not checked-in").length;
     const rows = records.map((record) => `<div class="qr-attendee-row">
       <div class="qr-attendee-person"><span class="avatar">${escapeHtml(initials(record.studentName))}</span><div><strong>${escapeHtml(record.studentName)}</strong><small>${escapeHtml(record.studentCode || "")}</small></div></div>
-      <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in class · ${escapeHtml(formatDuration(record.totalBreakSeconds))} break</small></div>
+      <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in class</small></div>
     </div>`).join("");
     const actions = `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`;
-    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. QR rotates automatically and the roster updates as attendance changes.", actions)}
+    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live attendance. Students scan the permanent classroom QR poster; the roster updates as check-ins arrive.", actions)}
       <div class="qr-session-grid">
         <section class="card qr-stage-card">
-          <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">STUDENT CHECK-IN CODE</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
-          <div class="qr-code-surface"><div id="session-qr-code" aria-label="Rotating attendance QR code"></div></div>
-          <div class="qr-stage-copy"><h2 class="h2">Scan for attendance and break events</h2><p class="muted small">Students scan once to check in, again when leaving for a break, and again when returning to resume counted class time.</p></div>
-          <div class="qr-security-line">${icon("shield", 16)} Signed token · Check-in and break events · Expires automatically</div>
+          <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">PERMANENT CLASSROOM QR</p></div><span class="badge success">${escapeHtml(session.roomCode || "ROOM")}</span></div>
+          <div class="qr-code-surface"><div class="qr-room-placeholder">${icon("qr", 54)}</div></div>
+          <div class="qr-stage-copy"><h2 class="h2">${escapeHtml(session.roomName || "Assigned classroom")}</h2><p class="muted small">Use the permanent QR poster installed in this classroom. The code identifies the room; the active session links it to this group.</p></div>
+          <div class="qr-security-line">${icon("shield", 16)} Permanent room token · No rotating session QR · One active session per group</div>
         </section>
         <section class="qr-roster-column">
           <div class="grid qr-metrics">
             ${statCard("Checked in", checked, "check", "Present + late", "success")}
-            ${statCard("On break", records.filter((item) => item.presenceState === "On break").length, "clock", "Currently outside", "warning")}
             ${statCard("Awaiting", waiting, "clock", "Not checked in", "warning")}
           </div>
           <section class="card qr-roster-card"><div class="card-title-row"><div><h2 class="h2">Live attendance</h2><p class="muted tiny">Roster refreshes automatically</p></div><span class="badge success">LIVE</span></div>
@@ -526,6 +547,8 @@
         </section>
       </div>`;
   }
+
+
 
   function renderCheckin() {
     const result = state.checkinResult;
@@ -680,28 +703,23 @@
     stopQrMonitoring();
     stopCamera();
     try {
-      const [qr, roster] = await Promise.all([
-        api(`/api/attendance/sessions/${id}/qr`),
-        api(`/api/attendance/sessions/${id}/records`),
-      ]);
-      state.currentQr = qr;
+      const roster = await api(`/api/attendance/sessions/${id}/records`);
+      state.currentQr = null;
       state.currentSession = roster;
       state.page = "qr-session";
       renderShell(renderQrSession());
-      drawQrCode();
-      updateQrCountdown();
-      state.qrPollTimer = setInterval(refreshQrToken, 2000);
       connectQrEvents(id);
-      state.qrCountdownTimer = setInterval(updateQrCountdown, 1000);
     } catch (error) {
       toast(error.message, true);
     }
   }
 
+
+
   async function startSession(id) {
     try {
       await api(`/api/attendance/sessions/${id}/start`, { method: "POST" });
-      toast("Session is live. Rotating QR check-in is enabled.");
+      toast("Session is live. Students can scan the permanent classroom QR.");
       await openQrSession(id);
     } catch (error) {
       toast(error.message, true);
@@ -726,7 +744,30 @@
     state.scannerBusy = true;
     stopCamera();
     try {
-      const result = await api("/api/room-attendance/check-in", { method: "POST", body: JSON.stringify({ token }) });
+      if (state.sessionQrScanMode) {
+        const verified = await api("/api/rooms/resolve-qr", {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        });
+        const tokenField = modal.querySelector('[name="roomToken"]');
+        if (!tokenField) throw new Error("Session form is no longer available.");
+        tokenField.value = token;
+        state.sessionQrScanMode = false;
+        const status = modal.querySelector("#camera-status");
+        if (status) status.textContent = `Verified classroom: ${verified.room.name} · ${verified.room.roomCode}`;
+        const placeholder = modal.querySelector("#scan-camera-placeholder");
+        if (placeholder) {
+          placeholder.classList.remove("is-hidden");
+          placeholder.innerHTML = `${icon("check", 28)}<strong>Classroom verified</strong><span>${escapeHtml(verified.room.name)} · ${escapeHtml(verified.room.roomCode)}</span>`;
+        }
+        toast("Classroom QR verified. Complete the session details.");
+        return;
+      }
+
+      const endpoint = state.user.role === "student"
+        ? "/api/attendance/room-check-in"
+        : "/api/room-attendance/check-in";
+      const result = await api(endpoint, { method: "POST", body: JSON.stringify({ token }) });
       state.checkinResult = result;
       state.cameraMessage = "";
       renderShell(renderCheckin());
@@ -734,12 +775,19 @@
     } catch (error) {
       state.checkinResult = null;
       state.cameraMessage = error.message;
-      renderShell(renderCheckin());
+      if (state.sessionQrScanMode) {
+        const status = modal.querySelector("#camera-status");
+        if (status) status.textContent = error.message;
+      } else {
+        renderShell(renderCheckin());
+      }
       toast(error.message, true);
     } finally {
       state.scannerBusy = false;
     }
   }
+
+
 
   async function scanCameraFrame() {
     if (!state.scannerRunning) return;
@@ -772,7 +820,12 @@
     } else {
       state.cameraMessage = "QR scanner is unavailable. Reload after checking your internet connection.";
       stopCamera();
-      renderShell(renderCheckin());
+      if (state.sessionQrScanMode) {
+        const status = modal.querySelector("#camera-status");
+        if (status) status.textContent = state.cameraMessage;
+      } else {
+        renderShell(renderCheckin());
+      }
       return;
     }
     if (decoded?.data) { await submitQrCheckin(decoded.data); return; }
@@ -783,12 +836,22 @@
     state.cameraMessage = "";
     if (!window.isSecureContext) {
       state.cameraMessage = "Camera access needs HTTPS on mobile. Open the HTTPS app address, or use localhost for desktop testing.";
-      renderShell(renderCheckin());
+      if (state.sessionQrScanMode) {
+        const status = modal.querySelector("#camera-status");
+        if (status) status.textContent = state.cameraMessage;
+      } else {
+        renderShell(renderCheckin());
+      }
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
       state.cameraMessage = "This browser does not support camera access.";
-      renderShell(renderCheckin());
+      if (state.sessionQrScanMode) {
+        const status = modal.querySelector("#camera-status");
+        if (status) status.textContent = state.cameraMessage;
+      } else {
+        renderShell(renderCheckin());
+      }
       return;
     }
     try {
@@ -817,7 +880,12 @@
         : error.name === "NotFoundError"
           ? "No camera was found on this device."
           : "Could not start the camera. Check camera permission and try again.";
-      renderShell(renderCheckin());
+      if (state.sessionQrScanMode) {
+        const status = modal.querySelector("#camera-status");
+        if (status) status.textContent = state.cameraMessage;
+      } else {
+        renderShell(renderCheckin());
+      }
     }
   }
 
@@ -1070,6 +1138,9 @@
   }
 
   function renderMyAttendance() {
+    if (state.user.role === "student") {
+      return `${heading("My attendance", "Your attendance history for class sessions.")}${renderStudentAttendance()}`;
+    }
     const records = state.cache.myAttendance || [];
     const rows = records.map((record) => `<tr>
       <td>${escapeHtml(formatCalendarDate(record.attendanceDate))}</td>
@@ -1355,6 +1426,8 @@
       case "team-accounts": return renderTeamAccounts();
       case "performance": return renderPerformance();
       case "my-attendance": return renderMyAttendance();
+      case "groups": return renderGroups();
+      case "sessions": return renderSessions();
       case "attendance-history": return renderAttendanceHistory();
       case "management": return renderManagement();
       case "students": return renderStudents();
@@ -1464,9 +1537,25 @@
     if (page === "performance") {
       state.cache.performance = await api("/api/performance/overview");
     }
+    if (page === "groups") {
+      state.cache.groups = await api("/api/groups");
+    }
+    if (page === "sessions") {
+      const [groups, sessions] = await Promise.all([
+        api("/api/groups"),
+        api("/api/attendance/sessions"),
+      ]);
+      state.cache.groups = groups;
+      state.cache.sessions = sessions;
+    }
     if (page === "my-attendance") {
-      const data = await api("/api/room-attendance/mine");
-      state.cache.myAttendance = data.records || [];
+      if (user.role === "student") {
+        const records = await api("/api/attendance/mine");
+        state.cache.myAttendance = records.records || [];
+      } else {
+        const data = await api("/api/room-attendance/mine");
+        state.cache.myAttendance = data.records || [];
+      }
     }
     if (page === "profile") {
       state.cache.profile = await api("/api/profile");
@@ -1830,17 +1919,32 @@
     const end = new Date(start.getTime() + 90 * 60000);
     const localValue = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
 
+    state.sessionQrScanMode = false;
     showModal(`
       <form class="modal" data-form="session">
         <div class="modal-head"><div><div class="eyebrow">CLASS OPERATIONS</div><h2 class="h2">Create session</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${selectField("Assigned group", "groupId", groupOptions, groupOptions[0]?.[0])}
         ${field("Session title", "title", "", "text", "required maxlength=\"160\"")}
-        ${selectField("Group", "groupId", groupOptions, groupOptions[0]?.[0])}
+        <div class="field-label">Classroom verification</div>
+        <input type="hidden" name="roomToken" value="" />
+        <div class="scan-camera-frame">
+          <video id="checkin-video" autoplay playsinline muted hidden></video>
+          <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 30)}<strong>Classroom QR not scanned</strong><span>Scan the permanent QR poster in the room where this session will take place.</span></div>
+          <div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <canvas id="checkin-canvas" hidden></canvas>
+        <p class="scan-camera-status" id="camera-status" role="status">Select your group, then scan the classroom poster.</p>
+        <div class="checkin-camera-actions">
+          <button class="btn btn-secondary" type="button" data-action="scan-session-room">${icon("scan", 15)} Scan classroom QR</button>
+          <button class="btn btn-ghost" type="button" data-action="stop-camera" disabled>Stop camera</button>
+        </div>
         ${field("Starts at", "startsAt", localValue(start), "datetime-local", "required")}
         ${field("Ends at", "endsAt", localValue(end), "datetime-local", "required")}
-        ${selectField("QR rotation", "qrRotationSeconds", [[30,"30 seconds"],[45,"45 seconds"],[60,"60 seconds"]], "30")}
-        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create session</button></div>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit" ${groups.length ? "" : "disabled"}>Create session</button></div>
       </form>`);
   }
+
+
 
   function openCorrectionForm(record) {
     showModal(`
@@ -2163,16 +2267,8 @@
       if (form.dataset.form === "session") {
         const data = getFormValues(form);
         data.groupId = Number(data.groupId);
-        data.qrRotationSeconds = Number(data.qrRotationSeconds);
+        if (!data.roomToken) throw new Error("Scan and verify the permanent classroom QR before creating the session.");
         const created = await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
-        await api(`/api/attendance/sessions/${created.session.id}/break-policy`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            breakDurationMinutes: Number(data.breakDurationMinutes || 10),
-            breakReminderMinutes: Number(data.breakReminderMinutes ?? 2),
-            breakGraceMinutes: Number(data.breakGraceMinutes ?? 2),
-          }),
-        });
         closeModal();
         await navigate("sessions");
         toast("Attendance session created.");
@@ -2336,6 +2432,10 @@
     if (action === "delete") await removeEntity(kind, id);
     if (action === "create-account") openAccountForm();
     if (action === "create-session") openSessionForm();
+    if (action === "scan-session-room") {
+      state.sessionQrScanMode = true;
+      await startCamera();
+    }
     if (action === "start-session") await startSession(id);
     if (action === "open-qr") await openQrSession(id);
     if (action === "start-camera") await startCamera();
