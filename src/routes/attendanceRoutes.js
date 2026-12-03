@@ -203,8 +203,7 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
 
 router.get("/sessions", requirePermission(
   "sessions:read:all",
-  "sessions:read:assigned",
-  "attendance:read:own"
+  "sessions:read:assigned"
 ), async (req, res) => {
   let scope = "";
   const values = [];
