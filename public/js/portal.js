@@ -728,6 +728,7 @@
       renderShell(renderCheckin());
       toast(result.message || "Your attendance event has been recorded.");
     } catch (error) {
+      state.checkinResult = null;
       state.cameraMessage = error.message;
       renderShell(renderCheckin());
       toast(error.message, true);
