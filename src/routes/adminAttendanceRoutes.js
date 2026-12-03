@@ -53,14 +53,14 @@ async function resolveActivePerson(client, userId) {
   return result.rows[0] || null;
 }
 
-async function resolveActiveRoom(client, roomId) {
+async function resolveRoom(client, roomId, allowInactive = false) {
   const result = await client.query(
     `SELECT id::int AS id, room_code AS "roomCode", name,
-            expected_start_time AS "expectedStartTime"
+            expected_start_time AS "expectedStartTime", status
      FROM rooms
-     WHERE id = $1 AND status = 'Active'
+     WHERE id = $1 AND ($2::boolean OR status = 'Active')
      FOR UPDATE`,
-    [roomId]
+    [roomId, allowInactive]
   );
   return result.rows[0] || null;
 }
@@ -210,7 +210,7 @@ router.post("/", async (req, res) => {
       await client.query("ROLLBACK");
       return res.status(404).json({ message: "The selected active Student, Lecturer, Mentor, Intern or Staff account was not found." });
     }
-    const room = await resolveActiveRoom(client, roomId);
+    const room = await resolveRoom(client, roomId);
     if (!room) {
       await client.query("ROLLBACK");
       return res.status(404).json({ message: "The selected classroom is inactive or does not exist." });
@@ -271,7 +271,7 @@ router.patch("/:id", async (req, res) => {
   if (changes.checkedInAt !== undefined && !validDateTime(changes.checkedInAt)) {
     return res.status(400).json({ message: "Check-in time must be a valid ISO date/time with a timezone." });
   }
-  if (changes.status !== undefined && !["Present", "Late"].includes(changes.status)) {
+  if (changes.status !== undefined && !["", "Present", "Late"].includes(changes.status)) {
     return res.status(400).json({ message: "Status must be Present or Late." });
   }
 
@@ -286,7 +286,7 @@ router.patch("/:id", async (req, res) => {
 
     const roomId = changes.roomId !== undefined ? Number(changes.roomId) : before.roomId;
     const checkedInAt = changes.checkedInAt || before.checkedInAt;
-    const room = await resolveActiveRoom(client, roomId);
+    const room = await resolveRoom(client, roomId, roomId === before.roomId);
     if (!room) {
       await client.query("ROLLBACK");
       return res.status(404).json({ message: "The selected classroom is inactive or does not exist." });
