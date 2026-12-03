@@ -4,16 +4,17 @@ This is a separate design area for planned Smart Check-In workflows. Items here 
 
 ## Active product boundary
 
-The live check-in workflow is intentionally small:
+The current live check-in and administration boundary is:
 
-- Admin creates a classroom record.
-- Admin generates a permanent QR token for that room and prints the poster.
-- The active poster is placed in the matching classroom.
-- Staff, Lecturer, Mentor, Intern, Student and Administration scan it with their own signed-in account.
-- The application records their arrival time and punctuality.
-- Every user can see only their own attendance history; Administration has a separate read-only view across monitored roles.
+- Admin has CRUD access to the existing administrative records: classrooms, Students, Groups, Courses and Lecturers.
+- Admin manages Admin / Administration / Staff team accounts, provisions Student / Lecturer login accounts, and creates and controls attendance sessions.
+- Admin generates and reissues permanent room QR tokens and prints the posters.
+- Administration has read-only attendance and punctuality oversight, and can also scan a room QR for personal attendance.
+- Staff, Lecturer, Mentor, Intern and Student can scan a room QR and view only their own attendance.
+- Staff cannot manage groups, participants, sessions or QR codes.
+- The permanent room QR is still separate from the rotating session QR. The all-role session QR check-in flow is a future implementation phase; session management remains Admin-only.
 
-The Admin role is limited to room QR creation and printing. Administration is a separate oversight role.
+Admin is the only role with server-side write permissions for administrative entities and session controls. Administration remains a read-only oversight role.
 
 ## Concept 01 — Break & Return
 
