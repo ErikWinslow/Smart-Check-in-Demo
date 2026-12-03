@@ -341,7 +341,14 @@ test("only Admin can confirm a break return; Administration and Lecturer are rea
   await installMockApi(page, "admin", { includeBreak: true });
   await signIn(page, "admin");
 
+  const adminBreakResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/breaks/active",
+  );
   await navigateMobile(page, "break-monitor");
+  await expect(page.locator(".page-heading h1")).toContainText("Break monitor");
+  const adminBreakPayload = await (await adminBreakResponse).json();
+  expect(adminBreakPayload.breaks).toHaveLength(1);
+  await expect(page.getByText("Test Student")).toBeVisible();
   await expect(page.locator('[data-action="confirm-break-return"]')).toHaveCount(1);
 
   const administrationPage = await context.newPage();
