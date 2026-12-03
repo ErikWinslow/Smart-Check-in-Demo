@@ -1214,7 +1214,7 @@
       <td>${statusBadge(item.status)}</td>
       <td>${item.status === "Overdue" ? escapeHtml(formatDuration(item.overdueSeconds)) : "—"}</td>
       <td>${admin ? `<button class="btn btn-secondary btn-sm" data-action="confirm-break-return" data-id="${item.breakId}">Confirm return</button>` : '<span class="muted small">Read only</span>'}</td>
-    </tr>`).join("");
+    </tr>`)
     return `${heading("Break monitor", admin ? "Review active breaks and confirm a Student return when attendance has been verified." : "Read-only view of active breaks in your assigned groups.")}
       <div class="grid stats-grid">
         ${statCard("Break records", breaks.length, "clock", "Active or awaiting return confirmation")}
