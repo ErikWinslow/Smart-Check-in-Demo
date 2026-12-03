@@ -284,7 +284,7 @@
       Active: "success", Present: "success", Closed: "neutral", Finalized: "success", Scheduled: "warning",
       Live: "success", Late: "warning", Absent: "danger", Excused: "info",
       "In class": "success", "On break": "warning",
-      Inactive: "danger", "Not checked-in": "neutral",
+      Inactive: "danger", "Not checked-in": "neutral", "QR active": "success", "Not generated": "neutral",
     };
     return `<span class="badge ${styles[status] || "purple"}">${escapeHtml(status || "—")}</span>`;
   }
