@@ -1,7 +1,6 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
-const { createRoomQrToken } = require("../utils/roomQrTokens");
 
 const router = express.Router();
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -15,16 +14,7 @@ router.get("/", requirePermission("rooms:read"), async (_req, res) => {
          rooms.name,
          rooms.location,
          TO_CHAR(rooms.expected_start_time, 'HH24:MI') AS "expectedStartTime",
-         rooms.status,
-         EXISTS (
-           SELECT 1 FROM room_qr_codes
-           WHERE room_qr_codes.room_id = rooms.id AND room_qr_codes.is_active = TRUE
-         ) AS "qrActive",
-         (
-           SELECT MAX(room_qr_codes.created_at)
-           FROM room_qr_codes
-           WHERE room_qr_codes.room_id = rooms.id
-         ) AS "qrCreatedAt"
+         rooms.status
        FROM rooms
        ORDER BY rooms.room_code`
     );
@@ -245,59 +235,5 @@ router.delete("/:id", requirePermission("rooms:write"), async (req, res) => {
   }
 });
 
-router.post("/:id/qr", requirePermission("rooms:write"), async (req, res) => {
-  const roomId = Number(req.params.id);
-  if (!Number.isSafeInteger(roomId) || roomId <= 0) {
-    return res.status(400).json({ message: "Room ID must be a positive number." });
-  }
-
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const roomResult = await client.query(
-      `SELECT id::int AS id, room_code AS "roomCode", name, location, status
-       FROM rooms WHERE id = $1 FOR UPDATE`,
-      [roomId]
-    );
-    if (roomResult.rowCount === 0) {
-      await client.query("ROLLBACK");
-      return res.status(404).json({ message: "Classroom not found." });
-    }
-    const room = roomResult.rows[0];
-    if (room.status !== "Active") {
-      await client.query("ROLLBACK");
-      return res.status(409).json({ message: "Activate the classroom before generating its QR code." });
-    }
-
-    const { token, tokenHash } = createRoomQrToken();
-    await client.query(
-      "UPDATE room_qr_codes SET is_active = FALSE, revoked_at = NOW() WHERE room_id = $1 AND is_active = TRUE",
-      [roomId]
-    );
-    await client.query(
-      "INSERT INTO room_qr_codes (room_id, token_hash, created_by) VALUES ($1, $2, $3)",
-      [roomId, tokenHash, req.user.id]
-    );
-    await client.query(
-      `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'room', $2, 'room.qr_generated', $3::jsonb, 'Admin generated or reissued the printable classroom QR code.')`,
-      [req.user.id, roomId, JSON.stringify({ roomCode: room.roomCode, qrReissued: true })]
-    );
-    await client.query("COMMIT");
-
-    res.set("Cache-Control", "no-store, private");
-    res.status(201).json({
-      message: "Classroom QR code generated. Print and place it in the matching room.",
-      room,
-      qr: { token, generatedAt: new Date().toISOString() },
-    });
-  } catch (error) {
-    await client.query("ROLLBACK");
-    console.error("Room QR generation failed:", error.message);
-    res.status(500).json({ message: "Could not generate the classroom QR code." });
-  } finally {
-    client.release();
-  }
-});
 
 module.exports = router;
