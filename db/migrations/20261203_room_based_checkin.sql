@@ -1,5 +1,5 @@
 -- Smart Check-In: permanent classroom QR codes and daily room attendance.
--- Timed-break history is intentionally preserved; it is no longer part of the active UI.
+-- Timed-break workflows remain active for rotating session QR attendance; room check-in stays separate.
 
 ALTER TABLE app_users DROP CONSTRAINT IF EXISTS app_users_role_check;
 ALTER TABLE app_users
