@@ -9,16 +9,13 @@ test("first scan checks a student in", () => {
   assert.equal(getQrScanAction("Not checked-in", null, false), "check_in");
 });
 
-test("second scan starts a break after check-in", () => {
-  assert.equal(getQrScanAction("Present", "2026-12-01T10:00:00.000Z", false), "break_start");
-  assert.equal(getQrScanAction("Late", "2026-12-01T10:15:00.000Z", false), "break_start");
+test("a repeated session QR scan never starts or ends a break", () => {
+  const checkedInAt = "2026-12-01T10:00:00.000Z";
+  assert.equal(getQrScanAction("Present", checkedInAt), null);
+  assert.equal(getQrScanAction("Late", checkedInAt), null);
 });
 
-test("next scan closes the open break", () => {
-  assert.equal(getQrScanAction("Present", "2026-12-01T10:00:00.000Z", true), "break_end");
-});
-
-test("students with Absent or Excused status cannot toggle break tracking", () => {
+test("students who are absent, excused or already checked in cannot scan again", () => {
   assert.equal(getQrScanAction("Absent", null, false), null);
   assert.equal(getQrScanAction("Excused", null, false), null);
   assert.equal(getQrScanAction("Not checked-in", "2026-12-01T10:00:00.000Z", false), null);
