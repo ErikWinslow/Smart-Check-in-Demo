@@ -2122,7 +2122,8 @@
             <h2>SCAN TO CHECK IN</h2>
             <p>Open Smart Check-In and scan this code with your Academy account.</p>
           </div>
-          <p class="muted tiny room-qr-instructions">This permanent QR belongs to this classroom. Download and print it again whenever needed; do not replace it for each class session.</p>
+          <p class="muted tiny room-qr-instructions">${escapeHtml(result.message || "Permanent QR ready.")}</p>
+          <p class="muted tiny">This code belongs to this classroom. Download and print it again whenever needed; do not replace it for each class session.</p>
           <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button><button class="btn btn-secondary" type="button" data-action="download-room-qr">Download PNG</button><button class="btn btn-primary" type="button" data-action="print-room-qr">${icon("printer", 15)} Print QR poster</button></div>
         </div>`);
       const target = document.getElementById("room-qr-code");
