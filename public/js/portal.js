@@ -175,10 +175,12 @@
         { label: "ADMIN WORKSPACE", items: [
           ["overview", "Overview", "dashboard"],
           ["rooms", "Classrooms", "qr"],
+          ["checkin", "Scan QR", "scan"],
           ["students", "Students", "users"],
           ["groups", "Groups", "book"],
           ["courses", "Courses", "file"],
           ["lecturers", "Lecturers", "graduation"],
+          ["users", "User accounts", "shield"],
           ["sessions", "Sessions", "calendar"],
           ["break-monitor", "Break monitor", "clock"],
           ["attendance-history", "Attendance History", "clipboard"],
@@ -1558,6 +1560,10 @@
     if (page === "lecturers") {
       const lecturers = await api("/api/lecturers");
       state.cache.lecturers = Array.isArray(lecturers) ? lecturers : lecturers.lecturers || [];
+    }
+    if (page === "users") {
+      const users = await api("/api/users");
+      state.cache.users = Array.isArray(users) ? users : users.users || [];
     }
     if (page === "sessions") {
       const [sessions, groups] = await Promise.all([
