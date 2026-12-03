@@ -534,3 +534,16 @@ html[data-theme="light"] .form-error {
   background: #fff0f2 !important;
   border-color: #f3c8cf !important;
 }
+ 
+html[data-theme="light"] .notification-card {
+  background: #ffffff !important;
+  border-color: var(--border) !important;
+}
+html[data-theme="light"] .notification-card.is-unread {
+  border-color: #cfc2ff !important;
+  background: linear-gradient(115deg, #f4f0ff, #ffffff 70%) !important;
+}
+html[data-theme="light"] .active-break-deadline {
+  background: #f8f7fc !important;
+  border-color: #e4e2ed !important;
+}
