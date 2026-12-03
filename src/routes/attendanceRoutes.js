@@ -488,40 +488,12 @@ router.post("/sessions/:id/start", requirePermission(
 router.get("/sessions/:id/qr", requirePermission(
   "sessions:manage:all",
   "sessions:manage:assigned"
-), async (req, res) => {
-  const sessionId = Number(req.params.id);
-  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
-    return res.status(400).json({ message: "Session ID must be a positive number." });
-  }
-
-  try {
-    const session = await getSessionScope(sessionId);
-    if (!session) return res.status(404).json({ message: "Attendance session not found." });
-    if (!(await canManageSession(req.user, session))) {
-      return res.status(403).json({ message: "You cannot display a QR code for this group." });
-    }
-    if (session.status !== "Live" || new Date(session.endsAt).getTime() <= Date.now()) {
-      return res.status(409).json({ message: "Start an active session before displaying its QR code." });
-    }
-
-    const qr = createQrToken(session.id, session.qrRotationSeconds);
-    res.set("Cache-Control", "no-store, private");
-    res.status(200).json({
-      session: {
-        id: session.id,
-        title: session.title,
-        groupCode: session.groupCode,
-        program: session.program,
-        startsAt: session.startsAt,
-        endsAt: session.endsAt,
-        status: session.status,
-      },
-      ...qr,
-    });
-  } catch (error) {
-    console.error("QR token generation failed:", error.message);
-    res.status(500).json({ message: "Could not generate the session QR code." });
-  }
+), (_req, res) => {
+  res.set("Cache-Control", "no-store, private");
+  return res.status(410).json({
+    code: "ROTATING_SESSION_QR_RETIRED",
+    message: "Rotating session QR codes are retired. Use the permanent classroom QR poster.",
+  });
 });
 
 
