@@ -278,13 +278,23 @@ router.get("/sessions", requirePermission(
          COUNT(*) FILTER (WHERE records.status = 'Late')::int AS late,
          COUNT(*) FILTER (WHERE records.status = 'Absent')::int AS absent,
          COUNT(*) FILTER (WHERE records.status = 'Excused')::int AS excused,
-         COUNT(*) FILTER (WHERE records.status = 'Not checked-in')::int AS "notCheckedIn"
+         COUNT(*) FILTER (WHERE records.status = 'Not checked-in')::int AS "notCheckedIn",
+         COALESCE(other_checkins.count, 0)::int AS "otherRoleCheckIns",
+         (
+           COUNT(*) FILTER (WHERE records.status IN ('Present', 'Late'))
+           + COALESCE(other_checkins.count, 0)
+         )::int AS "totalCheckedIn"
        FROM attendance_sessions AS sessions
        JOIN groups ON groups.id = sessions.group_id
        LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
        LEFT JOIN attendance_records AS records ON records.session_id = sessions.id
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*)::int AS count
+         FROM attendance_session_checkins AS checkins
+         WHERE checkins.session_id = sessions.id
+       ) AS other_checkins ON TRUE
        ${scope}
-       GROUP BY sessions.id, groups.id, lecturers.full_name
+       GROUP BY sessions.id, groups.id, lecturers.full_name, other_checkins.count
        ORDER BY sessions.starts_at DESC
        LIMIT 200`,
       values
