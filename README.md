@@ -8,7 +8,7 @@ Smart Check-In is an Academy room-attendance workspace. The active product uses 
 
 | Workspace | Main capabilities |
 |---|---|
-| Admin | Create classrooms, issue permanent room QR codes, print posters and replace invalidated codes. No attendance review or account-management access. |
+| Admin | Full CRUD for classroom records (create, view, edit and delete), plus permanent room QR generation and printing. No CRUD for Student, Intern, Lecturer or Mentor profiles/accounts. |
 | Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can also scan QR and view own attendance. |
 | Staff | Scan classroom QR codes and view own attendance and lateness history. |
 | Lecturer | Scan classroom QR codes and view own attendance and lateness history. |
@@ -16,7 +16,7 @@ Smart Check-In is an Academy room-attendance workspace. The active product uses 
 | Intern | Scan classroom QR codes and view own attendance and lateness history. |
 | Student | Scan classroom QR codes and view own attendance and lateness history. |
 
-The Admin role is deliberately limited to classroom QR administration. All other user roles have their own camera scanner and can access only their personal check-in history. Administration is a separate, read-only oversight role.
+The Admin role owns classroom CRUD and permanent QR administration only. It cannot manage Student, Intern, Lecturer or Mentor records/accounts, and it cannot review real attendance. All other user roles have their own camera scanner and can access only their personal check-in history. Administration is a separate, read-only oversight role.
 
 ## Technology
 
@@ -184,6 +184,9 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | Capability | Admin | Administration | Staff / Lecturer / Mentor / Intern / Student |
 |---|---:|---:|---:|
 | Create a classroom | Yes | No | No |
+| Read classroom records | Yes | No | No |
+| Update classroom records | Yes | No | No |
+| Delete a classroom without attendance history | Yes | No | No |
 | Generate / reissue a permanent room QR | Yes | No | No |
 | Print the classroom QR poster | Yes | No | No |
 | Scan a classroom QR | No | Yes | Yes |
@@ -191,7 +194,8 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | View Academy-wide attendance by role | No | Yes | No |
 | Review other users' punctuality | No | Yes | No |
 | Edit another user's attendance | No | No | No |
-| Manage Academy people / accounts | No | No | No |
+| Manage Student / Intern / Lecturer / Mentor profiles or accounts | No | No | No |
+| Manage other Academy accounts | No | No | No |
 | Edit own profile and appearance | Yes | Yes | Yes |
 
 The room QR token is a random secret. Only its SHA-256 hash is stored in PostgreSQL. Reissuing a room's QR invalidates the previous printed code. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
@@ -237,10 +241,14 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 |---|---|---|
 | GET | `/api/rooms` | Admin: list registered classrooms and QR status |
 | POST | `/api/rooms` | Admin: create a classroom and expected arrival time |
+| PATCH | `/api/rooms/:id` | Admin: update room code, name, location, expected time or status |
+| DELETE | `/api/rooms/:id` | Admin: delete a classroom only when it has no attendance history |
 | POST | `/api/rooms/:id/qr` | Admin: generate or replace the permanent QR token |
 | POST | `/api/room-attendance/check-in` | Signed-in user: record a room check-in from the scanned QR |
 | GET | `/api/room-attendance/mine` | Read the current user's personal attendance history |
 | GET | `/api/performance/overview` | Administration: read role-based attendance and lateness totals |
+
+Admin's classroom CRUD manages rooms only; there are no people-management screens for Student, Intern, Lecturer or Mentor. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
 
 A classroom has one active printable QR code. The QR token is stored as a hash; the raw token is returned only when a new QR is generated. Replacing the code deactivates the previous token, so the old poster must be removed.
 
