@@ -294,9 +294,21 @@ The same Admin page has a separate **Demo Records** mode containing 20 fictional
 
 The existing Academy network allowlist blocks check-ins from IP addresses outside configured Academy ranges. A static QR code alone cannot prove physical presence, and this application does not infer a person's physical location from a scan. Admin should verify attendance with the responsible instructor before adding a manual record or removing a questionable one.
 
-### Legacy attendance data
+### Live sessions and Break Notifications
 
-The rotating session and timed-break schema are retained in PostgreSQL so historical data is not destroyed. Admin-only session creation, start, close, attendance review and session QR display are now enabled through the existing session routes. The legacy session check-in endpoint is still disabled for the current role matrix and remains Student-profile-specific; it will be replaced in the next QR/session integration phase. The timed-break widget and scheduled notification service are not yet mounted in the active website. Break & Return remains a design-only concept in docs/UI_SKETCH.md until the notification phase is implemented.
+Admin creates and controls attendance sessions. All seven Academy roles can scan an active rotating session QR; Student attendance stays in the existing Student roster and break tables, while other roles are written to `attendance_session_checkins`.
+
+The timed-break backend is mounted and active for Student session check-ins:
+
+- Default break allowance: **10 minutes**.
+- Reminder: **2 minutes before** the return deadline.
+- Grace period: **2 minutes** after the deadline.
+- `PATCH /api/attendance/sessions/:id/break-policy` — Admin-only session policy.
+- `GET /api/breaks/active` — Student sees own break, Lecturer sees assigned groups, Admin and Administration see the Academy-wide queue. Staff, Mentor and Intern cannot read other people's break activity.
+- `GET /api/notifications`, `PATCH /api/notifications/:id/read`, and `POST /api/notifications/read-all` — authenticated user's own in-app notifications.
+- The server scheduler checks due break notifications every 15 seconds by default. Configure `BREAK_NOTIFICATION_INTERVAL_MS` to change the interval (minimum 5 seconds).
+
+The Student-facing countdown and notification-center UI, plus compact Lecturer break controls, are part of the next frontend phase. The separate `docs/UI_SKETCH.md` remains a design reference for those interface states; it is not a route or navigation page.
 
 ## Project structure
 
@@ -346,7 +358,7 @@ The separate `docs/UI_SKETCH.md` document tracks concepts that are not part of t
 3. Prompt the user to return to class.
 4. Scan again to confirm return.
 
-This concept is design-only. It does not start timers, create attendance transitions or send break notifications in the live product. The former timed-break widget and scheduler have been removed from the active site. Historical break tables and records remain in PostgreSQL to avoid deleting existing data.
+The break policy, Student QR break/return transitions, database deadlines and notification scheduler are now active in the backend. The visual countdown, reminder center, return-due state and Lecturer monitor are not yet exposed in the frontend; those UI states remain design work. Existing break tables and historical records are preserved.
 
 Future concepts should be added to the separate UI Sketch design source before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; `docs/UI_SKETCH.md` is a lightweight written reference only.
 
