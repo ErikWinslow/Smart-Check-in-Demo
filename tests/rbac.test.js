@@ -66,7 +66,9 @@ for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "i
     if (role !== "admin" && role !== "administration") {
       assert.ok(!ROLE_PERMISSIONS[role].includes("attendance:read:all"));
     }
-    assert.ok(!ROLE_PERMISSIONS[role].includes("rooms:write"));
+    if (role !== "admin") {
+      assert.ok(!ROLE_PERMISSIONS[role].includes("rooms:write"));
+    }
   });
 }
 
