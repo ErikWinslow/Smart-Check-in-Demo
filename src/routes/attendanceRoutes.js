@@ -22,7 +22,6 @@ async function getSessionScope(sessionId) {
        sessions.ends_at AS "endsAt",
        sessions.qr_rotation_seconds AS "qrRotationSeconds",
        sessions.break_duration_minutes::int AS "breakDurationMinutes",
-       sessions.break_reminder_minutes::int AS "breakReminderMinutes",
        sessions.break_grace_minutes::int AS "breakGraceMinutes",
        sessions.closed_at AS "closedAt",
        sessions.status,
@@ -176,7 +175,6 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
                JSON_BUILD_OBJECT(
                  'startedAt', breaks.started_at,
                  'endedAt', breaks.ended_at,
-                 'expectedReturnAt', breaks.expected_return_at,
                  'endSource', breaks.end_source,
                  'durationSeconds', GREATEST(
                    0,
