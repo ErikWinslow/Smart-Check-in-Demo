@@ -5,6 +5,12 @@ const ROLE_PERMISSIONS = Object.freeze({
   admin: [
     "dashboard:read",
     "rooms:read", "rooms:write",
+    "groups:read", "groups:write",
+    "students:read", "students:write",
+    "lecturers:read", "lecturers:write",
+    "courses:read", "courses:write",
+    "attendance:read:all",
+    "sessions:read:all", "sessions:manage:all",
     "profile:read:own", "profile:update:own",
   ],
   administration: [
@@ -20,11 +26,17 @@ const ROLE_PERMISSIONS = Object.freeze({
   ],
   lecturer: [
     "dashboard:read:own",
+    "groups:read:assigned",
+    "sessions:read:assigned", "sessions:create:assigned", "sessions:manage:assigned",
+    "attendance:read:assigned",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   mentor: [
     "dashboard:read:own",
+    "groups:read:assigned",
+    "sessions:read:assigned", "sessions:create:assigned", "sessions:manage:assigned",
+    "attendance:read:assigned",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
@@ -65,7 +77,13 @@ async function requireAuth(req, res, next) {
          COALESCE((
            SELECT STRING_AGG(assigned_group.group_code, ', ' ORDER BY assigned_group.group_code)
            FROM groups AS assigned_group
-           WHERE assigned_group.lecturer_id = app_users.lecturer_id
+           WHERE
+             (app_users.role = 'lecturer' AND assigned_group.lecturer_id = app_users.lecturer_id)
+             OR (app_users.role = 'mentor' AND EXISTS (
+               SELECT 1 FROM group_ta_assignments AS ta_assignment
+               WHERE ta_assignment.group_id = assigned_group.id
+                 AND ta_assignment.mentor_user_id = app_users.id
+             ))
          ), 'Unassigned') AS "assignedGroups"
        FROM app_users
        LEFT JOIN students ON students.id = app_users.student_id
