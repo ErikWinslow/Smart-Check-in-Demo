@@ -80,6 +80,14 @@ test("requirePermission permits a matching room permission", () => {
   assert.equal(res.statusCode, null);
 });
 
+test("Only Admin can list all attendance sessions", () => {
+  assert.ok(ROLE_PERMISSIONS.admin.includes("sessions:read:all"));
+  for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+    assert.ok(!ROLE_PERMISSIONS[role].includes("sessions:read:all"));
+    assert.ok(!ROLE_PERMISSIONS[role].includes("sessions:read:assigned"));
+  }
+});
+
 test("Only Admin can manage attendance sessions", () => {
   for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"]) {
     const res = responseMock();
