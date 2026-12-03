@@ -933,7 +933,6 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
 .notification-card-copy p { margin: 5px 0 6px; line-height: 1.55; }
 .notification-card-meta { display: flex; align-items: center; gap: 8px; }
 .active-break-card { margin-bottom: 18px; }
-.active-break-actions { display: flex; margin-top: 14px; }
 .active-break-deadline {
   display: flex;
   align-items: center;
@@ -952,5 +951,4 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   .notification-card > .btn { align-self: flex-start; }
   .active-break-deadline { align-items: flex-start; flex-direction: column; }
   .active-break-deadline strong { text-align: left; }
-  .active-break-actions .btn { width: 100%; justify-content: center; }
 }
