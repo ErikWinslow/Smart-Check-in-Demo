@@ -245,6 +245,37 @@ router.delete("/:id", requirePermission("rooms:write"), async (req, res) => {
   }
 });
 
+
+router.post("/resolve-qr", requirePermission("room-checkin:create:own"), async (req, res) => {
+  let tokenHash;
+  try {
+    tokenHash = hashRoomQrToken(req.body?.token);
+  } catch {
+    return res.status(400).json({ message: "The scanned QR code is not a valid classroom code." });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT rooms.id::int AS id, rooms.room_code AS "roomCode",
+              rooms.name, rooms.location, rooms.status
+       FROM room_qr_codes
+       JOIN rooms ON rooms.id = room_qr_codes.room_id
+       WHERE room_qr_codes.token_hash = $1
+         AND room_qr_codes.is_active = TRUE
+         AND rooms.status = 'Active'`,
+      [tokenHash]
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ message: "This classroom QR is invalid, inactive or has been replaced." });
+    }
+    res.set("Cache-Control", "no-store, private");
+    res.status(200).json({ room: result.rows[0] });
+  } catch (error) {
+    console.error("Classroom QR lookup failed:", error.message);
+    res.status(500).json({ message: "Could not verify the classroom QR code." });
+  }
+});
+
 router.post("/:id/qr", requirePermission("rooms:write"), async (req, res) => {
   const roomId = Number(req.params.id);
   if (!Number.isSafeInteger(roomId) || roomId <= 0) {
