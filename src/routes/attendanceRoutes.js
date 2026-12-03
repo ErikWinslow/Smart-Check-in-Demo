@@ -449,7 +449,7 @@ router.get("/sessions/:id/qr", requirePermission(
   }
 });
 
-router.post("/check-in", requirePermission("checkin:create:own"), async (req, res) => {
+router.post("/check-in", requirePermission("session-checkin:create:own"), async (req, res) => {
   const claims = verifyQrToken(req.body?.token);
   if (!claims) {
     return res.status(400).json({ message: "The QR code is invalid or expired. Scan the latest code shown by your lecturer." });
@@ -469,6 +469,126 @@ router.post("/check-in", requirePermission("checkin:create:own"), async (req, re
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+
+    // Non-student Academy roles record their own session check-in separately
+    // from the Student roster, preserving student absence and break calculations.
+    if (req.user.role !== "student") {
+      const sessionResult = await client.query(
+        "SELECT sessions.id::int AS id, sessions.title, sessions.status, " +
+        "sessions.starts_at AS \\"startsAt\\", sessions.ends_at AS \\"endsAt\\", " +
+        "sessions.qr_rotation_seconds AS \\"qrRotationSeconds\\", " +
+        "groups.group_code AS \\"groupCode\\", app_users.role, app_users.full_name AS \\"fullName\\", app_users.email " +
+        "FROM attendance_sessions AS sessions " +
+        "JOIN groups ON groups.id = sessions.group_id " +
+        "JOIN app_users ON app_users.id = $2 AND app_users.role = $3 AND app_users.status = 'Active' " +
+        "WHERE sessions.id = $1 FOR UPDATE OF sessions",
+        [claims.sessionId, req.user.id, req.user.role]
+      );
+
+      if (sessionResult.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ message: "Session or active Academy account not found." });
+      }
+
+      const session = sessionResult.rows[0];
+      if (session.status !== "Live" || new Date(session.endsAt).getTime() <= Date.now()) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ message: "This check-in session is no longer active." });
+      }
+      if (Number(session.qrRotationSeconds) !== claims.rotationSeconds) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ message: "This QR code does not match the current session settings." });
+      }
+
+      const inserted = await client.query(
+        "INSERT INTO attendance_session_checkins " +
+        "(session_id, user_id, participant_role, participant_name, participant_email, status, checked_in_at, source, updated_by) " +
+        "SELECT sessions.id, app_users.id, app_users.role, app_users.full_name, app_users.email, " +
+        "CASE WHEN NOW() > sessions.starts_at + INTERVAL '10 minutes' THEN 'Late' ELSE 'Present' END, " +
+        "NOW(), 'QR', app_users.id " +
+        "FROM app_users CROSS JOIN attendance_sessions AS sessions " +
+        "WHERE sessions.id = $1 AND app_users.id = $2 AND app_users.role = $3 AND app_users.status = 'Active' " +
+        "ON CONFLICT (session_id, user_id) DO NOTHING " +
+        "RETURNING id::int AS id, participant_role AS role, participant_name AS \\"fullName\\", " +
+        "participant_email AS email, status, checked_in_at AS \\"checkedInAt\\", source",
+        [session.id, req.user.id, req.user.role]
+      );
+
+      if (inserted.rowCount === 0) {
+        const existing = await client.query(
+          "SELECT id::int AS id, participant_role AS role, participant_name AS \\"fullName\\", " +
+          "participant_email AS email, status, checked_in_at AS \\"checkedInAt\\", source " +
+          "FROM attendance_session_checkins WHERE session_id = $1 AND user_id = $2",
+          [session.id, req.user.id]
+        );
+        await client.query("ROLLBACK");
+        return res.status(409).json({
+          code: "ALREADY_CHECKED_IN",
+          message: "Your attendance for this session has already been recorded.",
+          attendance: existing.rows[0] || null,
+        });
+      }
+
+      const record = inserted.rows[0];
+      const attendanceTimes = calculateAttendanceTimes(
+        record.checkedInAt,
+        0,
+        Date.now(),
+        session.endsAt
+      );
+
+      await client.query(
+        "INSERT INTO audit_events " +
+        "(actor_user_id, entity_type, entity_id, action, after_data, reason) " +
+        "VALUES ($1, 'attendance_session_checkin', $2, 'attendance.session_qr_checked_in', $3::jsonb, $4)",
+        [
+          req.user.id,
+          record.id,
+          JSON.stringify({
+            sessionId: session.id,
+            role: record.role,
+            status: record.status,
+            source: "QR",
+            networkCheckConfigured: network.configured,
+          }),
+          "Academy member checked in using the rotating session QR code.",
+        ]
+      );
+
+      await client.query("COMMIT");
+      publishAttendanceEvent(session.id, {
+        type: "attendance_updated",
+        sessionId: session.id,
+        userId: req.user.id,
+        role: record.role,
+        action: "session_check_in",
+      });
+
+      return res.status(201).json({
+        message: record.status === "Late"
+          ? "Check-in recorded as late."
+          : "Check-in recorded. You are present.",
+        action: "check_in",
+        attendance: {
+          id: record.id,
+          role: record.role,
+          fullName: record.fullName,
+          email: record.email,
+          status: record.status,
+          checkedInAt: record.checkedInAt,
+          source: "QR",
+          sessionId: session.id,
+          sessionTitle: session.title,
+          groupCode: session.groupCode,
+          presenceState: "In class",
+          breakCount: 0,
+          totalBreakSeconds: 0,
+          presentSeconds: attendanceTimes.presentSeconds,
+          breakStartedAt: null,
+        },
+        networkVerification: network.configured ? "verified" : "not-configured",
+      });
+    }
 
     const sessionResult = await client.query(
       `SELECT
