@@ -252,7 +252,7 @@ The Administration dashboard reports check-ins and punctuality for the last 30 d
 
 ### Legacy attendance data
 
-The previous rotating session QR and timed-break schema are retained in PostgreSQL so existing historical records are not destroyed. The old timed-break widget and its scheduled notification service are no longer loaded by the active website. The old session check-in APIs do not receive permissions from the new roles. Break & Return is now a design-only concept in the UI Sketch area.
+The previous rotating session QR and timed-break schema are retained in PostgreSQL so existing historical records are not destroyed. The old timed-break widget and its scheduled notification service are no longer loaded by the active website. The old session check-in APIs do not receive permissions from the new roles. Break & Return is now a design-only concept documented separately in `docs/UI_SKETCH.md`.
 
 ## Project structure
 
@@ -295,7 +295,7 @@ The previous rotating session QR and timed-break schema are retained in PostgreS
 
 ## UI Sketch
 
-The active website has a separate **UI Sketch** section for concepts that are not yet part of the live attendance workflow. The first concept is **Break & Return**:
+The separate `docs/UI_SKETCH.md` document tracks concepts that are not part of the live attendance workflow; it is not a page or navigation item in the application. The first concept is **Break & Return**:
 
 1. Scan to start a break.
 2. Show a countdown and reminder.
@@ -304,7 +304,7 @@ The active website has a separate **UI Sketch** section for concepts that are no
 
 This concept is design-only. It does not start timers, create attendance transitions or send break notifications in the live product. The former timed-break widget and scheduler have been removed from the active site. Historical break tables and records remain in PostgreSQL to avoid deleting existing data.
 
-Future concepts should be added to UI Sketch before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; this branch contains the in-app UI Sketch section and its concept description.
+Future concepts should be added to the separate UI Sketch design source before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; `docs/UI_SKETCH.md` is a lightweight written reference only.
 
 ## Current implementation boundaries
 
