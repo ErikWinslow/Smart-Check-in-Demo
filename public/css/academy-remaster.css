@@ -908,3 +908,47 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   margin: 0 0 16px;
 }
 .attendance-mode-switch .btn { min-width: 132px; }
+ 
+/* Student notifications and role-scoped break oversight */
+.notification-list {
+  display: grid;
+  gap: 10px;
+}
+.notification-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.notification-card.is-unread {
+  border-color: rgba(143, 112, 238, .46);
+  background: linear-gradient(115deg, rgba(124, 94, 219, .10), var(--surface) 64%);
+}
+.notification-card-copy { min-width: 0; flex: 1; }
+.notification-card-copy > strong { display: block; margin-top: 6px; color: var(--text); font-size: 13px; }
+.notification-card-copy p { margin: 5px 0 6px; line-height: 1.55; }
+.notification-card-meta { display: flex; align-items: center; gap: 8px; }
+.active-break-card { margin-bottom: 18px; }
+.active-break-deadline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 14px 0 8px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface2);
+}
+.active-break-deadline span { color: var(--muted); font-size: 11px; }
+.active-break-deadline strong { color: var(--text); font-size: 13px; text-align: right; }
+@media (max-width: 620px) {
+  .notification-card { align-items: stretch; flex-direction: column; }
+  .notification-card > .btn { align-self: flex-start; }
+  .active-break-deadline { align-items: flex-start; flex-direction: column; }
+  .active-break-deadline strong { text-align: left; }
+}
