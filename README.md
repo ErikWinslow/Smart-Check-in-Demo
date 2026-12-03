@@ -2,7 +2,7 @@
 
 Smart Check-In is an Academy room-attendance workspace. The active product uses permanent QR codes assigned to classrooms, individual check-ins, punctuality tracking and server-enforced role permissions.
 
-> Active implementation branch: `feature/lecturer-ta-room-sessions`. This branch adds the first backend phase for Lecturer / TA session access; the permanent-room-QR session flow and its UI are still pending review.
+> Active implementation branch: `feature/lecturer-ta-room-sessions`. This branch implements the Lecturer / TA session flow using permanent classroom QR codes. Runtime verification against a PostgreSQL database is still required before merge.
 
 ## Product areas
 
@@ -16,7 +16,7 @@ Smart Check-In is an Academy room-attendance workspace. The active product uses 
 | Intern | Can scan classroom QR and view own attendance; cannot create or manage sessions. |
 | Student | Can scan classroom QR and view own attendance; cannot create or manage sessions. |
 
-The Admin role owns classroom CRUD, permanent QR administration, academic-record CRUD, existing-session management, restricted Team Accounts CRUD, and Attendance History CRUD. Admin cannot create sessions. Lecturer and TA (the existing Mentor role) can create and manage sessions only for their assigned groups. Staff, Student, Intern and Administration cannot manage sessions. Every role can scan a classroom QR; QR-scanning permission does not grant session-management permission.
+The Admin role owns classroom CRUD, permanent QR administration, Student / Lecturer / Group / Course profile CRUD, existing-session management, Team Accounts CRUD for Admin / Administration / Staff / TA (Mentor), and Attendance History CRUD. Admin cannot create sessions. Lecturer and TA (the existing Mentor role) can create and manage sessions only for their assigned groups. Staff, Student, Intern and Administration cannot manage sessions. Every role can scan a classroom QR; QR-scanning permission does not grant session-management permission.
 
 The new backend foundation stores TA-to-group assignments in `group_ta_assignments`. A partial unique PostgreSQL index permits at most one `Live` session per group; multiple future `Scheduled` sessions remain possible. Admin can manage existing sessions but the session-creation permission is deliberately absent from the Admin role.
 
@@ -192,14 +192,15 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | Delete a classroom without attendance history | Yes | No | No |
 | Generate / reissue a permanent room QR | Yes | No | No |
 | Print the classroom QR poster | Yes | No | No |
-| Scan a classroom QR | No | Yes | Yes |
-| View own attendance history | No | Yes | Yes |
+| Scan a classroom QR | Yes | Yes | Yes |
+| View own attendance history | Yes | Yes | Yes |
 | View individual room-attendance records | Yes | Yes (latest 250) | No |
 | Review punctuality analytics by role | No | Yes | No |
 | Manually create a missed attendance record | Yes | No | No |
 | Correct another user's attendance record | Yes | No | No |
 | Delete an erroneous / suspicious attendance record | Yes | No | No |
-| Manage Student / Intern / Lecturer / Mentor profiles or accounts | No | No | No |
+| Manage Student and Lecturer profiles | Yes | No | No |
+| Manage TA / Mentor login accounts | Yes | No | No |
 | Manage Admin / Administration / Staff accounts | Yes | No | No |
 | Edit own profile and appearance | Yes | Yes | Yes |
 
@@ -238,7 +239,7 @@ Students, Groups, Lecturers and Courses expose REST CRUD endpoints. Example for 
 | PATCH | `/api/students/:id` | Update student |
 | DELETE | `/api/students/:id` | Delete student |
 
-The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/courses`. Staff-only writes and role-scoped reads are checked on the server.
+The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/courses`. Admin-only writes and role-scoped reads are checked on the server.
 
 ### Admin team accounts
 
@@ -250,7 +251,7 @@ The equivalent resource endpoints are `/api/groups`, `/api/lecturers` and `/api/
 | PATCH | `/api/admin/accounts/:id` | Admin: update name, email, role, status or password |
 | DELETE | `/api/admin/accounts/:id` | Admin: delete an account when no attendance history depends on it |
 
-This API is protected by an Admin-only role check. It never returns Student, Intern, Lecturer or Mentor accounts. Passwords are hashed with bcrypt. The final active Admin cannot be demoted, deactivated or deleted. When an account already owns attendance history, deletion is blocked and the account can instead be marked Inactive.
+This API is protected by an Admin-only role check. It returns only Admin, Administration, Staff and TA / Mentor accounts. Passwords are hashed with bcrypt. The final active Admin cannot be demoted, deactivated or deleted. When an account already owns attendance history, deletion is blocked and the account can instead be marked Inactive.
 
 ### Admin attendance history
 
@@ -280,7 +281,7 @@ The server derives the Academy date and expected arrival using `Asia/Yerevan`. A
 | GET | `/api/room-attendance/mine` | Read the current user's personal attendance history |
 | GET | `/api/performance/overview` | Administration: read role-based attendance and lateness totals |
 
-Admin's classroom CRUD manages room records. The separate Team Accounts CRUD manages only Admin, Administration and Staff accounts; Student, Intern, Lecturer and Mentor remain outside Admin account management. The Attendance History CRUD manages their check-in records only, not their identity/profile data. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
+Admin's classroom CRUD manages room records. The separate Team Accounts CRUD manages Admin, Administration, Staff and TA / Mentor accounts. Student and Lecturer profiles are managed in their own CRUD pages; their login accounts are separate from profile records. The Attendance History CRUD manages their check-in records only, not their identity/profile data. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
 
 A classroom has one active printable QR code. The QR token is stored as a hash; the raw token is returned only when a new QR is generated. Replacing the code deactivates the previous token, so the old poster must be removed.
 
@@ -288,9 +289,9 @@ The room attendance record is unique per user, room and Academy calendar day. A 
 
 The server continues to enforce `CHECKIN_ALLOWED_CIDRS`. In production, configure it with the Academy's trusted public IPv4 address or CIDR ranges before enabling check-in. The browser cannot read a Wi-Fi SSID; the server can only validate the request IP against the allowlist. A printed static QR is a room identifier, not cryptographic proof of physical presence, so the network restriction and operational controls remain important.
 
-The Administration dashboard reports check-ins and punctuality for the last 30 days, grouped by Staff, Lecturer, Mentor, Intern and Student. The current room-based model has no class timetable or daily roster, so it can report recorded check-ins and late arrivals but cannot reliably infer absences for people who were expected but never scanned.
+The Administration dashboard reports check-ins and punctuality for the last 30 days, grouped by Staff, Lecturer, Mentor, Intern and Student. Class sessions now have group rosters and room associations. Session attendance is separate from general room check-ins; absence is finalized only through the explicit session-finalization action.
 
-The Admin workspace also includes a **Team Accounts** CRUD with a strict Admin / Administration / Staff role allowlist. It supports create, read, update and delete operations, password hashing, append-only audit events and protection for the last active Admin. Accounts with attendance history cannot be hard-deleted; they must be deactivated instead.
+The Admin workspace also includes a **Team Accounts** CRUD with an Admin / Administration / Staff / TA (Mentor) role allowlist. It supports create, read, update and delete operations, password hashing, append-only audit events and protection for the last active Admin. Accounts with attendance history cannot be hard-deleted; they must be deactivated instead.
 
 The Admin workspace includes a live **Attendance History** screen backed by `room_attendance`. Admin can review the latest 1,000 real check-ins, search and filter by role/status, create a manual record when in-person attendance is verified but a QR scan was missed, correct the check-in time/status/room, and delete an erroneous or suspicious check-in. Every manual operation requires a reason and is written to the immutable Audit Log. The history covers Student, Lecturer, Mentor, Intern and Staff attendance; it does not provide CRUD for those people's profiles or accounts.
 
@@ -358,7 +359,7 @@ Future concepts should be added to the separate UI Sketch design source before t
 
 - Room attendance is recorded once per user, room and Academy calendar day.
 - The expected daily arrival time is configured per room and defaults to 09:00 Asia/Yerevan time.
-- The Administration report is based on recorded check-ins over the previous 30 days. There is no session roster in this new flow, so missing scans cannot be reliably classified as absences.
+- The Administration report is based on recorded room check-ins over the previous 30 days. Session absence is tracked separately through each class roster and explicit finalization.
 - Static QR codes identify a room, not the person. The account session identifies the user; the configured Academy IP allowlist restricts where scans are accepted.
 - Full end-to-end verification still requires a real PostgreSQL database and camera tests on HTTPS-enabled devices.
 
