@@ -512,21 +512,11 @@ html[data-theme="light"] .theme-option-copy small { color: #72758a; }
   .theme-option { grid-template-columns: minmax(90px, .8fr) minmax(0, 1fr) auto; }
 }
 
-html[data-theme="light"] .room-qr-notice,
-html[data-theme="light"] .ui-sketch-intro,
-html[data-theme="light"] .ui-sketch-card {
+html[data-theme="light"] .room-qr-notice {
   color: var(--text);
   background: #ffffff !important;
   border-color: var(--border) !important;
 }
-html[data-theme="light"] .ui-sketch-flow > div { background: #faf9ff; border-color: #ece8f7; }
-html[data-theme="light"] .ui-sketch-flow strong { color: #302d43; }
-html[data-theme="light"] .ui-sketch-flow small,
-html[data-theme="light"] .ui-sketch-empty { color: #737388; }
-html[data-theme="light"] .room-qr-notice > strong,
-html[data-theme="light"] .ui-sketch-intro h2,
-html[data-theme="light"] .ui-sketch-card h2 { color: #29283b; }
-
 html[data-theme="light"] .form-error {
   color: #a52d40 !important;
   background: #fff0f2 !important;
