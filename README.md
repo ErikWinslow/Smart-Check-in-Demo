@@ -134,6 +134,14 @@ npm run account:create -- intern
 
 The command prompts for the user's name, email and a password of at least 12 characters. Passwords are hashed before storage. The legacy `npm run staff:create` command remains available and creates a Staff account.
 
+Convert an existing unlinked account between the trusted roles without changing its password:
+
+```bash
+npm run account:role -- admin@example.com admin
+```
+
+Use the actual account email and a target role of `admin`, `administration`, `staff`, `mentor` or `intern`. Linked Student and Lecturer accounts cannot be converted by this command.
+
 Student and Lecturer accounts must be linked to an existing active profile:
 
 ```bash
