@@ -16,12 +16,27 @@ function responseMock() {
   };
 }
 
-test("Admin can manage room QR codes but cannot browse Academy performance", () => {
+test("Admin has full classroom CRUD permission, but no people or account management", () => {
   assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:read"));
   assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("students:write"));
+  for (const permission of [
+    "students:write",
+    "lecturers:write",
+    "interns:write",
+    "mentors:write",
+    "users:manage",
+  ]) {
+    assert.ok(!ROLE_PERMISSIONS.admin.includes(permission), `Admin must not receive ${permission}`);
+  }
+});
+
+test("Only Admin can write classroom records", () => {
+  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
+  for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+    assert.ok(!ROLE_PERMISSIONS[role].includes("rooms:write"), `${role} must not write classroom records`);
+  }
 });
 
 test("Administration has read-only Academy performance access and personal check-in", () => {
