@@ -142,6 +142,7 @@
     checkin: ["Scan classroom QR", "Scan the permanent QR code displayed in your classroom."],
     "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
     "attendance-history": ["Attendance History", "Fictional classroom visits for product demonstration."],
+    "team-accounts": ["Team Accounts", "Manage Admin, Administration and Staff accounts."],
     profile: ["My profile", "Your Academy identity and account privileges."],
   };
 
@@ -166,6 +167,7 @@
           ["overview", "Overview", "dashboard"],
           ["rooms", "Classroom QR", "qr"],
           ["attendance-history", "Attendance History", "clipboard"],
+          ["team-accounts", "Team Accounts", "users"],
         ] },
         { label: "ACCOUNT", items: account },
       ];
@@ -1102,6 +1104,25 @@
       ${table(["CLASSROOM", "LOCATION", "EXPECTED ARRIVAL", "ROOM STATUS", "QR STATUS", "ACTIONS"], rows, "No classrooms yet. Add the first classroom to generate its QR code.")}`;
   }
 
+  function renderTeamAccounts() {
+    const accounts = state.cache.teamAccounts || [];
+    const rows = accounts.map((account) => `<tr data-status="${escapeHtml(account.status)}">
+      <td>${personCell(account.fullName, account.email)}</td>
+      <td><span class="badge purple">${roleName(account.role)}</span></td>
+      <td>${statusBadge(account.status)}</td>
+      <td>
+        <div class="actions">
+          <button class="icon-btn table-action" data-action="edit-team-account" data-id="${account.id}" title="Edit account" aria-label="Edit account">${icon("edit", 15)}</button>
+          <button class="icon-btn table-action danger-action" data-action="delete-team-account" data-id="${account.id}" title="Delete account" aria-label="Delete account" ${Number(account.id) === Number(state.user.id) ? "disabled" : ""}>${icon("trash", 15)}</button>
+        </div>
+      </td>
+    </tr>`);
+    return `${heading("Team accounts", "Create and manage Admin, Administration and Staff login accounts.", `<button class="btn btn-primary" data-action="create-team-account">${icon("plus", 15)} Add account</button>`)}
+      <section class="card room-qr-notice"><strong>Restricted account directory</strong><p class="muted small">This CRUD includes only Admin, Administration and Staff. Student, Intern, Lecturer and Mentor accounts are intentionally excluded. The last active Admin cannot be removed or deactivated.</p></section>
+      ${managementToolbar(accounts, "Search team accounts...")}
+      ${table(["TEAM MEMBER", "ROLE", "STATUS", "ACTIONS"], rows, "No team accounts yet.")}`;
+  }
+
   function renderRoleSummary(items) {
     const names = { staff: "Staff", lecturer: "Lecturer", mentor: "Mentor", intern: "Intern", student: "Student" };
     const rows = items.map((item) => `<tr>
@@ -1235,6 +1256,7 @@
     switch (state.page) {
       case "overview": return renderOverview();
       case "rooms": return renderRooms();
+      case "team-accounts": return renderTeamAccounts();
       case "performance": return renderPerformance();
       case "my-attendance": return renderMyAttendance();
       case "attendance-history": return renderDemoAttendance();
@@ -1305,6 +1327,10 @@
     if (page === "rooms") {
       const data = await api("/api/rooms");
       state.cache.rooms = data.rooms || [];
+    }
+    if (page === "team-accounts") {
+      const data = await api("/api/admin/accounts");
+      state.cache.teamAccounts = data.accounts || [];
     }
     if (page === "performance") {
       state.cache.performance = await api("/api/performance/overview");
@@ -1556,6 +1582,52 @@
     }
   }
 
+  function openTeamAccountForm(id = null) {
+    const account = id
+      ? (state.cache.teamAccounts || []).find((item) => Number(item.id) === Number(id))
+      : null;
+    if (id && !account) {
+      toast("Team account was not found. Refresh the list and try again.", true);
+      return;
+    }
+
+    const editing = Boolean(account);
+    const roleOptions = [
+      ["admin", "Admin"],
+      ["administration", "Administration"],
+      ["staff", "Staff"],
+    ];
+    showModal(`
+      <form class="modal" data-form="team-account" ${editing ? `data-id="${account.id}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">TEAM ACCESS</div><h2 class="h2">${editing ? "Edit team account" : "Create team account"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${field("Full name", "fullName", account?.fullName || "", "text", 'required maxlength="120"')}
+        ${field("Email address", "email", account?.email || "", "email", "required maxlength=\"254\"")}
+        ${selectField("Account role", "role", roleOptions, account?.role || "staff")}
+        ${editing ? selectField("Account status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], account.status) : ""}
+        ${field(editing ? "New password (optional)" : "Initial password", "password", "", "password", `${editing ? "" : "required"} minlength="12" autocomplete="new-password" placeholder="${editing ? "Leave blank to keep the current password" : "At least 12 characters"}"`)}
+        <p class="muted tiny">Only Admin, Administration and Staff accounts can be managed here. Student, Intern, Lecturer and Mentor are not available in this form.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save changes" : "Create account"}</button></div>
+      </form>`);
+  }
+
+  async function removeTeamAccount(id) {
+    const account = (state.cache.teamAccounts || []).find((item) => Number(item.id) === Number(id));
+    if (Number(id) === Number(state.user.id)) {
+      toast("You cannot delete your own account.", true);
+      return;
+    }
+    const name = account?.fullName || "this team account";
+    if (!window.confirm(`Delete ${name}? Accounts with attendance history must be deactivated instead.`)) return;
+
+    try {
+      await api(`/api/admin/accounts/${id}`, { method: "DELETE" });
+      await navigate("team-accounts");
+      toast("Team account deleted.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
   async function openRoomQr(id) {
     try {
       const result = await api(`/api/rooms/${id}/qr`, { method: "POST" });
@@ -1669,6 +1741,20 @@
         closeModal();
         await navigate(state.page === "overview" ? "overview" : "rooms");
         toast(roomId ? "Classroom updated." : "Classroom created. Generate its QR code and print the poster.");
+        return;
+      }
+
+      if (form.dataset.form === "team-account") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        if (!data.password) delete data.password;
+        const accountId = form.dataset.id;
+        await api(accountId ? `/api/admin/accounts/${accountId}` : "/api/admin/accounts", {
+          method: accountId ? "PATCH" : "POST",
+          body: JSON.stringify(data),
+        });
+        closeModal();
+        await navigate("team-accounts");
+        toast(accountId ? "Team account updated." : "Team account created.");
         return;
       }
 
@@ -1843,6 +1929,9 @@
     if (action === "set-theme") await saveThemePreference(actionButton.dataset.theme);
     if (action === "create") openEntityForm(kind);
     if (action === "create-room") openRoomForm();
+    if (action === "create-team-account") openTeamAccountForm();
+    if (action === "edit-team-account") openTeamAccountForm(id);
+    if (action === "delete-team-account") await removeTeamAccount(id);
     if (action === "edit-room") openRoomForm(id);
     if (action === "delete-room") await removeRoom(id);
     if (action === "generate-room-qr") await openRoomQr(id);
