@@ -1098,7 +1098,7 @@
         </div>
         <section class="card section">
           <div class="card-title-row"><div><h2 class="h2">Room QR setup</h2><p class="muted small">Admin creates and prints codes. Other Academy roles scan them to record their own attendance.</p></div><span class="badge purple">ADMIN ONLY</span></div>
-          ${rooms.length ? table(["ROOM", "LOCATION", "EXPECTED ARRIVAL", "QR STATUS", "ACTION"], rooms.slice(0,6).map((room) => `<tr><td><strong>${escapeHtml(room.name)}</strong><small class="cell-subtitle">${escapeHtml(room.roomCode)}</small></td><td>${escapeHtml(room.location || "—")}</td><td>${escapeHtml(room.expectedStartTime)}</td><td>${statusBadge(room.qrActive ? "QR active" : "Not generated")}</td><td><button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}">${room.qrActive ? "Reissue / print" : "Generate QR"}</button></td></tr>`), "No classrooms have been added yet.") : emptyState("No classrooms yet", "Add a classroom to generate its permanent QR code.", '<button class="btn btn-primary" data-action="create-room">Add classroom</button>')}
+          ${rooms.length ? table(["ROOM", "LOCATION", "EXPECTED ARRIVAL", "QR STATUS", "ACTION"], rooms.slice(0,6).map((room) => `<tr><td><strong>${escapeHtml(room.name)}</strong><small class="cell-subtitle">${escapeHtml(room.roomCode)}</small></td><td>${escapeHtml(room.location || "—")}</td><td>${escapeHtml(room.expectedStartTime)}</td><td>${statusBadge(room.qrActive ? "QR active" : "Not generated")}</td><td><button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}">${room.qrActive ? "Download / print" : "Generate QR"}</button></td></tr>`), "No classrooms have been added yet.") : emptyState("No classrooms yet", "Add a classroom to generate its permanent QR code.", '<button class="btn btn-primary" data-action="create-room">Add classroom</button>')}
         </section>`;
     }
 
@@ -1203,7 +1203,7 @@
         <div class="actions">
           <button class="icon-btn table-action" data-action="edit-room" data-id="${room.id}" title="Edit classroom" aria-label="Edit classroom">${icon("edit", 15)}</button>
           <button class="icon-btn table-action danger-action" data-action="delete-room" data-id="${room.id}" title="Delete classroom" aria-label="Delete classroom">${icon("trash", 15)}</button>
-          <button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}" ${room.status !== "Active" ? "disabled" : ""}>${room.qrActive ? "Replace / print QR" : "Generate / print QR"}</button>
+          <button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}" ${room.status !== "Active" ? "disabled" : ""}>${room.qrActive ? "Download / print QR" : "Generate / print QR"}</button>
         </div>
       </td>
     </tr>`);
