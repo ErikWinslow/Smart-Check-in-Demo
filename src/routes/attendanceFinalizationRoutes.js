@@ -5,9 +5,24 @@ const { publishAttendanceEvent } = require("../utils/attendanceEvents");
 
 const router = express.Router();
 
+async function canManageSession(user, session) {
+  if (user.role === "admin") return true;
+  if (user.role === "lecturer") {
+    return Number(user.lecturerId) === Number(session.assigned_lecturer_id);
+  }
+  if (user.role === "mentor") {
+    const assignment = await pool.query(
+      "SELECT 1 FROM group_ta_assignments WHERE group_id = $1 AND mentor_user_id = $2",
+      [session.group_id, user.id]
+    );
+    return assignment.rowCount > 0;
+  }
+  return false;
+}
+
 router.post("/:id/finalize", requirePermission(
-  "sessions:write:all",
-  "sessions:write:assigned"
+  "sessions:manage:all",
+  "sessions:manage:assigned"
 ), async (req, res) => {
   const sessionId = Number(req.params.id);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
@@ -23,7 +38,7 @@ router.post("/:id/finalize", requirePermission(
   try {
     await client.query("BEGIN");
     const result = await client.query(
-      "SELECT sessions.id, sessions.status, sessions.finalized_at, groups.lecturer_id AS assigned_lecturer_id " +
+      "SELECT sessions.id, sessions.group_id, sessions.status, sessions.finalized_at, groups.lecturer_id AS assigned_lecturer_id " +
       "FROM attendance_sessions AS sessions JOIN groups ON groups.id = sessions.group_id " +
       "WHERE sessions.id = $1 FOR UPDATE OF sessions",
       [sessionId]
@@ -34,10 +49,9 @@ router.post("/:id/finalize", requirePermission(
       return res.status(404).json({ message: "Attendance session not found." });
     }
     const current = result.rows[0];
-    if (req.user.role === "lecturer" &&
-      Number(current.assigned_lecturer_id) !== Number(req.user.lecturerId)) {
+    if (!(await canManageSession(req.user, current))) {
       await client.query("ROLLBACK");
-      return res.status(403).json({ message: "You can finalize only sessions for your assigned groups." });
+      return res.status(403).json({ message: "You can finalize only sessions you are authorized to manage." });
     }
     if (current.status !== "Closed") {
       await client.query("ROLLBACK");
