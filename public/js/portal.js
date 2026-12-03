@@ -496,14 +496,12 @@
     if (!session) return emptyState("No session selected", "Choose a session from the attendance list.");
     const rows = records.map((record) => `<tr>
       <td>${personCell(record.studentName, record.email, record.studentCode)}</td>
-      <td>${statusBadge(record.status)}<small class="cell-subtitle">${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Not checked in")}</small></td>
-      <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
-      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Not checked in")}</td>
       <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
       <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
     </tr>`);
-    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">Open live session</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
+    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="sessions">Back to sessions</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">Open live session</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
       <div class="grid stats-grid session-summary">
         ${statCard("Students", records.length, "users", "Active group roster")}
