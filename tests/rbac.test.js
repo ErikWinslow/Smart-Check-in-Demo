@@ -17,7 +17,7 @@ function responseMock() {
   };
 }
 
-test("Admin has full classroom CRUD permission, but no people or account management", () => {
+test("Admin has narrow base permissions; separate Admin-only APIs control team and attendance records", () => {
   assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:read"));
   assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
