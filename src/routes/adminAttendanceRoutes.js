@@ -272,7 +272,7 @@ router.patch("/:id", async (req, res) => {
     return res.status(400).json({ message: "Check-in time must be a valid ISO date/time with a timezone." });
   }
   if (changes.status !== undefined && !["", "Present", "Late", "Automatic"].includes(changes.status)) {
-    return res.status(400).json({ message: "Status must be Present or Late." });
+    return res.status(400).json({ message: "Status must be Automatic, Present or Late." });
   }
 
   const client = await pool.connect();
