@@ -140,7 +140,6 @@
     performance: ["Attendance review", "Administration overview of staff and learner punctuality."],
     checkin: ["Scan classroom QR", "Scan the permanent QR code displayed in your classroom."],
     "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
-    "ui-sketch": ["UI Sketch", "A design space for future Smart Check-In workflows."],
     profile: ["My profile", "Your Academy identity and account privileges."],
   };
 
@@ -158,12 +157,10 @@
 
   function navigation() {
     const account = [["profile", "My profile", "user"]];
-    const sketch = ["ui-sketch", "UI Sketch", "file"];
 
     if (state.user.role === "admin") {
       return [
         { label: "QR MANAGEMENT", items: [["overview", "Overview", "dashboard"], ["rooms", "Classroom QR", "qr"]] },
-        { label: "PRODUCT", items: [sketch] },
         { label: "ACCOUNT", items: account },
       ];
     }
@@ -1132,31 +1129,6 @@
       <section class="card section"><div class="card-title-row"><h2 class="h2">Recent attendance</h2><span class="muted tiny">Latest 250 records</span></div>${renderRecentCheckIns(data.recentCheckIns || [])}</section>`;
   }
 
-  function renderUiSketch() {
-    return `${heading("UI Sketch", "A separate design space for planned product updates. Concepts here are not active attendance features.")}
-      <section class="card ui-sketch-intro"><div class="eyebrow">DESIGN BACKLOG</div><h2 class="h2">Future workflows, kept outside the live product</h2><p class="muted small">New concepts can be reviewed and refined here before they are approved for implementation. The live check-in flow remains focused on room QR attendance.</p></section>
-      <div class="ui-sketch-grid">
-        <article class="card ui-sketch-card">
-          <div class="between"><span class="badge warning">DESIGN ONLY</span><span class="code-pill">CONCEPT 01</span></div>
-          <div class="ui-sketch-icon">${icon("clock", 24)}</div>
-          <h2 class="h2">Break & Return</h2>
-          <p class="muted small">A separate timed-break journey for a future release. It is not connected to the current room check-in process.</p>
-          <div class="ui-sketch-flow">
-            <div><span>01</span><strong>Scan to start break</strong><small>Record the start of a break</small></div>
-            <div><span>02</span><strong>Countdown & reminder</strong><small>Show remaining break time</small></div>
-            <div><span>03</span><strong>Return to class</strong><small>Receive a return reminder</small></div>
-            <div><span>04</span><strong>Confirm return</strong><small>Scan again to record return</small></div>
-          </div>
-        </article>
-        <article class="card ui-sketch-card ui-sketch-placeholder">
-          <span class="badge neutral">PLANNED</span><div class="ui-sketch-icon">${icon("layers", 24)}</div>
-          <h2 class="h2">Future concepts</h2>
-          <p class="muted small">This area is reserved for additional UI Sketch updates and proposed workflows.</p>
-          <div class="ui-sketch-empty">New concepts will appear here after design review.</div>
-        </article>
-      </div>`;
-  }
-
   function renderPage() {
     if (state.loading && !state.cache[state.page]) {
       return `${heading(labels[state.page]?.[0] || "Workspace", "Loading Academy data…")}<div class="loading-line"><span></span></div>`;
@@ -1167,7 +1139,6 @@
       case "rooms": return renderRooms();
       case "performance": return renderPerformance();
       case "my-attendance": return renderMyAttendance();
-      case "ui-sketch": return renderUiSketch();
       case "management": return renderManagement();
       case "students": return renderStudents();
       case "lecturers": return renderLecturers();
