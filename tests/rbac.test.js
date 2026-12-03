@@ -17,26 +17,37 @@ function responseMock() {
   };
 }
 
-test("Admin has narrow base permissions; separate Admin-only APIs control team and attendance records", () => {
-  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:read"));
-  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+test("Admin has full CRUD and session-management permissions", () => {
   for (const permission of [
-    "students:write",
-    "lecturers:write",
-    "interns:write",
-    "mentors:write",
+    "rooms:read", "rooms:write",
+    "students:read", "students:write",
+    "groups:read", "groups:write",
+    "courses:read", "courses:write",
+    "lecturers:read", "lecturers:write",
     "users:manage",
+    "sessions:read:all", "sessions:write:all",
+    "attendance:read:all", "attendance:write:all",
   ]) {
-    assert.ok(!ROLE_PERMISSIONS.admin.includes(permission), `Admin must not receive ${permission}`);
+    assert.ok(ROLE_PERMISSIONS.admin.includes(permission), `Admin must receive ${permission}`);
   }
+
+  assert.ok(ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+  assert.ok(ROLE_PERMISSIONS.admin.includes("attendance:read:own"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
 });
 
-test("Only Admin can write classroom records", () => {
-  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
-  for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "student"]) {
-    assert.ok(!ROLE_PERMISSIONS[role].includes("rooms:write"), `${role} must not write classroom records`);
+test("Only Admin can manage rooms, people, groups, courses and sessions", () => {
+  const writePermissions = [
+    "rooms:write", "students:write", "groups:write",
+    "courses:write", "lecturers:write", "sessions:write:all",
+    "attendance:write:all", "users:manage",
+  ];
+
+  for (const permission of writePermissions) {
+    assert.ok(ROLE_PERMISSIONS.admin.includes(permission), `Admin must receive ${permission}`);
+    for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+      assert.ok(!ROLE_PERMISSIONS[role].includes(permission), `${role} must not receive ${permission}`);
+    }
   }
 });
 
@@ -48,11 +59,13 @@ test("Administration has read-only Academy performance access and personal check
   assert.ok(!ROLE_PERMISSIONS.administration.includes("attendance:write:all"));
 });
 
-for (const role of ["staff", "lecturer", "mentor", "intern", "student"]) {
+for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"]) {
   test(`${role} can scan a room QR and view only own attendance`, () => {
     assert.ok(ROLE_PERMISSIONS[role].includes("room-checkin:create:own"));
     assert.ok(ROLE_PERMISSIONS[role].includes("attendance:read:own"));
-    assert.ok(!ROLE_PERMISSIONS[role].includes("attendance:read:all"));
+    if (role !== "admin" && role !== "administration") {
+      assert.ok(!ROLE_PERMISSIONS[role].includes("attendance:read:all"));
+    }
     assert.ok(!ROLE_PERMISSIONS[role].includes("rooms:write"));
   });
 }
@@ -63,6 +76,16 @@ test("requirePermission permits a matching room permission", () => {
   requirePermission("rooms:write")({ user: { role: "admin" } }, res, () => { nextCalled = true; });
   assert.equal(nextCalled, true);
   assert.equal(res.statusCode, null);
+});
+
+test("Only Admin can manage attendance sessions", () => {
+  for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+    const res = responseMock();
+    let nextCalled = false;
+    requirePermission("sessions:write:all")({ user: { role } }, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, role === "admin");
+    assert.equal(res.statusCode, role === "admin" ? null : 403);
+  }
 });
 
 test("requirePermission rejects a Student trying to read all attendance", () => {
