@@ -153,4 +153,6 @@ This update supersedes earlier role descriptions for session ownership.
 
 ### Implementation boundary
 
-The `feature/lecturer-ta-room-sessions` branch contains the first backend phase: RBAC permissions, TA assignment persistence/API, session ownership checks, Admin management rights without creation rights, and the database concurrency constraint. The permanent classroom QR-to-session binding and corresponding Lecturer / TA / Student UI flow remain to be implemented and tested. Do not treat this backend phase as completion of the end-to-end product workflow.
+The `feature/lecturer-ta-room-sessions` branch now includes the backend and UI path for selecting an assigned group, scanning a permanent classroom QR, creating a room-linked session, and allowing a Student in that group to check in by scanning the same room QR. Admin can retrieve the same permanent QR again; tokens are deterministically derived from the room ID and a stable server secret. Existing QR codes issued by the older random-token implementation require a one-time replacement because their original token cannot be recovered from a hash.
+
+The code has received JavaScript syntax validation. Full `npm test`, PostgreSQL migration / concurrency checks, and real-device camera acceptance tests still need to run in a configured local environment before merge. Do not treat syntax validation as proof of runtime correctness.
