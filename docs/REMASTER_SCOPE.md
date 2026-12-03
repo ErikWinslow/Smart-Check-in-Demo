@@ -145,12 +145,14 @@ The server permission matrix is authoritative. Frontend navigation must be deriv
 
 ### QR/session migration boundary
 
-- The permanent classroom QR flow remains available for all seven roles and records one personal check-in per room and Academy day.
-- Admin alone may create and control attendance sessions and display their rotating session QR.
-- The legacy rotating-session scan endpoint is still Student-profile-specific and is not enabled by the current role matrix. Do not treat the room QR endpoint as a session QR endpoint.
-- The next QR/session implementation phase must make a session QR usable by the intended scanning roles while retaining Admin-only session creation/control. It must bind the authenticated account to an appropriate attendance record without granting session-management permissions.
-- The personal-attendance permission must never grant access to the global session list.
+- The permanent classroom QR flow is available to all seven roles and records one personal check-in per room and Academy day.
+- Admin alone creates a session, starts it, closes it, and displays its rotating session QR. Scanning never creates a new session; it joins an already-live session.
+- All seven roles can scan the active session QR. Student accounts must belong to the session group and continue to use `attendance_records` plus `attendance_breaks`.
+- Admin, Administration, Staff, Lecturer, Mentor and Intern session check-ins are stored in `attendance_session_checkins` with a role/name/email snapshot. This separate table avoids treating non-students as students and preserves existing Student roster and break history.
+- Each non-student account can check in once per live session. Repeated scans return a duplicate-check-in response; only Student scans retain the existing break start/return behavior.
+- `GET /api/attendance/mine` now returns personal session history for Student and non-student accounts. `GET /api/attendance/sessions` remains Admin-only; personal-attendance permissions do not expose the global session list.
+- The scanner distinguishes the signed rotating session token from the random permanent room token and dispatches each to its correct API.
 
 ### Verification status
 
-RBAC middleware and tests have been updated on feature/timed-break-notifications. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration, mobile-camera acceptance and the all-role session QR workflow remain to be verified in their dedicated phases.
+RBAC middleware, all-role session-check-in permissions, database migration, API handling and camera-scanner routing have been updated on `feature/timed-break-notifications`. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration and mobile-camera acceptance still require a configured database and a real device/browser.
