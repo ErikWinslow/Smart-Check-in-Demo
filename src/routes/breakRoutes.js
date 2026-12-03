@@ -146,7 +146,7 @@ router.patch("/sessions/:id/break-policy", requirePermission("sessions:write:all
     await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
        VALUES ($1, 'attendance_session', $2, 'attendance.break_policy_updated', $3::jsonb,
-               'Lecturer or Staff updated the session break policy.')`,
+               'Admin updated the session break policy.')`,
       [req.user.id, sessionId, JSON.stringify(updated.rows[0])]
     );
     await client.query("COMMIT");
