@@ -1068,7 +1068,7 @@
   function renderMyAttendance() {
     const records = state.cache.myAttendance || [];
     const rows = records.map((record) => `<tr>
-      <td>${escapeHtml(formatDate(record.attendanceDate))}</td>
+      <td>${escapeHtml(formatCalendarDate(record.attendanceDate))}</td>
       <td><strong>${escapeHtml(record.roomName)}</strong><small class="cell-subtitle">${escapeHtml(record.roomCode)} · ${escapeHtml(record.location || "")}</small></td>
       <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
       <td>${escapeHtml(formatDate(record.expectedAt))}</td>
@@ -1186,6 +1186,19 @@
       case "profile": return renderProfile();
       default: return renderOverview();
     }
+  }
+
+  function formatCalendarDate(value) {
+    if (!value) return "—";
+    const raw = String(value).slice(0, 10);
+    const parts = raw.split("-").map(Number);
+    if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part))) return escapeHtml(value);
+    const [year, month, day] = parts;
+    return new Date(year, month - 1, day).toLocaleDateString([], {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
   }
 
   function formatDate(value) {
