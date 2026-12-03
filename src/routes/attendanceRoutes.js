@@ -962,22 +962,62 @@ router.get("/sessions/:id/records", requirePermission(
       [sessionId]
     );
 
-    res.status(200).json({
-      session,
-      records: result.rows.map((record) => ({
-        ...record,
-        attendancePercent: calculateAttendancePercentage({
-          status: record.status,
-          sessionStartsAt: session.startsAt,
-          sessionEndsAt: session.endsAt,
-          sessionClosedAt: session.status === "Live" ? null : session.closedAt,
-          checkedInAt: record.checkedInAt,
-          breakIntervals: record.breakIntervals,
-          breakDurationMinutes: session.breakDurationMinutes,
-          breakGraceMinutes: session.breakGraceMinutes,
-        }),
-      })),
-    });
+    const otherCheckIns = await pool.query(
+      `SELECT
+         checkins.id::int AS id,
+         checkins.participant_role AS role,
+         checkins.participant_name AS "studentName",
+         checkins.participant_email AS email,
+         NULL::text AS "studentCode",
+         checkins.status,
+         checkins.checked_in_at AS "checkedInAt",
+         checkins.source,
+         checkins.created_at AS "updatedAt",
+         'In class'::text AS "presenceState",
+         0::int AS "breakCount",
+         0::int AS "totalBreakSeconds",
+         GREATEST(
+           0,
+           EXTRACT(EPOCH FROM (
+             LEAST(
+               CASE WHEN sessions.status = 'Live' THEN NOW()
+                    ELSE COALESCE(sessions.closed_at, sessions.ends_at) END,
+               sessions.ends_at
+             ) - checkins.checked_in_at
+           ))::int
+         )::int AS "presentSeconds",
+         NULL::timestamptz AS "breakStartedAt",
+         '[]'::json AS "breakIntervals"
+       FROM attendance_session_checkins AS checkins
+       JOIN attendance_sessions AS sessions ON sessions.id = checkins.session_id
+       WHERE checkins.session_id = $1
+       ORDER BY checkins.participant_name`,
+      [sessionId]
+    );
+
+    const studentRecords = result.rows.map((record) => ({
+      ...record,
+      role: "student",
+      attendancePercent: calculateAttendancePercentage({
+        status: record.status,
+        sessionStartsAt: session.startsAt,
+        sessionEndsAt: session.endsAt,
+        sessionClosedAt: session.status === "Live" ? null : session.closedAt,
+        checkedInAt: record.checkedInAt,
+        breakIntervals: record.breakIntervals,
+        breakDurationMinutes: session.breakDurationMinutes,
+        breakGraceMinutes: session.breakGraceMinutes,
+      }),
+    }));
+    const otherRecords = otherCheckIns.rows.map((record) => ({
+      ...record,
+      attendancePercent: null,
+    }));
+    const combinedRecords = [...studentRecords, ...otherRecords].sort((left, right) =>
+      String(left.studentName || "").localeCompare(String(right.studentName || ""))
+    );
+
+    res.status(200).json({ session, records: combinedRecords });
   } catch (error) {
     console.error("Attendance records load failed:", error.message);
     res.status(500).json({ message: "Could not load attendance records." });
