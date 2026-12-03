@@ -8,7 +8,7 @@ Smart Check-In is an Academy room-attendance workspace. The active product uses 
 
 | Workspace | Main capabilities |
 |---|---|
-| Admin | Full CRUD for classrooms and team accounts (Admin, Administration and Staff), plus permanent room QR generation and printing. Student, Intern, Lecturer and Mentor profiles/accounts are excluded. |
+| Admin | Full CRUD for classrooms, Admin / Administration / Staff team accounts, and real attendance records for monitored roles; also generates and prints permanent room QR codes. Student, Intern, Lecturer and Mentor profiles/accounts are excluded from account CRUD. |
 | Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can also scan QR and view own attendance. |
 | Staff | Scan classroom QR codes and view own attendance and lateness history. |
 | Lecturer | Scan classroom QR codes and view own attendance and lateness history. |
@@ -16,7 +16,7 @@ Smart Check-In is an Academy room-attendance workspace. The active product uses 
 | Intern | Scan classroom QR codes and view own attendance and lateness history. |
 | Student | Scan classroom QR codes and view own attendance and lateness history. |
 
-The Admin role owns classroom CRUD, permanent QR administration and a restricted Team Accounts CRUD for Admin, Administration and Staff. Student, Intern, Lecturer and Mentor accounts are excluded from that directory. Admin cannot review real attendance. All other user roles have their own camera scanner and can access only their personal check-in history. Administration is a separate, read-only oversight role.
+The Admin role owns classroom CRUD, permanent QR administration, restricted Team Accounts CRUD for Admin / Administration / Staff, and Attendance History CRUD for real Student / Lecturer / Mentor / Intern / Staff check-in records. Attendance operations do not grant access to edit those people's profiles or accounts. All non-admin roles can access only their personal check-in history, while Administration has a separate read-only oversight dashboard.
 
 ## Technology
 
