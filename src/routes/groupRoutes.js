@@ -51,8 +51,18 @@ async function getGroupById(id) {
 // READ: GET /api/groups
 router.get("/", requirePermission("groups:read", "groups:read:assigned"), async (req, res) => {
   try {
-    const scope = req.user.role === "lecturer" ? "WHERE groups.lecturer_id = $1" : "";
-    const values = req.user.role === "lecturer" ? [req.user.lecturerId] : [];
+    let scope = "";
+    const values = [];
+    if (req.user.role === "lecturer") {
+      scope = "WHERE groups.lecturer_id = $1";
+      values.push(req.user.lecturerId);
+    } else if (req.user.role === "mentor") {
+      scope = `WHERE EXISTS (
+        SELECT 1 FROM group_ta_assignments AS ta
+        WHERE ta.group_id = groups.id AND ta.mentor_user_id = $1
+      )`;
+      values.push(req.user.id);
+    }
     const result = await pool.query(
       `SELECT
          groups.id::int AS id,
@@ -95,6 +105,15 @@ router.get("/:id", requirePermission("groups:read", "groups:read:assigned"), asy
     if (req.user.role === "lecturer" &&
       Number(group.lecturerId) !== Number(req.user.lecturerId)) {
       return res.status(403).json({ message: "You can view only your assigned groups." });
+    }
+    if (req.user.role === "mentor") {
+      const assignment = await pool.query(
+        "SELECT 1 FROM group_ta_assignments WHERE group_id = $1 AND mentor_user_id = $2",
+        [id, req.user.id]
+      );
+      if (assignment.rowCount === 0) {
+        return res.status(403).json({ message: "You can view only groups assigned to you as a TA." });
+      }
     }
 
     res.status(200).json(group);
@@ -263,6 +282,98 @@ router.delete("/:id", requirePermission("groups:write"), async (req, res) => {
     });
   } catch (error) {
     handleDatabaseError(res, error);
+  }
+});
+
+
+// READ / UPDATE teaching-assistant assignments for a group.
+// Only Admin can assign active Mentor (TA) accounts to groups.
+router.get("/:id/teaching-assistants", requirePermission("groups:read"), async (req, res) => {
+  const groupId = Number(req.params.id);
+  if (!Number.isSafeInteger(groupId) || groupId <= 0) {
+    return res.status(400).json({ message: "Group ID must be a positive number." });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT app_users.id::int AS "userId", app_users.full_name AS "fullName", app_users.email
+       FROM group_ta_assignments AS assignments
+       JOIN app_users ON app_users.id = assignments.mentor_user_id
+       WHERE assignments.group_id = $1
+       ORDER BY app_users.full_name`,
+      [groupId]
+    );
+    res.status(200).json({ teachingAssistants: result.rows });
+  } catch (error) {
+    handleDatabaseError(res, error);
+  }
+});
+
+router.put("/:id/teaching-assistants", requirePermission("groups:write"), async (req, res) => {
+  const groupId = Number(req.params.id);
+  const rawIds = req.body?.mentorUserIds;
+  if (!Number.isSafeInteger(groupId) || groupId <= 0) {
+    return res.status(400).json({ message: "Group ID must be a positive number." });
+  }
+  if (!Array.isArray(rawIds) || rawIds.some((id) => !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) {
+    return res.status(400).json({ message: "mentorUserIds must be an array of positive account IDs." });
+  }
+
+  const mentorUserIds = [...new Set(rawIds.map(Number))];
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const groupResult = await client.query(
+      "SELECT id FROM groups WHERE id = $1 FOR UPDATE",
+      [groupId]
+    );
+    if (groupResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Group not found." });
+    }
+
+    if (mentorUserIds.length) {
+      const mentors = await client.query(
+        `SELECT id FROM app_users
+         WHERE id = ANY($1::bigint[]) AND role = 'mentor' AND status = 'Active'`,
+        [mentorUserIds]
+      );
+      if (mentors.rowCount !== mentorUserIds.length) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ message: "Every selected TA must be an active Mentor account." });
+      }
+    }
+
+    const before = await client.query(
+      "SELECT mentor_user_id::int AS id FROM group_ta_assignments WHERE group_id = $1 ORDER BY mentor_user_id",
+      [groupId]
+    );
+    await client.query("DELETE FROM group_ta_assignments WHERE group_id = $1", [groupId]);
+    if (mentorUserIds.length) {
+      await client.query(
+        `INSERT INTO group_ta_assignments (group_id, mentor_user_id, assigned_by)
+         SELECT $1, selected.id, $3
+         FROM UNNEST($2::bigint[]) AS selected(id)`,
+        [groupId, mentorUserIds, req.user.id]
+      );
+    }
+    const after = await client.query(
+      "SELECT mentor_user_id::int AS id FROM group_ta_assignments WHERE group_id = $1 ORDER BY mentor_user_id",
+      [groupId]
+    );
+    await client.query(
+      `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, before_data, after_data, reason)
+       VALUES ($1, 'group', $2, 'group.ta_assignments_updated', $3::jsonb, $4::jsonb,
+               'Admin updated teaching-assistant assignments.')`,
+      [req.user.id, groupId, JSON.stringify(before.rows), JSON.stringify(after.rows)]
+    );
+    await client.query("COMMIT");
+    res.status(200).json({ groupId, mentorUserIds });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    handleDatabaseError(res, error);
+  } finally {
+    client.release();
   }
 });
 
