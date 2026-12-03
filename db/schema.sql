@@ -150,8 +150,6 @@ CREATE TABLE IF NOT EXISTS attendance_sessions (
   ends_at TIMESTAMPTZ NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'Scheduled'
     CHECK (status IN ('Scheduled', 'Live', 'Closed')),
-  qr_rotation_seconds SMALLINT NOT NULL DEFAULT 30
-    CHECK (qr_rotation_seconds BETWEEN 30 AND 60),
   created_by BIGINT REFERENCES app_users(id) ON DELETE SET NULL,
   closed_at TIMESTAMPTZ,
   finalized_at TIMESTAMPTZ,
