@@ -204,6 +204,35 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | Manage Admin / Administration / Staff accounts | Yes | No | No |
 | Edit own profile and appearance | Yes | Yes | Yes |
 
+### Session permissions
+
+| Role | Sessions visible | Create session | Manage existing sessions |
+|---|---|---:|---:|
+| Admin | All sessions | No | Yes |
+| Lecturer | Assigned groups only | Yes | Yes, assigned groups only |
+| TA / Mentor | Assigned groups only | Yes | Yes, assigned groups only |
+| Staff | None | No | No |
+| Student | Own attendance only | No | No |
+| Intern | None | No | No |
+| Administration | None | No | No |
+
+### Permanent classroom QR and session API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/groups` | List all groups for Admin or assigned groups for Lecturer / TA |
+| GET | `/api/groups/ta-options` | List active TA / Mentor accounts for Admin assignment |
+| GET | `/api/groups/:id/teaching-assistants` | Read a group's TA assignments |
+| PUT | `/api/groups/:id/teaching-assistants` | Replace a group's TA assignments |
+| POST | `/api/rooms/resolve-qr` | Verify a scanned permanent room QR before session creation |
+| POST | `/api/attendance/sessions` | Create a Scheduled session; requires assigned group and verified `roomToken` |
+| POST | `/api/attendance/sessions/:id/start` | Start an existing session; PostgreSQL prevents a second Live session for the group |
+| POST | `/api/attendance/room-check-in` | Student checks in to the active session matching their group and scanned room |
+| POST | `/api/attendance/sessions/:id/close` | Close a session |
+| POST | `/api/attendance/sessions/:id/finalize` | Finalize the roster and mark unresolved attendance |
+
+The Lecturer / TA UI collects the group first, then scans the room poster, verifies the room with the server, and submits the session. Students scan the same permanent poster; the backend finds the Live session for that room and the Student's assigned group. Staff, Intern, Administration and Admin continue to use the general room check-in flow where applicable.
+
 The room QR token is a deterministic HMAC derived from the classroom ID and a stable server secret; only its SHA-256 hash is stored in PostgreSQL. Admin can download or print the same QR repeatedly without changing the code. Keep `ROOM_QR_SECRET` (or the fallback `SESSION_SECRET`) unchanged; rotating it invalidates existing posters. QR codes issued by the older random-token implementation cannot be reconstructed from their hashes and require a one-time replacement. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
 
 ## API outline
