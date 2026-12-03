@@ -247,6 +247,19 @@ async function signIn(page, role) {
   await expect(page.locator("#sidebar")).toBeVisible();
 }
 
+async function navigateMobile(page, pageKey) {
+  const sidebar = page.locator("#sidebar");
+  const menuButton = page.locator('[data-action="toggle-menu"]');
+
+  if (await menuButton.isVisible() && !(await sidebar.evaluate((element) => element.classList.contains("open")))) {
+    await menuButton.click();
+  }
+
+  const pageButton = sidebar.locator(`button[data-page="${pageKey}"]`);
+  await expect(pageButton).toBeVisible();
+  await pageButton.click();
+}
+
 async function scanWithToken(page, token, expectedMessage) {
   await page.evaluate((value) => {
     window.__qrHarness.token = value;
@@ -280,14 +293,14 @@ for (const workspace of ROLE_WORKSPACES) {
     expect(mobileWidth).toBeLessThanOrEqual(390);
 
     await context.grantPermissions(["camera"]);
-    await page.locator('#sidebar button[data-page="checkin"]').click();
+    await navigateMobile(page, "checkin");
     await expect(page.locator(".checkin-camera-card")).toBeVisible();
     await expect.poll(() => page.evaluate(() => typeof window.jsQR)).toBe("function");
 
     await scanWithToken(page, "test-room-token", "Mock room QR check-in accepted.");
     expect(scanEndpoints).toContain("/api/room-attendance/check-in");
 
-    await page.locator('#sidebar button[data-page="checkin"]').click();
+    await navigateMobile(page, "checkin");
     await scanWithToken(page, "signed-session.payload", "Mock session QR check-in accepted.");
     expect(scanEndpoints).toContain("/api/attendance/check-in");
     expect(scanEndpoints).toHaveLength(2);
@@ -314,33 +327,33 @@ test("Admin CRUD pages load and the Student create form opens", async ({ page })
   ];
 
   for (const [pageKey, expectedTitle] of adminPages) {
-    await page.locator(`#sidebar button[data-page="${pageKey}"]`).click();
+    await navigateMobile(page, pageKey);
     await expect(page.locator(".page-heading h1")).toContainText(expectedTitle);
   }
 
-  await page.locator('#sidebar button[data-page="students"]').click();
+  await navigateMobile(page, "students");
   await page.getByRole("button", { name: /Add student/ }).click();
   await expect(page.locator('#modal form[data-form="entity"]')).toBeVisible();
   await expect(page.locator('#modal input[name="name"]')).toBeVisible();
 });
 
 test("only Admin can confirm a break return; Administration and Lecturer are read-only", async ({ page, context }) => {
-  const { scanEndpoints: unusedAdminScans } = await installMockApi(page, "admin", { includeBreak: true });
+  await installMockApi(page, "admin", { includeBreak: true });
   await signIn(page, "admin");
 
-  await page.locator('#sidebar button[data-page="break-monitor"]').click();
+  await navigateMobile(page, "break-monitor");
   await expect(page.locator('[data-action="confirm-break-return"]')).toHaveCount(1);
 
   const administrationPage = await context.newPage();
   await installMockApi(administrationPage, "administration", { includeBreak: true });
   await signIn(administrationPage, "administration");
 
-  await administrationPage.locator('#sidebar button[data-page="performance"]').click();
+  await navigateMobile(administrationPage, "performance");
   await expect(administrationPage.locator(".page-heading h1")).toContainText("Attendance review");
   await expect(administrationPage.getByText("READ ONLY")).toBeVisible();
   await expect(administrationPage.locator('[data-action^="create"]')).toHaveCount(0);
 
-  await administrationPage.locator('#sidebar button[data-page="break-monitor"]').click();
+  await navigateMobile(administrationPage, "break-monitor");
   await expect(administrationPage.locator(".page-heading h1")).toContainText("Break monitor");
   await expect(administrationPage.getByText("Read only")).toBeVisible();
   await expect(administrationPage.locator('[data-action="confirm-break-return"]')).toHaveCount(0);
@@ -348,7 +361,7 @@ test("only Admin can confirm a break return; Administration and Lecturer are rea
   const lecturerPage = await context.newPage();
   await installMockApi(lecturerPage, "lecturer", { includeBreak: true });
   await signIn(lecturerPage, "lecturer");
-  await lecturerPage.locator('#sidebar button[data-page="break-monitor"]').click();
+  await navigateMobile(lecturerPage, "break-monitor");
   await expect(lecturerPage.getByText("Read only")).toBeVisible();
   await expect(lecturerPage.locator('[data-action="confirm-break-return"]')).toHaveCount(0);
 });
