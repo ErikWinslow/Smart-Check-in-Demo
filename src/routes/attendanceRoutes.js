@@ -36,10 +36,8 @@ async function getSessionScope(sessionId) {
   return result.rows[0] || null;
 }
 
-function canManageSession(user, session) {
-  return user.role === "staff" ||
-    (user.role === "lecturer" &&
-      Number(user.lecturerId) === Number(session.assignedLecturerId));
+function canManageSession(user) {
+  return user.role === "admin";
 }
 
 router.get("/sessions/:id/events", requirePermission(
