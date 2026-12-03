@@ -186,7 +186,7 @@ router.post("/", async (req, res) => {
   const userId = positiveId(req.body?.userId);
   const roomId = positiveId(req.body?.roomId);
   const checkedInAt = req.body?.checkedInAt;
-  const statusOverride = req.body?.status || "";
+  const statusOverride = req.body?.status === "Automatic" ? "" : (req.body?.status || "");
   const reason = req.body?.reason;
 
   if (!userId || !roomId) {
@@ -195,7 +195,7 @@ router.post("/", async (req, res) => {
   if (!validDateTime(checkedInAt)) {
     return res.status(400).json({ message: "Check-in time must be a valid ISO date/time with a timezone." });
   }
-  if (statusOverride && !["Present", "Late"].includes(statusOverride)) {
+  if (req.body?.status !== undefined && !["", "Present", "Late", "Automatic"].includes(req.body.status)) {
     return res.status(400).json({ message: "Status must be Present, Late or Automatic." });
   }
   if (!validReason(reason)) {
@@ -271,7 +271,7 @@ router.patch("/:id", async (req, res) => {
   if (changes.checkedInAt !== undefined && !validDateTime(changes.checkedInAt)) {
     return res.status(400).json({ message: "Check-in time must be a valid ISO date/time with a timezone." });
   }
-  if (changes.status !== undefined && !["", "Present", "Late"].includes(changes.status)) {
+  if (changes.status !== undefined && !["", "Present", "Late", "Automatic"].includes(changes.status)) {
     return res.status(400).json({ message: "Status must be Present or Late." });
   }
 
@@ -293,7 +293,7 @@ router.patch("/:id", async (req, res) => {
     }
 
     const clock = await buildClock(client, checkedInAt, room.expectedStartTime);
-    const attendance = calculateAttendance(checkedInAt, clock.expectedAt, changes.status);
+    const attendance = calculateAttendance(checkedInAt, clock.expectedAt, changes.status === "Automatic" ? "" : changes.status);
     const updated = await client.query(
       `UPDATE room_attendance
        SET room_id = $1, attendance_date = $2, checked_in_at = $3::timestamptz,
