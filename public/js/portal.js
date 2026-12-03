@@ -403,13 +403,14 @@
       <td><strong>${escapeHtml(group.program)}</strong></td>
       <td>${escapeHtml(group.studentCount ?? 0)}</td>
       <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
+      <td>${escapeHtml(group.teachingAssistants || "Unassigned")}</td>
       <td>${statusBadge(group.status)}</td>
-      ${canManage ? `<td>${entityActions("groups", group)}</td>` : ""}
+      ${canManage ? `<td><div class="actions">${entityActions("groups", group)}<button class="btn btn-secondary btn-sm" data-action="manage-ta" data-id="${group.id}">Assign TA</button></div></td>` : ""}
     </tr>`);
     const action = canManage ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
-    return `${heading(canManage ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
+    return `${heading(canManage ? "Groups" : "My groups", "Review course cohorts, assigned lecturers, teaching assistants and student totals.", action)}
       ${managementToolbar(state.cache.groups || [], "Search groups...")}
-      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["ACTIONS"] : [])], rows, "No groups are assigned to this account.")}`;
+      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "TA / MENTOR", "STATUS", ...(canManage ? ["ACTIONS"] : [])], rows, "No groups are assigned to this account.")}`;
   }
 
   function renderUsers() {
@@ -1913,6 +1914,29 @@
     toast("Demo visit deleted. Live attendance was not changed.");
   }
 
+  async function openTeachingAssistantForm(groupId) {
+    try {
+      const [options, assigned] = await Promise.all([
+        api("/api/groups/ta-options"),
+        api(`/api/groups/${groupId}/teaching-assistants`),
+      ]);
+      const selected = new Set((assigned.teachingAssistants || []).map((item) => Number(item.userId)));
+      const mentors = options.mentors || [];
+      const controls = mentors.length
+        ? mentors.map((mentor) => `<label class="checkbox-row"><input type="checkbox" name="mentorUserIds" value="${mentor.userId}" ${selected.has(Number(mentor.userId)) ? "checked" : ""}><span><strong>${escapeHtml(mentor.fullName)}</strong><small>${escapeHtml(mentor.email)}</small></span></label>`).join("")
+        : emptyState("No active TA accounts", "Create an account with the Mentor role before assigning a TA to this group.");
+      showModal(`
+        <form class="modal" data-form="ta-assignment" data-id="${groupId}">
+          <div class="modal-head"><div><div class="eyebrow">GROUP ASSIGNMENT</div><h2 class="h2">Assign TA / Mentor</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+          <p class="muted small">Selected TAs will be allowed to create and manage sessions for this group.</p>
+          <div class="ta-assignment-list">${controls}</div>
+          <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit" ${mentors.length ? "" : "disabled"}>Save assignments</button></div>
+        </form>`);
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
   function openSessionForm() {
     const groups = state.cache.groups || [];
     const groupOptions = groups.map((group) => [group.id, `${group.groupId} · ${group.program}`]);
@@ -2247,6 +2271,19 @@
         return;
       }
 
+      if (form.dataset.form === "ta-assignment") {
+        const mentorUserIds = [...form.querySelectorAll('input[name="mentorUserIds"]:checked')]
+          .map((input) => Number(input.value));
+        await api(`/api/groups/${form.dataset.id}/teaching-assistants`, {
+          method: "PUT",
+          body: JSON.stringify({ mentorUserIds }),
+        });
+        closeModal();
+        await navigate("groups");
+        toast("TA assignments saved.");
+        return;
+      }
+
       if (form.dataset.form === "entity") {
         await saveEntity(form);
         return;
@@ -2434,6 +2471,7 @@
     if (action === "delete") await removeEntity(kind, id);
     if (action === "create-account") openAccountForm();
     if (action === "create-session") openSessionForm();
+    if (action === "manage-ta") await openTeachingAssistantForm(id);
     if (action === "scan-session-room") {
       state.sessionQrScanMode = true;
       await startCamera();
