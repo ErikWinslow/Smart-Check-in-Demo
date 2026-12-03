@@ -330,7 +330,7 @@ The existing Academy network allowlist blocks check-ins from IP addresses outsid
 
 ### Legacy attendance data
 
-The previous rotating session QR and timed-break schema are retained in PostgreSQL so existing historical records are not destroyed. The old timed-break widget and its scheduled notification service are no longer loaded by the active website. The old session check-in APIs do not receive permissions from the new roles. Break & Return is now a design-only concept documented separately in `docs/UI_SKETCH.md`.
+Historical attendance-break records and calculations are retained for compatibility. The notification-specific migration, inactive notification route and unused scheduler are not applied or mounted. Break Notifications are a Proposed Feature / Future Concept for UI Sketch only; no notification endpoints, notification table migration, scheduler or delivery logic is active. The old rotating session QR endpoint returns HTTP 410.
 
 ## Project structure
 
@@ -380,7 +380,7 @@ The separate `docs/UI_SKETCH.md` document tracks concepts that are not part of t
 3. Prompt the user to return to class.
 4. Scan again to confirm return.
 
-This concept is design-only. It does not start timers, create attendance transitions or send break notifications in the live product. The former timed-break widget and scheduler have been removed from the active site. Historical break tables and records remain in PostgreSQL to avoid deleting existing data.
+This concept is design-only. It does not start timers, create attendance transitions or send break notifications in the live product. Historical break tables and records remain for compatibility; notification-specific migrations, API routes and scheduler code are not part of the active implementation.
 
 Future concepts should be added to the separate UI Sketch design source before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; `docs/UI_SKETCH.md` is a lightweight written reference only.
 
