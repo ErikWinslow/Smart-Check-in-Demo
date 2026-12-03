@@ -124,7 +124,7 @@ This update supersedes the original three-role / rotating-session-QR scope above
 
 ### Timed breaks
 
-Timed Break & Return is removed from the active website UI and scheduler. Existing timed-break database tables and historical data are retained. The concept is documented separately in [UI_SKETCH.md](UI_SKETCH.md) and is not part of the current room QR attendance flow.
+The timed-break backend has been reactivated on December 4, 2026. Student session QR scans can start and end breaks; the session break policy defaults to 10 minutes, a 2-minute reminder and a 2-minute grace period. The break and notification routes are mounted, and the server scheduler is running. The visual Student countdown/notification center and compact Lecturer monitoring UI remain pending frontend integration.
 
 ### Validation boundary
 
@@ -155,4 +155,4 @@ The server permission matrix is authoritative. Frontend navigation must be deriv
 
 ### Verification status
 
-RBAC middleware, all-role session-check-in permissions, database migration, API handling and camera-scanner routing have been updated on `feature/timed-break-notifications`. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration and mobile-camera acceptance still require a configured database and a real device/browser.
+RBAC middleware, all-role session-check-in permissions, the non-student check-in migration, camera-scanner routing, role-scoped break access, notification API mounting and the server scheduler have been updated on `feature/timed-break-notifications`. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration, scheduled notification delivery and mobile-camera acceptance still require a configured database and a real device/browser.
