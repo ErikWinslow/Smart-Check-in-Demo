@@ -9,6 +9,7 @@ const rateLimit = require("express-rate-limit");
 const pool = require("./src/db/pool");
 const studentRoutes = require("./src/routes/studentRoutes");
 const groupRoutes = require("./src/routes/groupRoutes");
+const groupAttendanceRoutes = require("./src/routes/groupAttendanceRoutes");
 const lecturerRoutes = require("./src/routes/lecturerRoutes");
 const authRoutes = require("./src/routes/authRoutes");
 const profileRoutes = require("./src/routes/profileRoutes");
@@ -95,6 +96,7 @@ app.use("/api/admin/attendance", adminAttendanceRoutes);
 // Protected Academy API. Route modules enforce role permissions and data scope.
 app.use("/api/students", requireAuth, studentRoutes);
 app.use("/api/groups", requireAuth, groupRoutes);
+app.use("/api/group-attendance", requireAuth, groupAttendanceRoutes);
 app.use("/api/courses", requireAuth, courseRoutes);
 app.use("/api/lecturers", requireAuth, lecturerRoutes);
 app.use("/api/attendance/sessions", requireAuth, attendanceFinalizationRoutes);
