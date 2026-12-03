@@ -1721,8 +1721,35 @@
       </form>`);
   }
 
+  function getFormValues(form) {
+    // Avoid passing non-form DOM nodes to the FormData(form) constructor.
+    if (!form || form.tagName !== "FORM" || !form.elements) {
+      throw new TypeError("The submitted element is not a valid HTML form.");
+    }
+
+    // Build entries from the form controls. This is more defensive than
+    // FormData(form) and works with the dynamically-rendered modal forms.
+    const data = new FormData();
+    for (const control of Array.from(form.elements)) {
+      if (!control.name || control.disabled) continue;
+      const type = String(control.type || "").toLowerCase();
+      if (["submit", "button", "reset", "image"].includes(type)) continue;
+      if ((type === "checkbox" || type === "radio") && !control.checked) continue;
+      if (type === "file") {
+        for (const upload of Array.from(control.files || [])) data.append(control.name, upload);
+        continue;
+      }
+      if (control.tagName === "SELECT" && control.multiple) {
+        for (const option of Array.from(control.selectedOptions)) data.append(control.name, option.value);
+        continue;
+      }
+      data.append(control.name, control.value ?? "");
+    }
+    return Object.fromEntries(data.entries());
+  }
+
   function saveDemoAttendance(form) {
-    const data = Object.fromEntries(new FormData(form).entries());
+    const data = getFormValues(form);
     const records = [...(state.cache.demoAttendanceRecords || [])];
     const person = [...new Map(demoAttendanceSeed().map((item) => [item.email, {
       name: item.name, email: item.email, role: item.role,
@@ -1849,7 +1876,7 @@
   async function saveEntity(form) {
     const kind = form.dataset.kind;
     const id = form.dataset.id;
-    const data = Object.fromEntries(new FormData(form).entries());
+    const data = getFormValues(form);
     const endpoint = `/api/${kind}`;
     const result = await api(id ? `${endpoint}/${id}` : endpoint, {
       method: id ? "PATCH" : "POST",
@@ -2045,13 +2072,16 @@
   }
 
   async function handleFormSubmit(event) {
-    const form = event.target.closest("form[data-form]");
-    if (!form) return;
+    const target = event.target;
+    const form = target?.matches?.("form[data-form]")
+      ? target
+      : target?.closest?.("form[data-form]");
+    if (!form || form.tagName !== "FORM" || !form.dataset.form) return;
     event.preventDefault();
 
     try {
       if (form.dataset.form === "login") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
         state.user = result.user;
         applyTheme(state.user.theme);
@@ -2062,7 +2092,7 @@
       }
 
       if (form.dataset.form === "room") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const roomId = form.dataset.id;
         await api(roomId ? `/api/rooms/${roomId}` : "/api/rooms", {
           method: roomId ? "PATCH" : "POST",
@@ -2080,7 +2110,7 @@
       }
 
       if (form.dataset.form === "attendance-record") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const recordId = form.dataset.id;
         data.roomId = Number(data.roomId);
         if (!recordId) data.userId = Number(data.userId);
@@ -2104,7 +2134,7 @@
       }
 
       if (form.dataset.form === "team-account") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         if (!data.password) delete data.password;
         const accountId = form.dataset.id;
         await api(accountId ? `/api/admin/accounts/${accountId}` : "/api/admin/accounts", {
@@ -2123,7 +2153,7 @@
       }
 
       if (form.dataset.form === "account") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const payload = {
           role: data.role,
           password: data.password,
@@ -2137,7 +2167,7 @@
       }
 
       if (form.dataset.form === "session") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         data.groupId = Number(data.groupId);
         data.qrRotationSeconds = Number(data.qrRotationSeconds);
         const created = await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
@@ -2156,7 +2186,7 @@
       }
 
       if (form.dataset.form === "correction") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         await api(`/api/attendance/records/${form.dataset.id}`, { method: "PATCH", body: JSON.stringify(data) });
         closeModal();
         await openSession(state.currentSession.session.id);
@@ -2165,7 +2195,7 @@
       }
 
       if (form.dataset.form === "finalize") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const result = await api(`/api/attendance/sessions/${form.dataset.id}/finalize`, { method: "POST", body: JSON.stringify(data) });
         closeModal();
         toast(`Attendance finalized. ${result.markedAbsent} students marked absent.`);
@@ -2173,7 +2203,7 @@
         return;
       }
       if (form.dataset.form === "profile") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const result = await api("/api/profile", { method: "PATCH", body: JSON.stringify(data) });
         state.user = { ...state.user, ...result.profile };
         closeModal();
