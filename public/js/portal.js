@@ -1660,6 +1660,116 @@
     }
   }
 
+  function demoTimeToMinutes(value) {
+    const match = /^(?:([01]?[0-9]|2[0-3])):([0-5][0-9])$/.exec(String(value || ""));
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  }
+
+  function openDemoAttendanceForm(id = null) {
+    const records = state.cache.demoAttendanceRecords || [];
+    const record = id ? records.find((item) => String(item.id) === String(id)) : null;
+    if (id && !record) {
+      toast("Demo attendance record was not found.", true);
+      return;
+    }
+
+    const people = [...new Map(demoAttendanceSeed().map((item) => [item.email, {
+      name: item.name, email: item.email, role: item.role,
+    }])).values()];
+    const peopleOptions = people.map((person) => [
+      person.email,
+      `${person.name} · ${roleName(person.role)}`,
+    ]);
+    const rooms = [...new Set(demoAttendanceSeed().map((item) => item.room))];
+    const roomOptions = rooms.map((room) => [room, room]);
+
+    showModal(`
+      <form class="modal" data-form="demo-attendance" ${record ? `data-id="${escapeHtml(record.id)}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">DEMO DATA ONLY</div><h2 class="h2">${record ? "Edit demo visit" : "Add demo visit"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${selectField("Fictional person", "email", peopleOptions, record?.email || peopleOptions[0]?.[0])}
+        ${field("Attendance date", "date", record?.date || new Date().toISOString().slice(0, 10), "date", "required")}
+        ${selectField("Classroom", "room", roomOptions, record?.room || roomOptions[0]?.[0])}
+        ${field("Expected arrival", "expected", record?.expected || "09:00", "time", "required")}
+        ${field("Check-in time", "checkedIn", record?.checkedIn || "09:00", "time", "required")}
+        ${selectField("Status", "status", [["Automatic", "Automatic (calculate from time)"], ["Present", "Present"], ["Late", "Late"]], "Automatic")}
+        <p class="muted tiny">These are fictional sample profiles. Demo changes are saved in this browser only and never create or update PostgreSQL records.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${record ? "Save demo changes" : "Add demo visit"}</button></div>
+      </form>`);
+  }
+
+  function saveDemoAttendance(form) {
+    const data = Object.fromEntries(new FormData(form).entries());
+    const records = [...(state.cache.demoAttendanceRecords || [])];
+    const person = [...new Map(demoAttendanceSeed().map((item) => [item.email, {
+      name: item.name, email: item.email, role: item.role,
+    }])).values()].find((item) => item.email === data.email);
+    if (!person) {
+      toast("Choose one of the fictional sample people.", true);
+      return false;
+    }
+
+    const expectedMinutes = demoTimeToMinutes(data.expected);
+    const checkedMinutes = demoTimeToMinutes(data.checkedIn);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date) ||
+        expectedMinutes === null || checkedMinutes === null) {
+      toast("Enter a valid date and both times.", true);
+      return false;
+    }
+
+    const duplicate = records.find((item) =>
+      String(item.id) !== String(form.dataset.id || "") &&
+      item.email === person.email && item.room === data.room && item.date === data.date
+    );
+    if (duplicate) {
+      toast("This fictional person already has a demo visit for that room and date.", true);
+      return false;
+    }
+
+    const calculatedLate = Math.max(0, checkedMinutes - expectedMinutes);
+    const status = data.status === "Automatic"
+      ? (calculatedLate > 0 ? "Late" : "Present")
+      : data.status;
+    if (!["Present", "Late"].includes(status)) {
+      toast("Choose Automatic, Present or Late.", true);
+      return false;
+    }
+    const minutesLate = status === "Late" ? Math.max(1, calculatedLate) : 0;
+
+    const updated = {
+      id: form.dataset.id || `demo-${Date.now()}`,
+      ...person,
+      date: data.date,
+      room: data.room,
+      expected: data.expected,
+      checkedIn: data.checkedIn,
+      status,
+      minutesLate,
+    };
+
+    const index = records.findIndex((item) => String(item.id) === String(updated.id));
+    if (index >= 0) records[index] = updated;
+    else records.unshift(updated);
+
+    saveDemoAttendance(records);
+    closeModal();
+    renderShell(renderPage());
+    toast(index >= 0 ? "Demo visit updated." : "Demo visit added.");
+    return true;
+  }
+
+  function deleteDemoAttendance(id) {
+    const records = state.cache.demoAttendanceRecords || [];
+    const record = records.find((item) => String(item.id) === String(id));
+    if (!record) {
+      toast("Demo visit was not found.", true);
+      return;
+    }
+    if (!window.confirm(`Delete the fictional visit for ${record.name}?`)) return;
+    saveDemoAttendance(records.filter((item) => String(item.id) !== String(id)));
+    renderShell(renderPage());
+    toast("Demo visit deleted. Live attendance was not changed.");
+  }
+
   function openSessionForm() {
     const groups = state.cache.groups || [];
     const groupOptions = groups.map((group) => [group.id, `${group.groupId} · ${group.program}`]);
@@ -1933,6 +2043,11 @@
         return;
       }
 
+      if (form.dataset.form === "demo-attendance") {
+        saveDemoAttendance(form);
+        return;
+      }
+
       if (form.dataset.form === "attendance-record") {
         const data = Object.fromEntries(new FormData(form).entries());
         const recordId = form.dataset.id;
@@ -2147,6 +2262,15 @@
     if (action === "delete-team-account") await removeTeamAccount(id);
     if (action === "edit-room") openRoomForm(id);
     if (action === "delete-room") await removeRoom(id);
+    if (action === "set-attendance-mode") {
+      if (["live", "demo"].includes(actionButton.dataset.mode)) {
+        state.cache.attendanceMode = actionButton.dataset.mode;
+        renderShell(renderPage());
+      }
+    }
+    if (action === "create-demo-attendance") openDemoAttendanceForm();
+    if (action === "edit-demo-attendance") openDemoAttendanceForm(id);
+    if (action === "delete-demo-attendance") deleteDemoAttendance(id);
     if (action === "create-attendance") openAttendanceForm();
     if (action === "edit-attendance") openAttendanceForm(id);
     if (action === "delete-attendance") await deleteAttendanceRecord(id);
