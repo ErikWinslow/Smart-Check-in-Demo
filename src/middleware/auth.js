@@ -12,37 +12,31 @@ const ROLE_PERMISSIONS = Object.freeze({
     "performance:read:all", "attendance:read:all",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
-    "ui-sketch:read",
   ],
   staff: [
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
-    "ui-sketch:read",
   ],
   lecturer: [
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
-    "ui-sketch:read",
   ],
   mentor: [
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
-    "ui-sketch:read",
   ],
   intern: [
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
-    "ui-sketch:read",
   ],
   student: [
     "dashboard:read:own",
     "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
-    "ui-sketch:read",
   ],
 });
 
