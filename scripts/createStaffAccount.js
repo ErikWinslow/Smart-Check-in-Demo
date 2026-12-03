@@ -54,8 +54,9 @@ async function main() {
       throw new Error(`Role must be one of: ${allowedRoles.join(", ")}.`);
     }
 
-    const fullName = (await ask("Staff full name: ")).trim();
-    const email = (await ask("Staff email: ")).trim().toLowerCase();
+    const roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
+    const fullName = (await ask(`${roleLabel} full name: `)).trim();
+    const email = (await ask(`${roleLabel} email: `)).trim().toLowerCase();
     const password = await ask("Password (min. 12 characters): ", true);
 
     if (!fullName || fullName.length > 120) throw new Error("Name must contain 1–120 characters.");
@@ -75,7 +76,7 @@ async function main() {
     if (error.code === "23505") {
       console.error("An account with this email already exists.");
     } else {
-      console.error("Could not create staff account:", error.message);
+      console.error("Could not create Academy account:", error.message);
     }
     process.exitCode = 1;
   } finally {
