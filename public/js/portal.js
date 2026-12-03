@@ -1458,6 +1458,34 @@
       const data = await api("/api/rooms");
       state.cache.rooms = data.rooms || [];
     }
+    if (page === "students") {
+      const [students, groups] = await Promise.all([api("/api/students"), api("/api/groups")]);
+      state.cache.students = Array.isArray(students) ? students : students.students || [];
+      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+    }
+    if (page === "groups") {
+      const [groups, courses, lecturers] = await Promise.all([
+        api("/api/groups"), api("/api/courses"), api("/api/lecturers"),
+      ]);
+      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+      state.cache.courses = Array.isArray(courses) ? courses : courses.courses || [];
+      state.cache.lecturers = Array.isArray(lecturers) ? lecturers : lecturers.lecturers || [];
+    }
+    if (page === "courses") {
+      const courses = await api("/api/courses");
+      state.cache.courses = Array.isArray(courses) ? courses : courses.courses || [];
+    }
+    if (page === "lecturers") {
+      const lecturers = await api("/api/lecturers");
+      state.cache.lecturers = Array.isArray(lecturers) ? lecturers : lecturers.lecturers || [];
+    }
+    if (page === "sessions") {
+      const [sessions, groups] = await Promise.all([
+        api("/api/attendance/sessions"), api("/api/groups"),
+      ]);
+      state.cache.sessions = Array.isArray(sessions) ? sessions : sessions.sessions || [];
+      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+    }
     if (page === "team-accounts") {
       const data = await api("/api/admin/accounts");
       state.cache.teamAccounts = data.accounts || [];
@@ -1499,8 +1527,24 @@
       state.cache.performance = await api("/api/performance/overview");
     }
     if (page === "my-attendance") {
-      const data = await api("/api/room-attendance/mine");
-      state.cache.myAttendance = data.records || [];
+      const [roomData, sessionData] = await Promise.all([
+        api("/api/room-attendance/mine"),
+        api("/api/attendance/mine"),
+      ]);
+      state.cache.myAttendance = roomData.records || [];
+      state.cache.mySessionAttendance = Array.isArray(sessionData) ? sessionData : sessionData.records || [];
+    }
+    if (page === "break-monitor") {
+      const data = await api("/api/breaks/active");
+      state.cache.activeBreaks = data.breaks || [];
+    }
+    if (page === "notifications") {
+      const [notifications, breaks] = await Promise.all([
+        api("/api/notifications"),
+        api("/api/breaks/active"),
+      ]);
+      state.cache.notificationsData = notifications;
+      state.cache.activeBreaks = breaks.breaks || [];
     }
     if (page === "profile") {
       state.cache.profile = await api("/api/profile");
