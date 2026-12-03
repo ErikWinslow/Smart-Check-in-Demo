@@ -20,9 +20,9 @@ Admin is the only role with server-side write permissions for administrative ent
 
 ## Concept 01 — Break & Return
 
-**Status:** Design only · Not active in the live application
+**Status:** Backend implemented · Frontend UI pending
 
-Purpose: Explore a future flow for recording a short break and confirming return, without complicating the current room-attendance workflow.
+Purpose: Design the Student countdown and notification experience and the Lecturer's compact break monitor. Student break start/return transitions, server-side deadlines, notification persistence and the scheduler already exist in the live backend.
 
 ### Proposed journey
 
@@ -45,10 +45,11 @@ Purpose: Explore a future flow for recording a short break and confirming return
 
 ### Guardrails
 
-- This flow must remain disconnected from the current room QR check-in.
-- The existing live product must not start a break timer when the classroom QR is scanned.
-- The feature must not alter current attendance records until the design, policy and API contract are approved.
-- Any later implementation must define break allowance, grace period, notifications, audit events and how break time affects attendance calculations.
+- Break transitions are triggered only by the rotating session QR, not by the permanent daily classroom QR.
+- The Student scans once to check into a live session, then subsequent scans toggle break start and return.
+- The current default policy is 10 minutes allowance, a reminder 2 minutes before the deadline and a 2-minute grace period; Admin can set a valid session policy.
+- Break timing and return confirmation are recorded in the existing attendance and audit tables. Approved allowance and grace do not reduce attendance percentage; overrun does.
+- The frontend must show loading, empty, error, countdown, reminder, return-due, overdue and return-confirmation states.
 
 ## Future concept backlog
 
