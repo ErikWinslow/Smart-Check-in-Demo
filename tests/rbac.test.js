@@ -81,3 +81,13 @@ test("publicUser omits password data and retains the new role", () => {
   assert.equal(user.status, "Active");
   assert.equal("password_hash" in user, false);
 });
+
+test("No role receives a permission for the removed UI Sketch page", () => {
+  for (const permissions of Object.values(ROLE_PERMISSIONS)) {
+    assert.ok(!permissions.includes("ui-sketch:read"));
+  }
+});
+
+test("Admin demo history does not grant real attendance API access", () => {
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("attendance:read:all"));
+});
