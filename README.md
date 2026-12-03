@@ -202,7 +202,7 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | Manage Admin / Administration / Staff accounts | Yes | No | No |
 | Edit own profile and appearance | Yes | Yes | Yes |
 
-The room QR token is a random secret. Only its SHA-256 hash is stored in PostgreSQL. Reissuing a room's QR invalidates the previous printed code. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
+The room QR token is a deterministic HMAC derived from the classroom ID and a stable server secret; only its SHA-256 hash is stored in PostgreSQL. Admin can download or print the same QR repeatedly without changing the code. Keep `ROOM_QR_SECRET` (or the fallback `SESSION_SECRET`) unchanged; rotating it invalidates existing posters. QR codes issued by the older random-token implementation cannot be reconstructed from their hashes and require a one-time replacement. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
 
 ## API outline
 
@@ -372,4 +372,4 @@ Future concepts should be added to the separate UI Sketch design source before t
 - PostgreSQL enforces at most one `Live` session per group. A conflicting attempt to start another Live session returns HTTP 409 (`GROUP_SESSION_ALREADY_LIVE`).
 - The database setup script applies `20261204_lecturer_ta_session_rules.sql`. If duplicate Live sessions already exist for a group, setup stops and requires an explicit reconciliation; it does not silently close or delete historical sessions.
 
-This branch is the authorization and data-integrity foundation. Binding session creation to the permanent classroom QR and updating the Lecturer / TA / Student scanner UI are subsequent implementation steps; the old rotating session-QR UI is not yet replaced in this phase.
+This branch also binds new sessions to a verified permanent classroom QR, lets Students check in to the active session associated with their group and room, and updates the Lecturer / TA and Student scanner UI to use the permanent classroom poster. Existing historical sessions may have no room association.
