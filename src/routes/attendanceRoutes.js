@@ -1,10 +1,9 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { requirePermission, requireRoles } = require("../middleware/auth");
-const { createQrToken, verifyQrToken } = require("../utils/qrTokens");
 const { checkNetworkAccess } = require("../utils/networkAccess");
 const { hashRoomQrToken } = require("../utils/roomQrTokens");
-const { getQrScanAction, calculateAttendanceTimes, calculateAttendancePercentage } = require("../utils/attendanceBreaks");
+const { calculateAttendanceTimes, calculateAttendancePercentage } = require("../utils/attendanceBreaks");
 const { subscribeAttendance, publishAttendanceEvent } = require("../utils/attendanceEvents");
 
 const router = express.Router();
@@ -20,7 +19,6 @@ async function getSessionScope(sessionId) {
        sessions.title,
        sessions.starts_at AS "startsAt",
        sessions.ends_at AS "endsAt",
-       sessions.qr_rotation_seconds AS "qrRotationSeconds",
        sessions.break_duration_minutes::int AS "breakDurationMinutes",
        sessions.break_grace_minutes::int AS "breakGraceMinutes",
        sessions.closed_at AS "closedAt",
@@ -246,7 +244,6 @@ router.get("/sessions", requirePermission(
          sessions.ends_at AS "endsAt",
          sessions.status,
          sessions.finalized_at AS "finalizedAt",
-         sessions.qr_rotation_seconds AS "qrRotationSeconds",
          groups.id::int AS "groupId",
          groups.group_code AS "groupCode",
          groups.program,
@@ -281,7 +278,7 @@ router.get("/sessions", requirePermission(
 router.post("/sessions", requirePermission(
   "sessions:create:assigned"
 ), async (req, res) => {
-  const { groupId, title, startsAt, endsAt, roomToken, qrRotationSeconds = 30 } = req.body || {};
+  const { groupId, title, startsAt, endsAt, roomToken } = req.body || {};
   let roomTokenHash;
   try {
     roomTokenHash = hashRoomQrToken(roomToken);
@@ -291,7 +288,6 @@ router.post("/sessions", requirePermission(
   const parsedGroupId = Number(groupId);
   const start = new Date(startsAt);
   const end = new Date(endsAt);
-  const rotation = Number(qrRotationSeconds);
 
   if (!Number.isSafeInteger(parsedGroupId) || parsedGroupId <= 0) {
     return res.status(400).json({ message: "Choose a valid group." });
@@ -302,10 +298,6 @@ router.post("/sessions", requirePermission(
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
     return res.status(400).json({ message: "Session start and end times are invalid." });
   }
-  if (!Number.isInteger(rotation) || rotation < 30 || rotation > 60) {
-    return res.status(400).json({ message: "QR rotation must be between 30 and 60 seconds." });
-  }
-
   const network = checkNetworkAccess(req.ip);
   if (!network.allowed) {
     if (!network.configured) {
@@ -368,11 +360,11 @@ router.post("/sessions", requirePermission(
 
     const inserted = await client.query(
       `INSERT INTO attendance_sessions
-         (group_id, room_id, lecturer_id, title, starts_at, ends_at, status, qr_rotation_seconds, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, 'Scheduled', $7, $8)
+         (group_id, room_id, lecturer_id, title, starts_at, ends_at, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, 'Scheduled', $7)
        RETURNING id::int AS id, group_id::int AS "groupId", room_id::int AS "roomId",
                  title, starts_at AS "startsAt", ends_at AS "endsAt", status`,
-      [parsedGroupId, room.id, group.lecturer_id, title.trim(), start.toISOString(), end.toISOString(), rotation, req.user.id]
+      [parsedGroupId, room.id, group.lecturer_id, title.trim(), start.toISOString(), end.toISOString(), req.user.id]
     );
 
     await client.query(
@@ -468,7 +460,7 @@ router.post("/sessions/:id/start", requirePermission(
       [req.user.id, sessionId, JSON.stringify(updated.rows[0])]
     );
     await client.query("COMMIT");
-    res.status(200).json({ message: "Session is live. QR check-in is enabled.", session: updated.rows[0] });
+    res.status(200).json({ message: "Session is live. Permanent classroom QR check-in is enabled.", session: updated.rows[0] });
   } catch (error) {
     await client.query("ROLLBACK");
     if (error.code === "23505" && error.constraint === "attendance_sessions_one_live_per_group_unique") {
@@ -622,263 +614,14 @@ router.post("/room-check-in", requireRoles("student"), async (req, res) => {
   }
 });
 
-router.post("/check-in", requirePermission("checkin:create:own"), async (req, res) => {
-  const claims = verifyQrToken(req.body?.token);
-  if (!claims) {
-    return res.status(400).json({ message: "The QR code is invalid or expired. Scan the latest code shown by your lecturer." });
-  }
-
-  const network = checkNetworkAccess(req.ip);
-  if (!network.allowed) {
-    if (!network.configured) {
-      return res.status(503).json({
-        code: "NETWORK_ALLOWLIST_NOT_CONFIGURED",
-        message: "Academy network verification is not configured. Check-in is temporarily unavailable.",
-      });
-    }
-    return res.status(403).json({ message: "Check-in is available only from the Academy network." });
-  }
-
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-
-    const sessionResult = await client.query(
-      `SELECT
-         sessions.id::int AS id,
-         sessions.title,
-         sessions.group_id::int AS "groupId",
-         sessions.status,
-         sessions.starts_at AS "startsAt",
-         sessions.ends_at AS "endsAt",
-         sessions.qr_rotation_seconds AS "qrRotationSeconds",
-         groups.group_code AS "groupCode",
-         students.id::int AS "studentId",
-         students.group_id::int AS "studentGroupId"
-       FROM attendance_sessions AS sessions
-       JOIN groups ON groups.id = sessions.group_id
-       JOIN app_users ON app_users.id = $2
-         AND app_users.role = 'student'
-         AND app_users.status = 'Active'
-       JOIN students ON students.id = app_users.student_id
-         AND students.status = 'Active'
-       WHERE sessions.id = $1
-       FOR UPDATE OF sessions`,
-      [claims.sessionId, req.user.id]
-    );
-
-    if (sessionResult.rowCount === 0) {
-      await client.query("ROLLBACK");
-      return res.status(404).json({ message: "Session or linked student profile not found." });
-    }
-
-    const session = sessionResult.rows[0];
-    if (session.status !== "Live" || new Date(session.endsAt).getTime() <= Date.now()) {
-      await client.query("ROLLBACK");
-      return res.status(409).json({ message: "This check-in session is no longer active." });
-    }
-    if (Number(session.qrRotationSeconds) !== claims.rotationSeconds) {
-      await client.query("ROLLBACK");
-      return res.status(400).json({ message: "This QR code does not match the current session settings." });
-    }
-    if (Number(session.studentGroupId) !== Number(session.groupId)) {
-      await client.query("ROLLBACK");
-      return res.status(403).json({ message: "This QR code belongs to another student group." });
-    }
-
-    await client.query(
-      `INSERT INTO attendance_records (session_id, student_id, status)
-       VALUES ($1, $2, 'Not checked-in')
-       ON CONFLICT (session_id, student_id) DO NOTHING`,
-      [session.id, session.studentId]
-    );
-
-    const recordResult = await client.query(
-      `SELECT id::int AS id, status, checked_in_at AS "checkedInAt"
-       FROM attendance_records
-       WHERE session_id = $1 AND student_id = $2
-       FOR UPDATE`,
-      [session.id, session.studentId]
-    );
-
-    if (recordResult.rowCount === 0) {
-      await client.query("ROLLBACK");
-      return res.status(404).json({ message: "Attendance record could not be initialized for this student." });
-    }
-
-    const record = recordResult.rows[0];
-    const canHaveOpenBreak = ["Present", "Late"].includes(record.status) && Boolean(record.checkedInAt);
-    const openBreakResult = canHaveOpenBreak
-      ? await client.query(
-        `SELECT id::int AS id, started_at AS "startedAt"
-         FROM attendance_breaks
-         WHERE attendance_record_id = $1 AND ended_at IS NULL
-         FOR UPDATE`,
-        [record.id]
-      )
-      : { rowCount: 0, rows: [] };
-
-    const action = getQrScanAction(
-      record.status,
-      record.checkedInAt,
-      openBreakResult.rowCount > 0
-    );
-
-    if (!action) {
-      await client.query("ROLLBACK");
-      return res.status(409).json({
-        message: "Break tracking is available only after an active Present or Late check-in.",
-      });
-    }
-
-    let message;
-    let attendanceStatus = record.status;
-    let checkedInAt = record.checkedInAt;
-    let breakStartedAt = null;
-    let responseStatus = 200;
-
-    if (action === "check_in") {
-      const updated = await client.query(
-        `UPDATE attendance_records AS records
-         SET status = CASE
-               WHEN NOW() > sessions.starts_at + INTERVAL '10 minutes' THEN 'Late'
-               ELSE 'Present'
-             END,
-             checked_in_at = NOW(),
-             source = 'QR',
-             updated_by = $1,
-             updated_at = NOW()
-         FROM attendance_sessions AS sessions
-         WHERE records.session_id = sessions.id
-           AND records.session_id = $2
-           AND records.student_id = $3
-         RETURNING records.id::int AS id, records.status,
-                   records.checked_in_at AS "checkedInAt", records.source`,
-        [req.user.id, session.id, session.studentId]
-      );
-      attendanceStatus = updated.rows[0].status;
-      checkedInAt = updated.rows[0].checkedInAt;
-      message = "You are checked in. Scan the QR again when you leave for a break.";
-      responseStatus = 201;
-    } else if (action === "break_end") {
-      await client.query(
-        `UPDATE attendance_breaks
-         SET ended_at = NOW(), end_source = 'QR'
-         WHERE id = $1`,
-        [openBreakResult.rows[0].id]
-      );
-      message = "Welcome back. Your class attendance timer has resumed.";
-    } else {
-      const started = await client.query(
-        `INSERT INTO attendance_breaks (attendance_record_id, started_at, start_source)
-         VALUES ($1, NOW(), 'QR')
-         RETURNING started_at AS "startedAt"`,
-        [record.id]
-      );
-      breakStartedAt = started.rows[0].startedAt;
-      message = "Your break has started. Scan the QR again when you return to class.";
-    }
-
-    if (action !== "check_in") {
-      await client.query(
-        `UPDATE attendance_records
-         SET updated_by = $1, updated_at = NOW()
-         WHERE id = $2`,
-        [req.user.id, record.id]
-      );
-    }
-
-    const breakMetricsResult = await client.query(
-      `SELECT
-         COUNT(*)::int AS "breakCount",
-         COALESCE(SUM(GREATEST(
-           0,
-           EXTRACT(EPOCH FROM (LEAST(COALESCE(ended_at, NOW()), NOW()) - started_at))
-         )), 0)::int AS "totalBreakSeconds",
-         MAX(started_at) FILTER (WHERE ended_at IS NULL) AS "breakStartedAt",
-         COALESCE(BOOL_OR(ended_at IS NULL), FALSE) AS "onBreak"
-       FROM attendance_breaks
-       WHERE attendance_record_id = $1`,
-      [record.id]
-    );
-
-    const breakMetrics = breakMetricsResult.rows[0];
-    const attendanceTimes = calculateAttendanceTimes(
-      checkedInAt,
-      breakMetrics.totalBreakSeconds,
-      Date.now(),
-      session.endsAt
-    );
-    const totalBreakSeconds = attendanceTimes.totalBreakSeconds;
-    const presentSeconds = attendanceTimes.presentSeconds;
-    const presenceState = breakMetrics.onBreak ? "On break" : "In class";
-    const auditAction = action === "check_in"
-      ? "attendance.qr_checked_in"
-      : action === "break_start"
-        ? "attendance.break_started"
-        : "attendance.break_ended";
-
-    await client.query(
-      `INSERT INTO audit_events
-         (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'attendance_record', $2, $3, $4::jsonb, $5)`,
-      [
-        req.user.id,
-        record.id,
-        auditAction,
-        JSON.stringify({
-          sessionId: session.id,
-          studentId: session.studentId,
-          action,
-          presenceState,
-          breakCount: breakMetrics.breakCount,
-          totalBreakSeconds,
-          presentSeconds,
-          source: "QR",
-          networkCheckConfigured: network.configured,
-        }),
-        action === "check_in"
-          ? "Student checked in using the rotating session QR code."
-          : action === "break_start"
-            ? "Student started a break using the rotating session QR code."
-            : "Student returned from a break using the rotating session QR code.",
-      ]
-    );
-
-    await client.query("COMMIT");
-    publishAttendanceEvent(session.id, {
-      type: "attendance_updated",
-      sessionId: session.id,
-      studentId: session.studentId,
-      action,
-    });
-    res.status(responseStatus).json({
-      message,
-      action,
-      attendance: {
-        id: record.id,
-        status: attendanceStatus,
-        checkedInAt,
-        source: "QR",
-        sessionId: session.id,
-        sessionTitle: session.title,
-        groupCode: session.groupCode,
-        presenceState,
-        breakCount: Number(breakMetrics.breakCount) || 0,
-        totalBreakSeconds,
-        presentSeconds,
-        breakStartedAt: breakMetrics.breakStartedAt || breakStartedAt,
-      },
-      networkVerification: network.configured ? "verified" : "not-configured",
-    });
-  } catch (error) {
-    await client.query("ROLLBACK");
-    console.error("QR check-in failed:", error.message);
-    res.status(500).json({ message: "Could not complete QR check-in." });
-  } finally {
-    client.release();
-  }
+router.post("/check-in", (_req, res) => {
+  res.set("Cache-Control", "no-store, private");
+  return res.status(410).json({
+    code: "ROTATING_SESSION_QR_RETIRED",
+    message: "Rotating session QR check-in is retired. Students must scan the permanent classroom QR.",
+  });
 });
+
 
 router.get("/sessions/:id/records", requirePermission(
   "attendance:read:all",
