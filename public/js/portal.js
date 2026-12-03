@@ -1721,40 +1721,25 @@
       </form>`);
   }
 
-  function resolveHtmlForm(candidate) {
-    if (candidate?.nodeType === 1 && candidate.localName === "form") return candidate;
-    if (candidate?.form?.nodeType === 1 && candidate.form.localName === "form") return candidate.form;
-    const closestForm = candidate?.closest?.("form[data-form]");
-    if (closestForm?.nodeType === 1 && closestForm.localName === "form") return closestForm;
-    return null;
+  function isHtmlForm(candidate) {
+    return Boolean(
+      candidate &&
+      candidate.nodeType === 1 &&
+      candidate.tagName === "FORM" &&
+      candidate.namespaceURI === "http://www.w3.org/1999/xhtml" &&
+      candidate.ownerDocument === document
+    );
   }
 
-  function getFormValues(candidate) {
-    const form = resolveHtmlForm(candidate);
-    if (!form) {
-      throw new TypeError("Could not find the HTML form for this submission.");
+  function getFormValues(form) {
+    if (!isHtmlForm(form)) {
+      const received = form?.tagName || form?.constructor?.name || typeof form;
+      throw new TypeError(`Form submission handler expected an HTMLFormElement; received ${received}.`);
     }
 
-    // Query descendants directly: named controls can shadow properties such as
-    // form.elements on dynamically generated HTMLFormElement instances.
-    const data = new FormData();
-    const controls = form.querySelectorAll("input, select, textarea");
-    for (const control of controls) {
-      if (!control.name || control.disabled) continue;
-      const type = String(control.type || "").toLowerCase();
-      if (["submit", "button", "reset", "image"].includes(type)) continue;
-      if ((type === "checkbox" || type === "radio") && !control.checked) continue;
-      if (type === "file") {
-        for (const upload of Array.from(control.files || [])) data.append(control.name, upload);
-        continue;
-      }
-      if (control.localName === "select" && control.multiple) {
-        for (const option of Array.from(control.selectedOptions)) data.append(control.name, option.value);
-        continue;
-      }
-      data.append(control.name, control.value ?? "");
-    }
-    return Object.fromEntries(data.entries());
+    // FormData is only constructed from the verified native form element.
+    // This preserves standard browser handling for successful form controls.
+    return Object.fromEntries(new FormData(form).entries());
   }
 
   function saveDemoAttendance(form) {
@@ -2081,10 +2066,11 @@
   }
 
   async function handleFormSubmit(event) {
-    const form = event.composedPath?.()
-      .find((node) => node?.nodeType === 1 && node.localName === "form" && node.hasAttribute("data-form"))
-      || resolveHtmlForm(event.target);
-    if (!form || !form.dataset?.form) return;
+    // The submit event target is the form itself. Do not search composedPath():
+    // that path may contain non-form wrappers and can select the wrong element
+    // when dynamically-created modal content is involved.
+    const form = event.target;
+    if (!isHtmlForm(form) || !form.hasAttribute("data-form")) return;
     event.preventDefault();
 
     try {
