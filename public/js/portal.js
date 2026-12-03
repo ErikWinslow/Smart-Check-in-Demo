@@ -540,7 +540,9 @@
         <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in class · ${breakSummary}</small></div>
       </div>`;
     }).join("");
-    const actions = `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`;
+    const actions = state.user.role === "admin"
+      ? `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`
+      : `<button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button>`;
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. QR rotates automatically and the roster updates as attendance changes.", actions)}
       <div class="qr-session-grid">
         <section class="card qr-stage-card">
@@ -2048,6 +2050,10 @@
         ${field("Starts at", "startsAt", localValue(start), "datetime-local", "required")}
         ${field("Ends at", "endsAt", localValue(end), "datetime-local", "required")}
         ${selectField("QR rotation", "qrRotationSeconds", [[30,"30 seconds"],[45,"45 seconds"],[60,"60 seconds"]], "30")}
+        <div class="section-head"><div><h3 class="h3">Break policy</h3><p class="muted small">Defaults are 10 minutes, a reminder 2 minutes before return and a 2-minute grace period.</p></div></div>
+        ${field("Break allowance (minutes)", "breakDurationMinutes", "10", "number", 'required min="1" max="60"')}
+        ${field("Reminder before return (minutes)", "breakReminderMinutes", "2", "number", 'required min="0" max="15"')}
+        ${field("Grace period (minutes)", "breakGraceMinutes", "2", "number", 'required min="0" max="15"')}
         <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create session</button></div>
       </form>`);
   }
