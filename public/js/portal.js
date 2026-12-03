@@ -1464,6 +1464,88 @@
     form.dataset.lecturerOptions = JSON.stringify(lecturerOptions);
   }
 
+  function dateTimeLocalValue(value) {
+    const date = value ? new Date(value) : new Date();
+    if (Number.isNaN(date.getTime())) return "";
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  function openAttendanceForm(id = null) {
+    const records = state.cache.attendanceRecords || [];
+    const options = state.cache.attendanceOptions || { people: [], rooms: [] };
+    const record = id ? records.find((item) => Number(item.id) === Number(id)) : null;
+    if (id && !record) {
+      toast("Attendance record was not found. Refresh the history and try again.", true);
+      return;
+    }
+
+    const editing = Boolean(record);
+    const peopleOptions = (options.people || []).map((person) => [
+      person.id,
+      `${person.fullName} · ${roleName(person.role)} · ${person.email}`,
+    ]);
+    const roomList = [...(options.rooms || [])];
+    if (editing && !roomList.some((room) => Number(room.id) === Number(record.roomId))) {
+      roomList.push({ id: record.roomId, name: record.roomName, roomCode: record.roomCode, expectedStartTime: formatClock(record.expectedAt), inactive: true });
+    }
+    const roomOptions = roomList.map((room) => [
+      room.id,
+      `${room.name} · ${room.roomCode}${room.inactive ? " · INACTIVE" : ""}`,
+    ]);
+
+    if (!editing && (!peopleOptions.length || !roomOptions.length)) {
+      toast("An active Academy account and an active classroom are required before adding attendance.", true);
+      return;
+    }
+    if (editing && !roomOptions.length) {
+      toast("No classroom options are available.", true);
+      return;
+    }
+
+    showModal(`
+      <form class="modal" data-form="attendance-record" ${editing ? `data-id="${record.id}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">ATTENDANCE MANAGEMENT</div><h2 class="h2">${editing ? "Correct attendance" : "Add missed attendance"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${editing
+          ? `<section class="card"><strong>${escapeHtml(record.fullName)}</strong><p class="muted tiny">${escapeHtml(record.email)} · ${roleName(record.role)}</p></section>`
+          : selectField("Academy member", "userId", peopleOptions, peopleOptions[0]?.[0])}
+        ${selectField("Classroom", "roomId", roomOptions, record?.roomId || roomOptions[0]?.[0])}
+        ${field("Check-in date and time · local timezone", "checkedInAt", dateTimeLocalValue(record?.checkedInAt), "datetime-local", "required")}
+        ${selectField("Attendance status", "status", editing
+          ? [["Present", "Present"], ["Late", "Late"]]
+          : [["", "Automatic (based on room arrival time)"], ["Present", "Present"], ["Late", "Late"]], record?.status || "")}
+        <label class="field-label" for="attendance-reason">Reason for ${editing ? "correction" : "manual entry"}</label>
+        <textarea class="field" id="attendance-reason" name="reason" rows="3" minlength="5" maxlength="500" required placeholder="${editing ? "Explain why this attendance record is being corrected..." : "Example: Student attended class but forgot to scan the classroom QR..."}"></textarea>
+        <p class="muted tiny">The record will be marked as Manual. Your reason and the previous values will be saved in the immutable Audit Log. Dates are evaluated using Asia/Yerevan.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save correction" : "Create attendance"}</button></div>
+      </form>`);
+  }
+
+  async function deleteAttendanceRecord(id) {
+    const record = (state.cache.attendanceRecords || []).find((item) => Number(item.id) === Number(id));
+    if (!record) {
+      toast("Attendance record was not found.", true);
+      return;
+    }
+    if (!window.confirm(`Delete the attendance entry for ${record.fullName} at ${record.roomName}?`)) return;
+    const reason = window.prompt("Required: explain why this attendance record is being deleted (5–500 characters).");
+    if (reason === null) return;
+    if (reason.trim().length < 5 || reason.trim().length > 500) {
+      toast("Enter a deletion reason between 5 and 500 characters.", true);
+      return;
+    }
+
+    try {
+      await api(`/api/admin/attendance/${id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      await navigate("attendance-history");
+      toast("Attendance record deleted and logged.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
   function openSessionForm() {
     const groups = state.cache.groups || [];
     const groupOptions = groups.map((group) => [group.id, `${group.groupId} · ${group.program}`]);
