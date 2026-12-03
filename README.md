@@ -190,8 +190,8 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | Read classroom records | Yes | No | No |
 | Update classroom records | Yes | No | No |
 | Delete a classroom without attendance history | Yes | No | No |
-| Generate / reissue a permanent room QR | Yes | No | No |
-| Print the classroom QR poster | Yes | No | No |
+| Generate / retrieve a permanent room QR | Yes | No | No |
+| Download / print the classroom QR poster | Yes | No | No |
 | Scan a classroom QR | Yes | Yes | Yes |
 | View own attendance history | Yes | Yes | Yes |
 | View individual room-attendance records | Yes | Yes (latest 250) | No |
