@@ -161,7 +161,7 @@ ALTER TABLE attendance_sessions ADD COLUMN IF NOT EXISTS finalized_at TIMESTAMPT
 ALTER TABLE attendance_sessions
   ADD COLUMN IF NOT EXISTS break_duration_minutes SMALLINT NOT NULL DEFAULT 10,
   ADD COLUMN IF NOT EXISTS break_grace_minutes SMALLINT NOT NULL DEFAULT 2;
-DO $
+DO $break_constraints$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'attendance_sessions_break_duration_check') THEN
     ALTER TABLE attendance_sessions
@@ -173,13 +173,13 @@ BEGIN
       ADD CONSTRAINT attendance_sessions_break_grace_check
       CHECK (break_grace_minutes BETWEEN 0 AND 15);
   END IF;
-END $;
+END $break_constraints$;
 
 CREATE INDEX IF NOT EXISTS attendance_sessions_group_date_index
   ON attendance_sessions (group_id, starts_at DESC);
 CREATE INDEX IF NOT EXISTS attendance_sessions_lecturer_index
   ON attendance_sessions (lecturer_id, starts_at DESC);
-DO $
+DO $live_session_guard$
 BEGIN
   IF EXISTS (
     SELECT group_id
@@ -191,7 +191,7 @@ BEGIN
     RAISE EXCEPTION
       'Duplicate Live sessions exist for one or more groups. Close or reconcile them before applying the one-live-session rule.';
   END IF;
-END $;
+END $live_session_guard$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS attendance_sessions_one_live_per_group_unique
   ON attendance_sessions (group_id)
