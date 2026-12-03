@@ -16,7 +16,7 @@ async function processDueBreakNotifications() {
      )
      INSERT INTO user_notifications (user_id, notification_type, title, body, entity_type, entity_id)
      SELECT user_id, 'break_reminder', 'Your break is almost over',
-            'Please return to ' || session_title || ' and scan the current classroom QR.',
+            'Please return to ' || session_title || ' and scan the active session QR.',
             'attendance_break', break_id
      FROM due_breaks
      ON CONFLICT (user_id, notification_type, entity_type, entity_id) DO NOTHING
@@ -35,7 +35,7 @@ async function processDueBreakNotifications() {
      )
      INSERT INTO user_notifications (user_id, notification_type, title, body, entity_type, entity_id)
      SELECT user_id, 'break_return_due', 'Your break time has ended',
-            'Your return is due for ' || session_title || '. Please return and scan the live classroom QR.',
+            'Your return is due for ' || session_title || '. Please return and scan the live session QR.',
             'attendance_break', break_id
      FROM due_breaks
      ON CONFLICT (user_id, notification_type, entity_type, entity_id) DO NOTHING
