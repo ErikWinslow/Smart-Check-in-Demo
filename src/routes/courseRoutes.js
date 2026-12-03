@@ -114,7 +114,7 @@ router.post("/", requirePermission("courses:write"), async (req, res) => {
 
     await pool.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'course', $2, 'course.created', $3::jsonb, 'Staff created a course.')`,
+       VALUES ($1, 'course', $2, 'course.created', $3::jsonb, 'Admin created a course.')`,
       [req.user.id, result.rows[0].id, JSON.stringify(result.rows[0])]
     );
 
@@ -212,7 +212,7 @@ router.delete("/:id", requirePermission("courses:write"), async (req, res) => {
     await pool.query("DELETE FROM courses WHERE id = $1", [id]);
     await pool.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, before_data, reason)
-       VALUES ($1, 'course', $2, 'course.deleted', $3::jsonb, 'Staff deleted a course.')`,
+       VALUES ($1, 'course', $2, 'course.deleted', $3::jsonb, 'Admin deleted a course.')`,
       [req.user.id, id, JSON.stringify(result.rows[0])]
     );
 
