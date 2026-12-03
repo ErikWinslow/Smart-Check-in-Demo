@@ -141,7 +141,7 @@
     performance: ["Attendance review", "Administration overview of staff and learner punctuality."],
     checkin: ["Scan classroom QR", "Scan the permanent QR code displayed in your classroom."],
     "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
-    "attendance-history": ["Attendance History", "Fictional classroom visits for product demonstration."],
+    "attendance-history": ["Attendance History", "Review and correct real classroom attendance records."],
     "team-accounts": ["Team Accounts", "Manage Admin, Administration and Staff accounts."],
     profile: ["My profile", "Your Academy identity and account privileges."],
   };
@@ -1517,7 +1517,7 @@
         ], "Automatic")}
         <label class="field-label" for="attendance-reason">Reason for ${editing ? "correction" : "manual entry"}</label>
         <textarea class="field" id="attendance-reason" name="reason" rows="3" minlength="5" maxlength="500" required placeholder="${editing ? "Explain why this attendance record is being corrected..." : "Example: Student attended class but forgot to scan the classroom QR..."}"></textarea>
-        <p class="muted tiny">The record will be marked as Manual. Your reason and the previous values will be saved in the immutable Audit Log. Dates are evaluated using Asia/Yerevan.</p>
+        <p class="muted tiny">Use manual entry only after confirming the person attended in person. The record will be marked Manual; your reason and previous values are saved in the immutable Audit Log. Dates are evaluated using Asia/Yerevan.</p>
         <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save correction" : "Create attendance"}</button></div>
       </form>`);
   }
