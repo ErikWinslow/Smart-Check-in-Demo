@@ -165,6 +165,20 @@ CREATE INDEX IF NOT EXISTS attendance_sessions_group_date_index
   ON attendance_sessions (group_id, starts_at DESC);
 CREATE INDEX IF NOT EXISTS attendance_sessions_lecturer_index
   ON attendance_sessions (lecturer_id, starts_at DESC);
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT group_id
+    FROM attendance_sessions
+    WHERE status = 'Live'
+    GROUP BY group_id
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION
+      'Duplicate Live sessions exist for one or more groups. Close or reconcile them before applying the one-live-session rule.';
+  END IF;
+END $;
+
 CREATE UNIQUE INDEX IF NOT EXISTS attendance_sessions_one_live_per_group_unique
   ON attendance_sessions (group_id)
   WHERE status = 'Live';
