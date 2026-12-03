@@ -2171,7 +2171,7 @@
             <p>Open Smart Check-In and scan this code with your Academy account.</p>
           </div>
           <p class="muted tiny room-qr-instructions">This permanent QR belongs to this classroom. Download and print it again whenever needed; do not replace it for each class session.</p>
-          <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button><button class="btn btn-primary" type="button" data-action="print-room-qr">${icon("download", 15)} Print QR poster</button></div>
+          <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button><button class="btn btn-secondary" type="button" data-action="download-room-qr">Download PNG</button><button class="btn btn-primary" type="button" data-action="print-room-qr">${icon("printer", 15)} Print QR poster</button></div>
         </div>`);
       const target = document.getElementById("room-qr-code");
       if (target && typeof window.QRCode === "function") {
@@ -2190,6 +2190,25 @@
     } catch (error) {
       toast(error.message, true);
     }
+  }
+
+  function downloadRoomQrPng() {
+    const target = document.getElementById("room-qr-code");
+    const canvas = target?.querySelector("canvas");
+    const image = target?.querySelector("img");
+    const dataUrl = canvas?.toDataURL("image/png") ||
+      (image?.src?.startsWith("data:image/") ? image.src : null);
+    if (!dataUrl) {
+      toast("The QR image is not ready yet. Wait a moment and try again.", true);
+      return;
+    }
+    const link = document.createElement("a");
+    const roomCode = state.currentRoomQr?.room?.roomCode || "classroom";
+    link.href = dataUrl;
+    link.download = `${roomCode}-permanent-room-qr.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   }
 
   function printRoomQr() {
@@ -2512,6 +2531,7 @@
     if (action === "edit-attendance") openAttendanceForm(id);
     if (action === "delete-attendance") await deleteAttendanceRecord(id);
     if (action === "generate-room-qr") await openRoomQr(id);
+    if (action === "download-room-qr") downloadRoomQrPng();
     if (action === "print-room-qr") printRoomQr();
     if (action === "edit") openEntityForm(kind, id);
     if (action === "delete") await removeEntity(kind, id);
