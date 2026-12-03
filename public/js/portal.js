@@ -530,11 +530,14 @@
   function renderCheckin() {
     const result = state.checkinResult;
     const attendance = result?.attendance;
-    return `${heading("Scan classroom QR", "Use your camera to scan the permanent QR code posted in your classroom. One check-in is recorded per room each day.")}
+    const checkInLocation = attendance?.sessionTitle
+      ? `${attendance.sessionTitle} · ${attendance.groupCode || "Academy session"}`
+      : `${attendance?.roomName || "Classroom"} · ${attendance?.roomCode || ""}`;
+    return `${heading("Scan Academy QR", "Use your camera to scan either the permanent classroom QR or the rotating QR displayed for a live attendance session.")}
       ${result ? `<section class="card checkin-success-card">
         <div class="checkin-success-icon">${icon("check", 26)}</div>
         <div class="checkin-result-copy"><div class="eyebrow">CHECK-IN RECORDED</div><h2 class="h2">${escapeHtml(result.message || "Attendance recorded.")}</h2>
-          <p class="muted small">${escapeHtml(attendance?.roomName || "")} · ${escapeHtml(attendance?.roomCode || "")}</p>
+          <p class="muted small">${escapeHtml(checkInLocation)}</p>
           <p class="muted tiny">${escapeHtml(formatDate(attendance?.checkedInAt))}</p>
           ${attendance?.status ? statusBadge(attendance.status) : ""}
         </div>
@@ -542,22 +545,22 @@
       </section>` : ""}
       <div class="checkin-page-grid">
         <section class="card checkin-camera-card">
-          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">Point your camera at the room QR code</h2></div><span class="badge purple">ROOM CHECK-IN</span></div>
+          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">Point your camera at an Academy QR code</h2></div><span class="badge purple">ACADEMY CHECK-IN</span></div>
           <div class="scan-camera-frame">
             <video id="checkin-video" autoplay playsinline muted hidden></video>
-            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access, then scan the QR poster in the classroom.</span></div>
+            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access, then scan the room poster or live session QR.</span></div>
             <div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           </div>
           <canvas id="checkin-canvas" hidden></canvas>
           <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap the button to begin.")}</p>
           <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} Enable camera</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
-          <p class="muted tiny checkin-camera-help">Repeated scans do not start breaks or change your attendance. A duplicate check-in for the same room and day is rejected.</p>
+          <p class="muted tiny checkin-camera-help">Room QR records one check-in per room each day. A live session QR records attendance in that session; Students can scan again to start or end a break.</p>
         </section>
         <aside class="checkin-side-column">
           <section class="card"><div class="card-title-row"><h2 class="h2">How check-in works</h2>${icon("shield", 19)}</div>
             <div class="checkin-step"><span>01</span><div><strong>Open Scan QR</strong><small>Sign in with your own Academy account.</small></div></div>
-            <div class="checkin-step"><span>02</span><div><strong>Scan the classroom poster</strong><small>The QR identifies the room; your signed-in account identifies you.</small></div></div>
-            <div class="checkin-step"><span>03</span><div><strong>Check your result</strong><small>The system records arrival time and whether you were on time or late.</small></div></div>
+            <div class="checkin-step"><span>02</span><div><strong>Scan the room or live-session QR</strong><small>The QR identifies the room or session; your signed-in account identifies you.</small></div></div>
+            <div class="checkin-step"><span>03</span><div><strong>Check your result</strong><small>The server verifies the token, session state, account and role before recording attendance.</small></div></div>
           </section>
           <section class="card"><div class="card-title-row"><h2 class="h2">Privacy & security</h2>${icon("lock", 19)}</div><p class="muted small">Your scan is linked to your own account. You can view your attendance history, but you cannot edit another person's record.</p></section>
         </aside>
@@ -726,7 +729,9 @@
     state.scannerBusy = true;
     stopCamera();
     try {
-      const result = await api("/api/room-attendance/check-in", { method: "POST", body: JSON.stringify({ token }) });
+      const isSessionQr = typeof token === "string" && token.split(".").length === 2;
+      const endpoint = isSessionQr ? "/api/attendance/check-in" : "/api/room-attendance/check-in";
+      const result = await api(endpoint, { method: "POST", body: JSON.stringify({ token }) });
       state.checkinResult = result;
       state.cameraMessage = "";
       renderShell(renderCheckin());
