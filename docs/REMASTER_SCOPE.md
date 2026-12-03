@@ -124,7 +124,7 @@ This update supersedes the original three-role / rotating-session-QR scope above
 
 ### Timed breaks
 
-The timed-break backend has been reactivated on December 4, 2026. Student session QR scans can start and end breaks; the session break policy defaults to 10 minutes, a 2-minute reminder and a 2-minute grace period. The break and notification routes are mounted, and the server scheduler is running. The visual Student countdown/notification center and compact Lecturer monitoring UI remain pending frontend integration.
+The timed-break backend and first frontend workflow are active as of December 4, 2026. Student session QR scans can start and end breaks; the session break policy defaults to 10 minutes, a 2-minute reminder and a 2-minute grace period. The server scheduler and notification routes are mounted. The Student Notifications page shows a live countdown and personal in-app notification history. Admin and Administration have Academy-wide break oversight; Lecturer has read-only monitoring for assigned groups. Admin can manually confirm a verified return with a required audit reason. Further design refinement remains tracked in `docs/UI_SKETCH.md`.
 
 ### Validation boundary
 
@@ -155,4 +155,4 @@ The server permission matrix is authoritative. Frontend navigation must be deriv
 
 ### Verification status
 
-RBAC middleware, all-role session-check-in permissions, the non-student check-in migration, camera-scanner routing, role-scoped break access, notification API mounting and the server scheduler have been updated on `feature/timed-break-notifications`. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration, scheduled notification delivery and mobile-camera acceptance still require a configured database and a real device/browser.
+RBAC middleware, all-role session check-in, the non-student check-in migration, scanner routing, role-scoped break access, notification API, scheduler, role-aware frontend navigation, Student countdown/notifications and the break monitor have been updated on `feature/timed-break-notifications`. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration, scheduled notification delivery and mobile-camera acceptance still require a configured database and a real device/browser.
