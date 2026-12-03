@@ -512,6 +512,18 @@ html[data-theme="light"] .theme-option-copy small { color: #72758a; }
   .theme-option { grid-template-columns: minmax(90px, .8fr) minmax(0, 1fr) auto; }
 }
 
+html[data-theme="light"] .demo-attendance-banner {
+  background: #fffaf0 !important;
+  border-color: #f2dfb9 !important;
+}
+html[data-theme="light"] .demo-attendance-banner strong { color: #92631f; }
+html[data-theme="light"] .demo-attendance-banner p { color: #776b59; }
+html[data-theme="light"] .demo-attendance-toolbar {
+  background: #ffffff;
+  border-color: var(--border);
+}
+html[data-theme="light"] .demo-attendance-count strong { color: var(--text); }
+
 html[data-theme="light"] .room-qr-notice {
   color: var(--text);
   background: #ffffff !important;
