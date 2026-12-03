@@ -527,3 +527,9 @@ html[data-theme="light"] .ui-sketch-empty { color: #737388; }
 html[data-theme="light"] .room-qr-notice > strong,
 html[data-theme="light"] .ui-sketch-intro h2,
 html[data-theme="light"] .ui-sketch-card h2 { color: #29283b; }
+
+html[data-theme="light"] .form-error {
+  color: #a52d40 !important;
+  background: #fff0f2 !important;
+  border-color: #f3c8cf !important;
+}
