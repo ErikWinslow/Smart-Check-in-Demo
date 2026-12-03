@@ -108,8 +108,8 @@ app.use("/api/performance", requireAuth, performanceRoutes);
 app.use("/api/reports", requireAuth, reportRoutes);
 app.use("/api/audit", requireAuth, auditRoutes);
 app.use("/api/analytics", requireAuth, analyticsRoutes);
-app.use("/api", requireAuth, breakRoutes);
 app.use("/api/notifications", requireAuth, notificationRoutes);
+app.use("/api", requireAuth, breakRoutes);
 
 // Serve the application and uploaded profile images.
 app.use(express.static(path.join(__dirname, "public")));
