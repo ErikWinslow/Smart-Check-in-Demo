@@ -160,6 +160,9 @@ CREATE TABLE IF NOT EXISTS attendance_sessions (
   CHECK (ends_at > starts_at)
 );
 ALTER TABLE attendance_sessions ADD COLUMN IF NOT EXISTS finalized_at TIMESTAMPTZ;
+ALTER TABLE attendance_sessions
+  ADD COLUMN IF NOT EXISTS break_duration_minutes SMALLINT NOT NULL DEFAULT 10,
+  ADD COLUMN IF NOT EXISTS break_grace_minutes SMALLINT NOT NULL DEFAULT 2;
 
 CREATE INDEX IF NOT EXISTS attendance_sessions_group_date_index
   ON attendance_sessions (group_id, starts_at DESC);
