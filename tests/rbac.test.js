@@ -154,7 +154,9 @@ test("No role receives a permission for the removed UI Sketch page", () => {
   }
 });
 
-test("Admin attendance management is gated by the Admin role, not a broad permission", () => {
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("attendance:read:all"));
+test("Admin can manage all attendance while Administration remains read-only", () => {
+  assert.ok(ROLE_PERMISSIONS.admin.includes("attendance:read:all"));
+  assert.ok(ROLE_PERMISSIONS.admin.includes("attendance:write:all"));
+  assert.ok(ROLE_PERMISSIONS.administration.includes("attendance:read:all"));
   assert.ok(!ROLE_PERMISSIONS.administration.includes("attendance:write:all"));
 });
