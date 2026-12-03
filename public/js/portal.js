@@ -1187,9 +1187,8 @@
           <div class="active-break-deadline"><span>Time to return</span><strong id="break-countdown" data-expected-return-at="${escapeHtml(currentBreak.expectedReturnAt)}" data-grace-seconds="${Number(currentBreak.breakGraceMinutes || 0) * 60}">Calculating…</strong></div>
           <p class="muted tiny">Expected return: ${escapeHtml(formatDate(currentBreak.expectedReturnAt))}</p>
           <p class="muted tiny">Return to class and scan the same live session QR to confirm your return.</p>
-          <div class="active-break-actions"><button class="btn btn-primary" data-page="checkin">Scan QR to return to class</button></div>
         </section>`
-      : `<section class="card active-break-card"><div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">No active break</h2></div>${statusBadge("In class")}</div><p class="muted small">When you scan a live session QR to start a break, its countdown and return reminders will appear here.</p><div class="active-break-actions"><button class="btn btn-primary" data-page="checkin">Open QR scanner</button></div></section>`;
+      : `<section class="card active-break-card"><div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">No active break</h2></div>${statusBadge("In class")}</div><p class="muted small">When you scan a live session QR to start a break, its countdown and return reminders will appear here.</p></section>`;
     const readAll = Number(data.unreadCount) > 0
       ? '<button class="btn btn-secondary" data-action="read-all-notifications">Mark all as read</button>'
       : "";
