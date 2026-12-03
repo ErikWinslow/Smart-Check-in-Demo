@@ -393,7 +393,15 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   padding: 32px clamp(22px,5vw,70px);
   background: radial-gradient(ellipse at 60% 48%,rgba(124,58,237,.055),transparent 56%),#0b0a10;
 }
-.login-card { width: min(100%,410px); }
+.login-card {
+  width: min(100%, 430px);
+  padding: clamp(24px, 3.2vw, 38px);
+  border: 1px solid rgba(177,154,214,.16);
+  border-radius: 22px;
+  background: rgba(21,19,28,.88);
+  box-shadow: 0 24px 70px rgba(0,0,0,.20);
+  backdrop-filter: blur(18px);
+}
 .login-card h2 { margin: 10px 0 5px; font-size: 30px; letter-spacing: -.05em; }
 .login-card > .muted { margin: 0 0 28px; font-size: 12px; }
 .login-card .field { width: 100%; min-height: 46px; margin-bottom: 8px; }
@@ -830,4 +838,69 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
 .qr-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 620px) {
   .qr-metrics { grid-template-columns: 1fr; }
+}
+
+/* Room QR management and the separate, non-operational UI Sketch area */
+.room-qr-notice { margin-bottom: 18px; padding: 18px 20px; }
+.room-qr-notice > strong { display: block; margin-bottom: 5px; font-size: 13px; }
+.room-qr-notice p { margin: 0; line-height: 1.6; }
+.room-qr-modal { width: min(100%, 520px); }
+.room-qr-print {
+  display: grid; justify-items: center; text-align: center;
+  padding: 26px 22px; margin: 8px auto 15px;
+  border: 1px solid var(--border); border-radius: 15px;
+  background: #fff; color: #191622; max-width: 420px;
+}
+.room-qr-brand { font-size: 9px; font-weight: 850; letter-spacing: .17em; color: #6e50d6; }
+.room-qr-print h1 { margin: 12px 0 4px; color: #211d2c; font-size: 27px; letter-spacing: -.04em; }
+.room-qr-print p { margin: 0; color: #686477; font-size: 12px; }
+.room-qr-code { display: grid; place-items: center; width: 300px; min-height: 300px; margin: 17px 0; }
+.room-qr-code img, .room-qr-code canvas { display: block; max-width: 100%; height: auto; }
+.room-qr-print h2 { margin: 0 0 7px; color: #2a2440; font-size: 15px; letter-spacing: .1em; }
+.room-qr-print > p:last-child { max-width: 260px; line-height: 1.5; }
+.room-qr-instructions { text-align: center; line-height: 1.6; }
+.ui-sketch-intro { margin-bottom: 17px; padding: 22px; }
+.ui-sketch-intro h2 { margin: 8px 0 6px; }
+.ui-sketch-intro p { max-width: 700px; margin: 0; line-height: 1.65; }
+.ui-sketch-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.ui-sketch-card { min-width: 0; padding: 22px; }
+.ui-sketch-card h2 { margin: 12px 0 7px; }
+.ui-sketch-card > p { line-height: 1.65; }
+.ui-sketch-icon {
+  width: 48px; height: 48px; display: grid; place-items: center;
+  margin-top: 18px; border-radius: 14px; background: rgba(139,92,246,.12);
+  border: 1px solid rgba(167,139,250,.18); color: #b99eff;
+}
+.ui-sketch-flow { display: grid; gap: 10px; margin-top: 18px; }
+.ui-sketch-flow > div {
+  display: grid; grid-template-columns: 34px minmax(0,1fr); column-gap: 10px;
+  align-items: start; padding: 11px 12px; border: 1px solid rgba(173,151,209,.13);
+  border-radius: 11px; background: rgba(139,92,246,.045);
+}
+.ui-sketch-flow > div > span {
+  grid-row: span 2; width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: 8px; background: rgba(139,92,246,.13); color: #b99eff;
+  font-size: 10px; font-weight: 800;
+}
+.ui-sketch-flow strong { font-size: 11px; }
+.ui-sketch-flow small { margin-top: 3px; color: var(--muted); font-size: 10px; }
+.ui-sketch-empty {
+  margin-top: 18px; padding: 26px 16px; border: 1px dashed var(--border);
+  border-radius: 12px; color: var(--muted); font-size: 11px; text-align: center;
+}
+@media (max-width: 760px) {
+  .ui-sketch-grid { grid-template-columns: 1fr; }
+  .room-qr-code { width: min(280px, 100%); }
+}
+@media print {
+  body * { visibility: hidden !important; }
+  .modal-backdrop, .modal-backdrop.open { visibility: visible !important; position: static !important; display: block !important; background: transparent !important; }
+  .room-qr-print, .room-qr-print * { visibility: visible !important; }
+  .room-qr-print {
+    display: grid !important; position: absolute !important; inset: 0 auto auto 0 !important;
+    width: 100% !important; max-width: none !important; min-height: 100vh;
+    margin: 0 !important; padding: 30mm 15mm !important; border: 0 !important;
+    border-radius: 0 !important; box-shadow: none !important;
+  }
+  .room-qr-modal > :not(.room-qr-print) { display: none !important; }
 }
