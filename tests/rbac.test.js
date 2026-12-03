@@ -20,6 +20,9 @@ function responseMock() {
 test("Admin has narrow base permissions; separate Admin-only APIs control team and attendance records", () => {
   assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:read"));
   assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
+  assert.ok(ROLE_PERMISSIONS.admin.includes("sessions:read:all"));
+  assert.ok(ROLE_PERMISSIONS.admin.includes("sessions:manage:all"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("sessions:create:assigned"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
   for (const permission of [
@@ -134,4 +137,22 @@ test("No role receives a permission for the removed UI Sketch page", () => {
 test("Admin attendance management is gated by the Admin role, not a broad permission", () => {
   assert.ok(!ROLE_PERMISSIONS.admin.includes("attendance:read:all"));
   assert.ok(!ROLE_PERMISSIONS.administration.includes("attendance:write:all"));
+});
+
+
+test("Lecturer and Mentor (TA) can create and manage sessions only within assigned-group scope", () => {
+  for (const role of ["lecturer", "mentor"]) {
+    assert.ok(ROLE_PERMISSIONS[role].includes("groups:read:assigned"));
+    assert.ok(ROLE_PERMISSIONS[role].includes("sessions:read:assigned"));
+    assert.ok(ROLE_PERMISSIONS[role].includes("sessions:create:assigned"));
+    assert.ok(ROLE_PERMISSIONS[role].includes("sessions:manage:assigned"));
+  }
+});
+
+test("Staff, Student, Intern and Administration cannot create or manage class sessions", () => {
+  for (const role of ["staff", "student", "intern", "administration"]) {
+    assert.ok(!ROLE_PERMISSIONS[role].includes("sessions:create:assigned"));
+    assert.ok(!ROLE_PERMISSIONS[role].includes("sessions:manage:assigned"));
+    assert.ok(!ROLE_PERMISSIONS[role].includes("sessions:manage:all"));
+  }
 });
