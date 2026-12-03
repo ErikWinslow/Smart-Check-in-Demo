@@ -157,6 +157,10 @@ router.patch("/:id", async (req, res) => {
       (typeof changes.role !== "string" || !MANAGEABLE_ROLES.includes(changes.role.trim().toLowerCase()))) {
     return res.status(400).json({ message: "Only Admin, Administration and Staff roles can be assigned here." });
   }
+  if (id === req.user.id &&
+      ((changes.role !== undefined && changes.role.trim().toLowerCase() !== "admin") || changes.status === "Inactive")) {
+    return res.status(400).json({ message: "You cannot demote or deactivate your own Admin account." });
+  }
   if (changes.status !== undefined && !["Active", "Inactive"].includes(changes.status)) {
     return res.status(400).json({ message: "Status must be Active or Inactive." });
   }
