@@ -181,7 +181,7 @@ router.patch("/:id", requirePermission("courses:write"), async (req, res) => {
 
     await pool.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, before_data, after_data, reason)
-       VALUES ($1, 'course', $2, 'course.updated', $3::jsonb, $4::jsonb, 'Staff updated course details.')`,
+       VALUES ($1, 'course', $2, 'course.updated', $3::jsonb, $4::jsonb, 'Admin updated course details.')`,
       [req.user.id, id, JSON.stringify(before.rows[0]), JSON.stringify(updated.rows[0])]
     );
 
