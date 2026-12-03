@@ -170,6 +170,9 @@
         { label: "ADMIN WORKSPACE", items: [
           ["overview", "Overview", "dashboard"],
           ["rooms", "Classrooms", "qr"],
+          ["students", "Students", "users"],
+          ["lecturers", "Lecturers", "graduation-cap"],
+          ["courses", "Courses", "book-open"],
           ["groups", "Groups", "users"],
           ["sessions", "Sessions", "calendar"],
           ["checkin", "Scan QR", "scan"],
@@ -1539,6 +1542,9 @@
       const data = await api("/api/rooms");
       state.cache.rooms = data.rooms || [];
     }
+    if (page === "students") state.cache.students = await api("/api/students");
+    if (page === "lecturers") state.cache.lecturers = await api("/api/lecturers");
+    if (page === "courses") state.cache.courses = await api("/api/courses");
     if (page === "team-accounts") {
       const data = await api("/api/admin/accounts");
       state.cache.teamAccounts = data.accounts || [];
