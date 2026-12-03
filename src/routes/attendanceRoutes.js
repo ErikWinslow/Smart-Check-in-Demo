@@ -307,6 +307,17 @@ router.post("/sessions", requirePermission(
     return res.status(400).json({ message: "QR rotation must be between 30 and 60 seconds." });
   }
 
+  const network = checkNetworkAccess(req.ip);
+  if (!network.allowed) {
+    if (!network.configured) {
+      return res.status(503).json({
+        code: "NETWORK_ALLOWLIST_NOT_CONFIGURED",
+        message: "Academy network verification is not configured. Session creation is temporarily unavailable.",
+      });
+    }
+    return res.status(403).json({ message: "Session creation is available only from the Academy network." });
+  }
+
   const client = await pool.connect();
 
   try {
