@@ -144,7 +144,7 @@
     checkin: ["Scan classroom QR", "Scan the permanent QR code displayed in your classroom."],
     "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
     "attendance-history": ["Attendance History", "Review and correct real classroom attendance records."],
-    "team-accounts": ["Team Accounts", "Manage Admin, Administration and Staff accounts."],
+    "team-accounts": ["Team Accounts", "Manage Admin, Administration, Staff and TA / Mentor accounts."],
     groups: ["My Groups", "Groups assigned to your account."],
     sessions: ["Sessions", "Create and manage sessions for your assigned groups."],
     profile: ["My profile", "Your Academy identity and account privileges."],
@@ -2122,6 +2122,7 @@
       ["admin", "Admin"],
       ["administration", "Administration"],
       ["staff", "Staff"],
+      ["mentor", "TA / Mentor"],
     ];
     showModal(`
       <form class="modal" data-form="team-account" ${editing ? `data-id="${account.id}"` : ""}>
@@ -2131,7 +2132,7 @@
         ${selectField("Account role", "role", roleOptions, account?.role || "staff")}
         ${editing ? selectField("Account status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], account.status) : ""}
         ${field(editing ? "New password (optional)" : "Initial password", "password", "", "password", `${editing ? "" : "required"} minlength="12" autocomplete="new-password" placeholder="${editing ? "Leave blank to keep the current password" : "At least 12 characters"}"`)}
-        <p class="muted tiny">Only Admin, Administration and Staff accounts can be managed here. Student, Intern, Lecturer and Mentor are not available in this form.</p>
+        <p class="muted tiny">Manage Admin, Administration, Staff and TA / Mentor accounts. Student and Lecturer profiles are managed in their own directories.</p>
         <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save changes" : "Create account"}</button></div>
       </form>`);
   }
@@ -2169,7 +2170,7 @@
             <h2>SCAN TO CHECK IN</h2>
             <p>Open Smart Check-In and scan this code with your Academy account.</p>
           </div>
-          <p class="muted tiny room-qr-instructions">Print this poster and place it in the matching classroom. Reissuing the code makes the previous printed QR invalid.</p>
+          <p class="muted tiny room-qr-instructions">This permanent QR belongs to this classroom. Download and print it again whenever needed; do not replace it for each class session.</p>
           <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button><button class="btn btn-primary" type="button" data-action="print-room-qr">${icon("download", 15)} Print QR poster</button></div>
         </div>`);
       const target = document.getElementById("room-qr-code");
