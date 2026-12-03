@@ -56,26 +56,32 @@ router.post("/", requirePermission("rooms:write"), async (req, res) => {
     return res.status(400).json({ message: "Expected check-in time must use 24-hour HH:MM format." });
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query("BEGIN");
+    const result = await client.query(
       `INSERT INTO rooms (room_code, name, location, expected_start_time, created_by)
        VALUES ($1, $2, $3, $4::time, $5)
        RETURNING id::int AS id, room_code AS "roomCode", name, location,
                  TO_CHAR(expected_start_time, 'HH24:MI') AS "expectedStartTime", status`,
       [roomCode, name, location, expectedStartTime, req.user.id]
     );
-    await pool.query(
+    await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
        VALUES ($1, 'room', $2, 'room.created', $3::jsonb, 'Admin created a classroom for permanent QR check-in.')`,
       [req.user.id, result.rows[0].id, JSON.stringify(result.rows[0])]
     );
+    await client.query("COMMIT");
     res.status(201).json({ room: result.rows[0] });
   } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
     if (error.code === "23505") {
       return res.status(409).json({ message: "A classroom with this room code already exists." });
     }
     console.error("Room creation failed:", error.message);
     res.status(500).json({ message: "Could not create the classroom." });
+  } finally {
+    client.release();
   }
 });
 
