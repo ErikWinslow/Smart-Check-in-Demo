@@ -898,3 +898,13 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   }
   .room-qr-modal > :not(.room-qr-print) { display: none !important; }
 }
+
+/* Switch between genuine Academy records and browser-only fictional sample data. */
+.attendance-mode-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.attendance-mode-switch .btn { min-width: 132px; }
