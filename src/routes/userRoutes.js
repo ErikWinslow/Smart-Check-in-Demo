@@ -38,7 +38,7 @@ router.get("/", async (_req, res) => {
   }
 });
 
-// Staff links a login account to an existing Student or Lecturer record.
+// Admin links a login account to an existing Student or Lecturer record.
 router.post("/", async (req, res) => {
   const { role, studentId, lecturerId, password } = req.body || {};
   const profileId = role === "student" ? Number(studentId) : role === "lecturer" ? Number(lecturerId) : NaN;
@@ -80,7 +80,7 @@ router.post("/", async (req, res) => {
 
     await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'user', $2, 'user.account_created', $3::jsonb, 'Staff provisioned a learner or lecturer account.')`,
+       VALUES ($1, 'user', $2, 'user.account_created', $3::jsonb, 'Admin provisioned a learner or lecturer account.')`,
       [req.user.id, insertResult.rows[0].id, JSON.stringify({
         email: insertResult.rows[0].email,
         role,
@@ -131,7 +131,7 @@ router.patch("/:id/status", async (req, res) => {
 
     await pool.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'user', $2, 'user.status_changed', $3::jsonb, 'Staff changed account status.')`,
+       VALUES ($1, 'user', $2, 'user.status_changed', $3::jsonb, 'Admin changed account status.')`,
       [req.user.id, id, JSON.stringify({ status })]
     );
 
