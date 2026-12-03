@@ -29,3 +29,8 @@ END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS attendance_sessions_one_live_per_group_unique
   ON attendance_sessions (group_id)
   WHERE status = 'Live';
+
+ALTER TABLE attendance_sessions
+  ADD COLUMN IF NOT EXISTS room_id BIGINT REFERENCES rooms(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS attendance_sessions_room_index
+  ON attendance_sessions (room_id, status);
