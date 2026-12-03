@@ -245,7 +245,7 @@ router.patch("/:id", requirePermission("students:write"), async (req, res) => {
        WHERE student_id = $3`,
       [updatedStudent.email, updatedStudent.name, id]
     );
-    await writeAudit(req.user.id, "student", id, "student.updated", currentStudent, updatedStudent, "Staff updated a student record.");
+    await writeAudit(req.user.id, "student", id, "student.updated", currentStudent, updatedStudent, "Admin updated a student record.");
 
     res.status(200).json(updatedStudent);
   } catch (error) {
