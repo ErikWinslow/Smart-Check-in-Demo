@@ -29,8 +29,6 @@
     qrRosterTimer: null,
     qrEventsSource: null,
     qrCountdownTimer: null,
-    breakPollTimer: null,
-    breakCountdownTimer: null,
     scannerStream: null,
     scanFrameId: null,
     scanLastAt: 0,
@@ -152,8 +150,6 @@
     courses: ["Courses", "Manage the Academy course catalog."],
     lecturers: ["Lecturers", "Manage lecturer profiles and assigned groups."],
     sessions: ["Sessions", "Create and control live attendance sessions."],
-    "break-monitor": ["Break monitor", "Review active Student breaks and return deadlines."],
-    notifications: ["Notifications", "Your personal break reminders and attendance notices."],
     profile: ["My profile", "Your Academy identity and account privileges."],
   };
 
@@ -177,7 +173,6 @@
         { label: "ADMIN WORKSPACE", items: [
           ["overview", "Overview", "dashboard"],
           ["rooms", "Classrooms", "qr"],
-          ["checkin", "Scan QR", "scan"],
           ["my-attendance", "My attendance", "clipboard"],
           ["students", "Students", "users"],
           ["groups", "Groups", "book"],
@@ -185,7 +180,6 @@
           ["lecturers", "Lecturers", "graduation"],
           ["users", "User accounts", "shield"],
           ["sessions", "Sessions", "calendar"],
-          ["break-monitor", "Break monitor", "clock"],
           ["attendance-history", "Attendance History", "clipboard"],
           ["team-accounts", "Team Accounts", "users"],
         ] },
@@ -195,15 +189,13 @@
 
     if (state.user.role === "administration") {
       return [
-        { label: "OVERSIGHT", items: [["overview", "Overview", "dashboard"], ["performance", "Attendance review", "chart"], ["break-monitor", "Break monitor", "clock"]] },
+        { label: "OVERSIGHT", items: [["overview", "Overview", "dashboard"], ["performance", "Attendance review", "chart"]] },
         { label: "MY ATTENDANCE", items: [["checkin", "Scan QR", "scan"], ["my-attendance", "My attendance", "clipboard"]] },
         { label: "ACCOUNT", items: account },
       ];
     }
 
     const workspaceItems = [["overview", "Overview", "dashboard"], ["checkin", "Scan QR", "scan"], ["my-attendance", "My attendance", "clipboard"]];
-    if (state.user.role === "student") workspaceItems.push(["notifications", "Notifications", "alert"]);
-    if (state.user.role === "lecturer") workspaceItems.push(["break-monitor", "Break monitor", "clock"]);
     return [
       { label: "MY WORKSPACE", items: workspaceItems },
       { label: "ACCOUNT", items: account },
@@ -440,7 +432,7 @@
       const isAdmin = state.user.role === "admin";
       let sessionAction = "";
       if (isAdmin && session.status === "Scheduled") {
-        sessionAction = `<button class="btn btn-primary btn-sm" data-action="start-session" data-id="${session.id}">Start session</button>`;
+        sessionAction = `<button class="btn btn-primary btn-sm" data-action="start-session" data-id="${session.id}">Start &amp; show QR</button>`;
       } else if (isAdmin && session.status === "Live") {
         sessionAction = `<button class="btn btn-primary btn-sm" data-action="open-qr" data-id="${session.id}">${icon("qr", 14)} Show QR</button>`;
       }
@@ -460,8 +452,8 @@
         <td><div class="actions">${sessionAction}${rosterAction}${closeAction}</div></td>
       </tr>`;
     });
-    const action = state.user.role === "admin" ? `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>` : "";
-    return `${heading("Sessions", "Admin creates and starts a session, then displays its rotating QR for all Academy roles to scan.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions scheduled yet. Create a session for an active group to begin.")}`;
+    const action = state.user.role === "admin" ? `<button class="btn btn-primary" data-action="create-session">${icon("qr", 15)} Generate session QR</button>` : "";
+    return `${heading("Sessions", "Generate a live QR for a group. The session is created and started as part of QR generation; participants scan it to check in.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions yet. Generate a session QR for an active group.")}`;
   }
 
 
@@ -490,7 +482,7 @@
       <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
       <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
     </tr>`);
-    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE"], rows, "Your attendance history will appear here after your first session.");
+    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN SESSION"], rows, "Your attendance history will appear here after your first session.");
   }
 
   function renderSession() {
@@ -503,10 +495,8 @@
       return `<tr>
         <td>${participant}</td>
         <td>${statusBadge(record.status)}<small class="cell-subtitle">${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Not checked in")}</small></td>
-        <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
+        <td>${statusBadge(record.checkedInAt ? "Checked in" : "Not checked-in")}</td>
         <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-        <td>${isStudent ? `${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small>` : "—"}</td>
-        <td>${isStudent && record.attendancePercent != null ? `${Number(record.attendancePercent).toFixed(1)}%` : "—"}</td>
         <td>${isStudent ? `<button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button>` : "—"}</td>
       </tr>`;
     });
@@ -520,7 +510,7 @@
         ${statCard("Not checked in", records.filter((x) => (x.role || "student") === "student" && x.status === "Not checked-in").length, "alert", "Students awaiting check-in")}
       </div>
       <div class="section-head"><div><h2 class="h2">Session participants</h2><p class="muted small">Student roster and other Academy role check-ins from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
-      ${table(["PARTICIPANT", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "SESSION SCORE", "ACTIONS"], rows, "No participants or active Students are recorded for this session.")}`;
+      ${table(["PARTICIPANT", "ATTENDANCE", "PRESENCE", "TIME IN SESSION", "ACTIONS"], rows, "No participants or active Students are recorded for this session.")}`;
   }
 
 
@@ -533,12 +523,9 @@
     const waiting = records.filter((item) => item.status === "Not checked-in").length;
     const rows = records.map((record) => {
       const participantRole = record.role && record.role !== "student" ? roleName(record.role) : "Student";
-      const breakSummary = record.role && record.role !== "student"
-        ? "Academy team check-in"
-        : `${escapeHtml(formatDuration(record.totalBreakSeconds))} break`;
       return `<div class="qr-attendee-row">
         <div class="qr-attendee-person"><span class="avatar">${escapeHtml(initials(record.studentName))}</span><div><strong>${escapeHtml(record.studentName)}</strong><small>${escapeHtml(participantRole)} · ${escapeHtml(record.studentCode || record.email || "")}</small></div></div>
-        <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in class · ${breakSummary}</small></div>
+        <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in session</small></div>
       </div>`;
     }).join("");
     const actions = state.user.role === "admin"
@@ -1124,7 +1111,7 @@
           <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
           <td>${statusBadge(record.status)}</td>
           <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-          <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}</td>
+
         </tr>`,
       })),
       ...roomRecords.map((record) => ({
@@ -1139,92 +1126,9 @@
         </tr>`,
       })),
     ].sort((left, right) => new Date(right.sortAt || 0).getTime() - new Date(left.sortAt || 0).getTime());
-    return `${heading("My attendance", "Your personal attendance across permanent classroom QR and live session QR check-ins.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
-      ${table(["TYPE", "CLASSROOM / SESSION", "CHECKED IN", "STATUS", "TIME IN CLASS / LATENESS", "BREAK TIME / EXPECTED"], entries.map((entry) => entry.html), "No classroom or live-session check-ins have been recorded for your account yet.")}`;
-  }
-
-  function updateBreakCountdown() {
-    const countdown = document.getElementById("break-countdown");
-    if (!countdown) return;
-
-    const expectedAt = new Date(countdown.dataset.expectedReturnAt).getTime();
-    if (!Number.isFinite(expectedAt)) {
-      countdown.textContent = "Return time unavailable";
-      return;
-    }
-
-    const secondsUntilReturn = Math.ceil((expectedAt - Date.now()) / 1000);
-    const graceSeconds = Math.max(0, Number(countdown.dataset.graceSeconds) || 0);
-    if (secondsUntilReturn > 0) {
-      countdown.textContent = `${formatDuration(secondsUntilReturn)} remaining`;
-      countdown.dataset.state = "on-time";
-    } else if (secondsUntilReturn >= -graceSeconds) {
-      countdown.textContent = `Return due · ${formatDuration(Math.abs(secondsUntilReturn))} past deadline`;
-      countdown.dataset.state = "return-due";
-    } else {
-      countdown.textContent = `Overdue · ${formatDuration(Math.abs(secondsUntilReturn) - graceSeconds)}`;
-      countdown.dataset.state = "overdue";
-    }
-  }
-
-  function renderNotifications() {
-    const data = state.cache.notificationsData || { notifications: [], unreadCount: 0 };
-    const notifications = data.notifications || [];
-    const activeBreaks = state.cache.activeBreaks || [];
-    const currentBreak = activeBreaks.find((item) => !item.endedAt);
-    const rows = notifications.map((item) => `<article class="notification-card ${item.readAt ? "" : "is-unread"}">
-      <div class="notification-card-copy">
-        <div class="notification-card-meta"><span class="eyebrow">${escapeHtml(String(item.notificationType || "NOTICE").replaceAll("_", " ").toUpperCase())}</span>${item.readAt ? "" : '<span class="badge purple">NEW</span>'}</div>
-        <strong>${escapeHtml(item.title)}</strong>
-        <p class="muted small">${escapeHtml(item.body)}</p>
-        <small class="muted tiny">${escapeHtml(formatDate(item.createdAt))}</small>
-      </div>
-      ${item.readAt ? '<span class="badge neutral">Read</span>' : `<button class="btn btn-secondary btn-sm" data-action="read-notification" data-id="${item.id}">Mark read</button>`}
-    </article>`).join("");
-    const activeBreakPanel = currentBreak
-      ? `<section class="card active-break-card">
-          <div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">${escapeHtml(currentBreak.sessionTitle)}</h2></div>${statusBadge(currentBreak.status)}</div>
-          <p class="muted small">Group ${escapeHtml(currentBreak.groupCode)} · Started ${escapeHtml(formatDate(currentBreak.startedAt))}</p>
-          <div class="active-break-deadline"><span>Time to return</span><strong id="break-countdown" data-expected-return-at="${escapeHtml(currentBreak.expectedReturnAt)}" data-grace-seconds="${Number(currentBreak.breakGraceMinutes || 0) * 60}">Calculating…</strong></div>
-          <p class="muted tiny">Expected return: ${escapeHtml(formatDate(currentBreak.expectedReturnAt))}</p>
-          <p class="muted tiny">Return to class and scan the same live session QR to confirm your return.</p>
-        </section>`
-      : `<section class="card active-break-card"><div class="card-title-row"><div><div class="eyebrow">CURRENT BREAK</div><h2 class="h2">No active break</h2></div>${statusBadge("In class")}</div><p class="muted small">When you scan a live session QR to start a break, its countdown and return reminders will appear here.</p></section>`;
-    const readAll = Number(data.unreadCount) > 0
-      ? '<button class="btn btn-secondary" data-action="read-all-notifications">Mark all as read</button>'
-      : "";
-    return `${heading("Notifications", "Personal break reminders and attendance notices for your account.", readAll)}
-      ${activeBreakPanel}
-      <section class="section">
-        <div class="section-head"><div><h2 class="h2">Notification history</h2><p class="muted small">${Number(data.unreadCount) || 0} unread · Latest 50 notices</p></div><button class="btn btn-ghost btn-sm" data-action="refresh-page">Refresh</button></div>
-        <div class="notification-list">${rows || emptyState("You're all caught up", "New break reminders and return notices will appear here.")}</div>
-      </section>`;
-  }
-
-  function renderBreakMonitor() {
-    const breaks = state.cache.activeBreaks || [];
-    const overdue = breaks.filter((item) => item.status === "Overdue").length;
-    const returnDue = breaks.filter((item) => item.status === "Return due").length;
-    const admin = state.user.role === "admin";
-    const rows = breaks.map((item) => `<tr>
-      <td><strong>${escapeHtml(item.studentName)}</strong><small class="cell-subtitle">${escapeHtml(item.groupCode)}</small></td>
-      <td>${escapeHtml(item.sessionTitle)}</td>
-      <td>${escapeHtml(formatDate(item.startedAt))}</td>
-      <td>${escapeHtml(formatDate(item.expectedReturnAt))}</td>
-      <td>${statusBadge(item.status)}</td>
-      <td>${item.status === "Overdue" ? escapeHtml(formatDuration(item.overdueSeconds)) : "—"}</td>
-      <td>${admin ? `<button class="btn btn-secondary btn-sm" data-action="confirm-break-return" data-id="${item.breakId}">Confirm return</button>` : '<span class="muted small">Read only</span>'}</td>
-    </tr>`)
-    return `${heading("Break monitor", admin ? "Review active breaks and confirm a Student return when attendance has been verified." : "Read-only view of active breaks in your assigned groups.")}
-      <div class="grid stats-grid">
-        ${statCard("Break records", breaks.length, "clock", "Active or awaiting return confirmation")}
-        ${statCard("Return due", returnDue, "alert", "Deadline reached", "warning")}
-        ${statCard("Overdue", overdue, "alert", "Past grace period", "danger")}
-      </div>
-      <section class="card">
-        <div class="card-title-row"><div><h2 class="h2">Live Student breaks</h2><p class="muted small">Admin and Administration see Academy-wide records; Lecturers see assigned groups only.</p></div><button class="btn btn-ghost btn-sm" data-action="refresh-page">Refresh</button></div>
-        ${table(["STUDENT", "SESSION", "STARTED", "EXPECTED RETURN", "STATUS", "OVERDUE BY", "ACTION"], rows, "No active or unconfirmed Student breaks.") }
-      </section>`;
+    const scanAction = state.user.role === "admin" ? "" : `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`;
+    return `${heading("My attendance", "Your personal attendance across permanent classroom QR and live session QR check-ins.", scanAction)}
+      ${table(["TYPE", "CLASSROOM / SESSION", "CHECKED IN", "STATUS", "TIME IN CLASS / LATENESS", "EXPECTED ARRIVAL"], entries.map((entry) => entry.html), "No classroom or live-session check-ins have been recorded for your account yet.")}`;
   }
 
   function renderRooms() {
@@ -1507,8 +1411,6 @@
       case "team-accounts": return renderTeamAccounts();
       case "performance": return renderPerformance();
       case "my-attendance": return renderMyAttendance();
-      case "notifications": return renderNotifications();
-      case "break-monitor": return renderBreakMonitor();
       case "attendance-history": return renderAttendanceHistory();
       case "management": return renderManagement();
       case "students": return renderStudents();
@@ -1658,18 +1560,6 @@
       state.cache.myAttendance = roomData.records || [];
       state.cache.mySessionAttendance = Array.isArray(sessionData) ? sessionData : sessionData.records || [];
     }
-    if (page === "break-monitor") {
-      const data = await api("/api/breaks/active");
-      state.cache.activeBreaks = data.breaks || [];
-    }
-    if (page === "notifications") {
-      const [notifications, breaks] = await Promise.all([
-        api("/api/notifications"),
-        api("/api/breaks/active"),
-      ]);
-      state.cache.notificationsData = notifications;
-      state.cache.activeBreaks = breaks.breaks || [];
-    }
     if (page === "profile") {
       state.cache.profile = await api("/api/profile");
       state.user = state.cache.profile.profile;
@@ -1682,10 +1572,6 @@
     if (!allowedPages.includes(page)) return;
     if (page !== "qr-session") stopQrMonitoring();
     if (page !== "checkin") stopCamera();
-    clearInterval(state.breakPollTimer);
-    clearInterval(state.breakCountdownTimer);
-    state.breakPollTimer = null;
-    state.breakCountdownTimer = null;
     state.page = page;
     state.pageError = "";
     state.loading = true;
@@ -1698,21 +1584,6 @@
       state.loading = false;
       renderShell(renderPage());
       if (page === "qr-session") drawQrCode();
-      if (page === "notifications") {
-        updateBreakCountdown();
-        state.breakCountdownTimer = setInterval(updateBreakCountdown, 1000);
-      }
-      if (page === "notifications" || page === "break-monitor") {
-        state.breakPollTimer = setInterval(async () => {
-          if (state.page !== page || document.hidden) return;
-          try {
-            await loadPageData(page);
-            if (state.page === page) renderShell(renderPage());
-          } catch (error) {
-            toast(error.message, true);
-          }
-        }, 30000);
-      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
@@ -2054,17 +1925,13 @@
 
     showModal(`
       <form class="modal" data-form="session">
-        <div class="modal-head"><div><div class="eyebrow">CLASS OPERATIONS</div><h2 class="h2">Create session</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <div class="modal-head"><div><div class="eyebrow">CLASS OPERATIONS</div><h2 class="h2">Generate live session QR</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
         ${field("Session title", "title", "", "text", "required maxlength=\"160\"")}
         ${selectField("Group", "groupId", groupOptions, groupOptions[0]?.[0])}
         ${field("Starts at", "startsAt", localValue(start), "datetime-local", "required")}
         ${field("Ends at", "endsAt", localValue(end), "datetime-local", "required")}
         ${selectField("QR rotation", "qrRotationSeconds", [[30,"30 seconds"],[45,"45 seconds"],[60,"60 seconds"]], "30")}
-        <div class="section-head"><div><h3 class="h3">Break policy</h3><p class="muted small">Defaults are 10 minutes, a reminder 2 minutes before return and a 2-minute grace period.</p></div></div>
-        ${field("Break allowance (minutes)", "breakDurationMinutes", "10", "number", 'required min="1" max="60"')}
-        ${field("Reminder before return (minutes)", "breakReminderMinutes", "2", "number", 'required min="0" max="15"')}
-        ${field("Grace period (minutes)", "breakGraceMinutes", "2", "number", 'required min="0" max="15"')}
-        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create session</button></div>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Generate QR &amp; start session</button></div>
       </form>`);
   }
 
@@ -2078,53 +1945,6 @@
         <textarea id="form-reason" name="reason" required minlength="5" maxlength="500" placeholder="Explain why this attendance record needs to change."></textarea>
         <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Save correction</button></div>
       </form>`);
-  }
-
-  function openBreakReturnForm(breakId) {
-    const item = (state.cache.activeBreaks || []).find((record) => Number(record.breakId) === Number(breakId));
-    if (!item) {
-      toast("Break record was not found. Refresh the monitor and try again.", true);
-      return;
-    }
-    showModal(`
-      <form class="modal" data-form="break-return" data-id="${item.breakId}">
-        <div class="modal-head"><div><div class="eyebrow">MANUAL RETURN CONFIRMATION</div><h2 class="h2">${escapeHtml(item.studentName)}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
-        <p class="muted small">${escapeHtml(item.sessionTitle)} · ${escapeHtml(item.groupCode)}</p>
-        ${field("Actual return time", "returnedAt", dateTimeLocalValue(new Date()), "datetime-local", "required")}
-        <label class="field-label" for="form-reason">Reason for manual confirmation</label>
-        <textarea id="form-reason" name="reason" required minlength="5" maxlength="500" placeholder="Describe how the Student's return was verified."></textarea>
-        <p class="field-help">This action updates the break record and writes an audit event.</p>
-        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Confirm return</button></div>
-      </form>`);
-  }
-
-  async function markNotificationRead(id) {
-    try {
-      await api(`/api/notifications/${id}/read`, { method: "PATCH" });
-      const data = state.cache.notificationsData || { notifications: [], unreadCount: 0 };
-      data.notifications = (data.notifications || []).map((item) =>
-        Number(item.id) === Number(id) ? { ...item, readAt: new Date().toISOString() } : item
-      );
-      data.unreadCount = Math.max(0, Number(data.unreadCount || 0) - 1);
-      state.cache.notificationsData = data;
-      renderShell(renderPage());
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  async function markAllNotificationsRead() {
-    try {
-      await api("/api/notifications/read-all", { method: "POST" });
-      const data = state.cache.notificationsData || { notifications: [], unreadCount: 0 };
-      data.notifications = (data.notifications || []).map((item) => ({ ...item, readAt: item.readAt || new Date().toISOString() }));
-      data.unreadCount = 0;
-      state.cache.notificationsData = data;
-      renderShell(renderPage());
-      toast("All notifications marked as read.");
-    } catch (error) {
-      toast(error.message, true);
-    }
   }
 
   function openProfileForm() {
@@ -2438,35 +2258,8 @@
         data.groupId = Number(data.groupId);
         data.qrRotationSeconds = Number(data.qrRotationSeconds);
         const created = await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
-        await api(`/api/attendance/sessions/${created.session.id}/break-policy`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            breakDurationMinutes: Number(data.breakDurationMinutes || 10),
-            breakReminderMinutes: Number(data.breakReminderMinutes ?? 2),
-            breakGraceMinutes: Number(data.breakGraceMinutes ?? 2),
-          }),
-        });
         closeModal();
-        await navigate("sessions");
-        toast("Attendance session created.");
-        return;
-      }
-
-      if (form.dataset.form === "break-return") {
-        const data = getFormValues(form);
-        const returnedAt = new Date(data.returnedAt);
-        if (!data.returnedAt || Number.isNaN(returnedAt.getTime())) {
-          toast("Choose a valid return time.", true);
-          return;
-        }
-        data.returnedAt = returnedAt.toISOString();
-        await api(`/api/breaks/${form.dataset.id}/return`, {
-          method: "PATCH",
-          body: JSON.stringify(data),
-        });
-        closeModal();
-        await navigate("break-monitor");
-        toast("Student return confirmed and added to the Audit Log.");
+        await startSession(created.session.id);
         return;
       }
 
@@ -2576,10 +2369,6 @@
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* local sign-out still follows */ }
     stopQrMonitoring();
     stopCamera();
-    clearInterval(state.breakPollTimer);
-    clearInterval(state.breakCountdownTimer);
-    state.breakPollTimer = null;
-    state.breakCountdownTimer = null;
     state.user = null;
     state.cache = {};
     state.pageError = "";
@@ -2645,9 +2434,6 @@
     }
     if (action === "open-session") await openSession(id);
     if (action === "close-session") await closeSession(id);
-    if (action === "confirm-break-return") openBreakReturnForm(id);
-    if (action === "read-notification") await markNotificationRead(id);
-    if (action === "read-all-notifications") await markAllNotificationsRead();
     if (action === "refresh-page") await navigate(state.page);
     if (action === "finalize-session") openFinalizeForm(id);
     if (action === "correct-attendance") {
