@@ -250,6 +250,8 @@ The server continues to enforce `CHECKIN_ALLOWED_CIDRS`. In production, configur
 
 The Administration dashboard reports check-ins and punctuality for the last 30 days, grouped by Staff, Lecturer, Mentor, Intern and Student. The current room-based model has no class timetable or daily roster, so it can report recorded check-ins and late arrivals but cannot reliably infer absences for people who were expected but never scanned.
 
+The Admin workspace also includes an **Attendance History** preview with fictional Student, Lecturer, Mentor, Intern and Staff check-ins, including Present and Late examples. This screen is static mock data for interface review only: it does not call attendance APIs, create database rows or represent real Academy attendance.
+
 ### Legacy attendance data
 
 The previous rotating session QR and timed-break schema are retained in PostgreSQL so existing historical records are not destroyed. The old timed-break widget and its scheduled notification service are no longer loaded by the active website. The old session check-in APIs do not receive permissions from the new roles. Break & Return is now a design-only concept documented separately in `docs/UI_SKETCH.md`.
