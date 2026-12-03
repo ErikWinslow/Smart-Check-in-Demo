@@ -33,6 +33,7 @@ test("Admin has full CRUD and session-management permissions", () => {
 
   assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("session-checkin:create:own"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("group-checkin:create:own"));
   assert.ok(ROLE_PERMISSIONS.admin.includes("attendance:read:own"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
 });
@@ -52,18 +53,20 @@ test("Only Admin can manage rooms, people, groups, courses and sessions", () => 
   }
 });
 
-test("Administration has read-only Academy performance access and personal check-in", () => {
+test("Administration has read-only Academy performance access and can scan group QR", () => {
   assert.ok(ROLE_PERMISSIONS.administration.includes("performance:read:all"));
   assert.ok(ROLE_PERMISSIONS.administration.includes("attendance:read:all"));
-  assert.ok(ROLE_PERMISSIONS.administration.includes("room-checkin:create:own"));
+  assert.ok(ROLE_PERMISSIONS.administration.includes("group-checkin:create:own"));
+  assert.ok(!ROLE_PERMISSIONS.administration.includes("room-checkin:create:own"));
   assert.ok(!ROLE_PERMISSIONS.administration.includes("rooms:write"));
   assert.ok(!ROLE_PERMISSIONS.administration.includes("attendance:write:all"));
 });
 
 for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "student"]) {
-  test(`${role} can scan room and live session QR codes and view only own attendance`, () => {
-    assert.ok(ROLE_PERMISSIONS[role].includes("room-checkin:create:own"));
-    assert.ok(ROLE_PERMISSIONS[role].includes("session-checkin:create:own"));
+  test(`${role} can scan the permanent group QR and view only own attendance`, () => {
+    assert.ok(ROLE_PERMISSIONS[role].includes("group-checkin:create:own"));
+    assert.ok(!ROLE_PERMISSIONS[role].includes("room-checkin:create:own"));
+    assert.ok(!ROLE_PERMISSIONS[role].includes("session-checkin:create:own"));
     assert.ok(ROLE_PERMISSIONS[role].includes("attendance:read:own"));
     if (role !== "admin" && role !== "administration") {
       assert.ok(!ROLE_PERMISSIONS[role].includes("attendance:read:all"));
@@ -74,8 +77,8 @@ for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "
   });
 }
 
-test("Admin cannot scan permanent room or live-session QR codes", () => {
-  for (const permission of ["room-checkin:create:own", "session-checkin:create:own"]) {
+test("Admin cannot scan permanent room, group or live-session QR codes", () => {
+  for (const permission of ["room-checkin:create:own", "group-checkin:create:own", "session-checkin:create:own"]) {
     const res = responseMock();
     let nextCalled = false;
     requirePermission(permission)({ user: { role: "admin" } }, res, () => { nextCalled = true; });
@@ -90,6 +93,13 @@ test("requirePermission permits a matching room permission", () => {
   requirePermission("rooms:write")({ user: { role: "admin" } }, res, () => { nextCalled = true; });
   assert.equal(nextCalled, true);
   assert.equal(res.statusCode, null);
+});
+
+test("Only Lecturers can read their assigned groups for the start-session scanner", () => {
+  assert.ok(ROLE_PERMISSIONS.lecturer.includes("groups:read:assigned"));
+  for (const role of ["admin", "administration", "staff", "mentor", "intern", "student"]) {
+    assert.ok(!ROLE_PERMISSIONS[role].includes("groups:read:assigned"));
+  }
 });
 
 test("Only Admin can list all attendance sessions", () => {
