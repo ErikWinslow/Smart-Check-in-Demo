@@ -31,7 +31,8 @@ test("Admin has full CRUD and session-management permissions", () => {
     assert.ok(ROLE_PERMISSIONS.admin.includes(permission), `Admin must receive ${permission}`);
   }
 
-  assert.ok(ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("session-checkin:create:own"));
   assert.ok(ROLE_PERMISSIONS.admin.includes("attendance:read:own"));
   assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
 });
@@ -59,7 +60,7 @@ test("Administration has read-only Academy performance access and personal check
   assert.ok(!ROLE_PERMISSIONS.administration.includes("attendance:write:all"));
 });
 
-for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "student"]) {
   test(`${role} can scan room and live session QR codes and view only own attendance`, () => {
     assert.ok(ROLE_PERMISSIONS[role].includes("room-checkin:create:own"));
     assert.ok(ROLE_PERMISSIONS[role].includes("session-checkin:create:own"));
@@ -72,6 +73,16 @@ for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "i
     }
   });
 }
+
+test("Admin cannot scan permanent room or live-session QR codes", () => {
+  for (const permission of ["room-checkin:create:own", "session-checkin:create:own"]) {
+    const res = responseMock();
+    let nextCalled = false;
+    requirePermission(permission)({ user: { role: "admin" } }, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 403);
+  }
+});
 
 test("requirePermission permits a matching room permission", () => {
   const res = responseMock();
