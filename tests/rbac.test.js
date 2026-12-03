@@ -93,6 +93,17 @@ test("requireRoles allows only Admin to enter the Admin account CRUD API", () =>
   }
 });
 
+test("Only Admin can access the all-record attendance management API", () => {
+  const roles = ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"];
+  for (const role of roles) {
+    const res = responseMock();
+    let nextCalled = false;
+    requireRoles("admin")({ user: { role } }, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, role === "admin");
+    assert.equal(res.statusCode, role === "admin" ? null : 403);
+  }
+});
+
 test("requirePermission rejects unauthenticated requests", () => {
   const res = responseMock();
   requirePermission("rooms:read")({}, res, () => assert.fail("next must not run"));
