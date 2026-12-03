@@ -1169,7 +1169,68 @@
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
 
+  const DEMO_ATTENDANCE_STORAGE_KEY = "smart-checkin-demo-attendance-v1";
+
+  function demoAttendanceSeed() {
+    return [
+      { id: "demo-1", name: "Mia Harper", email: "mia.harper@student.example.test", role: "student", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:56", status: "Present", minutesLate: 0 },
+      { id: "demo-2", name: "Noah Bennett", email: "noah.bennett@student.example.test", role: "student", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "09:08", status: "Late", minutesLate: 8 },
+      { id: "demo-3", name: "Ava Collins", email: "ava.collins@student.example.test", role: "student", date: "2026-12-03", room: "Studio 2", expected: "09:00", checkedIn: "08:53", status: "Present", minutesLate: 0 },
+      { id: "demo-4", name: "Ethan Brooks", email: "ethan.brooks@student.example.test", role: "student", date: "2026-12-03", room: "Studio 2", expected: "09:00", checkedIn: "09:17", status: "Late", minutesLate: 17 },
+      { id: "demo-5", name: "Olivia Reed", email: "olivia.reed@student.example.test", role: "student", date: "2026-12-02", room: "Design Lab", expected: "09:00", checkedIn: "08:59", status: "Present", minutesLate: 0 },
+      { id: "demo-6", name: "Liam Foster", email: "liam.foster@student.example.test", role: "student", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:04", status: "Late", minutesLate: 4 },
+      { id: "demo-7", name: "Sofia Murphy", email: "sofia.murphy@lecturer.example.test", role: "lecturer", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:48", status: "Present", minutesLate: 0 },
+      { id: "demo-8", name: "James Cooper", email: "james.cooper@lecturer.example.test", role: "lecturer", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:11", status: "Late", minutesLate: 11 },
+      { id: "demo-9", name: "Grace Peterson", email: "grace.peterson@mentor.example.test", role: "mentor", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:52", status: "Present", minutesLate: 0 },
+      { id: "demo-10", name: "Lucas Ward", email: "lucas.ward@mentor.example.test", role: "mentor", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:06", status: "Late", minutesLate: 6 },
+      { id: "demo-11", name: "Chloe Price", email: "chloe.price@intern.example.test", role: "intern", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:57", status: "Present", minutesLate: 0 },
+      { id: "demo-12", name: "Henry Ross", email: "henry.ross@intern.example.test", role: "intern", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:14", status: "Late", minutesLate: 14 },
+      { id: "demo-13", name: "Ella Bailey", email: "ella.bailey@staff.example.test", role: "staff", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:45", status: "Present", minutesLate: 0 },
+      { id: "demo-14", name: "Jack Turner", email: "jack.turner@staff.example.test", role: "staff", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:03", status: "Late", minutesLate: 3 },
+      { id: "demo-15", name: "Amelia Hayes", email: "amelia.hayes@student.example.test", role: "student", date: "2026-12-01", room: "Design Lab", expected: "09:00", checkedIn: "08:54", status: "Present", minutesLate: 0 },
+      { id: "demo-16", name: "Benjamin Gray", email: "benjamin.gray@student.example.test", role: "student", date: "2026-12-01", room: "Studio 2", expected: "09:00", checkedIn: "09:12", status: "Late", minutesLate: 12 },
+      { id: "demo-17", name: "Isabella James", email: "isabella.james@lecturer.example.test", role: "lecturer", date: "2026-12-01", room: "Design Lab", expected: "09:00", checkedIn: "08:58", status: "Present", minutesLate: 0 },
+      { id: "demo-18", name: "Daniel Scott", email: "daniel.scott@mentor.example.test", role: "mentor", date: "2026-12-01", room: "Studio 2", expected: "09:00", checkedIn: "09:09", status: "Late", minutesLate: 9 },
+      { id: "demo-19", name: "Lily Morgan", email: "lily.morgan@intern.example.test", role: "intern", date: "2026-12-01", room: "Design Lab", expected: "09:00", checkedIn: "08:51", status: "Present", minutesLate: 0 },
+      { id: "demo-20", name: "Alexander Bell", email: "alexander.bell@staff.example.test", role: "staff", date: "2026-12-01", room: "Studio 2", expected: "09:00", checkedIn: "09:07", status: "Late", minutesLate: 7 },
+    ];
+  }
+
+  function readDemoAttendance() {
+    try {
+      const saved = window.localStorage.getItem(DEMO_ATTENDANCE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Fall back to the original sample records when browser storage is unavailable.
+    }
+    const seed = demoAttendanceSeed();
+    saveDemoAttendance(seed);
+    return seed;
+  }
+
+  function saveDemoAttendance(records) {
+    state.cache.demoAttendanceRecords = records;
+    try {
+      window.localStorage.setItem(DEMO_ATTENDANCE_STORAGE_KEY, JSON.stringify(records));
+    } catch {
+      toast("Demo changes are available only until this page is closed because browser storage is unavailable.", true);
+    }
+  }
+
+  function attendanceModeSwitch(mode) {
+    return `<div class="attendance-mode-switch" role="group" aria-label="Attendance history mode">
+      <button type="button" class="btn ${mode === "live" ? "btn-primary" : "btn-secondary"}" data-action="set-attendance-mode" data-mode="live">Live records</button>
+      <button type="button" class="btn ${mode === "demo" ? "btn-primary" : "btn-secondary"}" data-action="set-attendance-mode" data-mode="demo">Demo records</button>
+    </div>`;
+  }
+
   function renderAttendanceHistory() {
+    const mode = state.cache.attendanceMode || "live";
+    if (mode === "demo") return renderDemoAttendanceHistory();
+
     const records = state.cache.attendanceRecords || [];
     const presentCount = records.filter((record) => record.status === "Present").length;
     const lateCount = records.filter((record) => record.status === "Late").length;
@@ -1190,9 +1251,10 @@
       </div></td>
     </tr>`);
 
-    return `${heading("Attendance History", "Review real classroom check-ins. Add a missed check-in manually, correct a record or remove a suspicious entry.", `<button class="btn btn-primary" data-action="create-attendance">${icon("plus", 15)} Add attendance</button>`)}
+    return `${heading("Attendance History", "Real PostgreSQL check-ins. Use this view to correct actual attendance records.", `<button class="btn btn-primary" data-action="create-attendance">${icon("plus", 15)} Add attendance</button>`)}
+      ${attendanceModeSwitch(mode)}
       <section class="card demo-attendance-banner">
-        <div><strong>LIVE ATTENDANCE RECORDS</strong><p>These entries are stored in PostgreSQL. Every manual creation, correction and deletion requires a reason and is recorded in the immutable Audit Log.</p></div>
+        <div><strong>LIVE ATTENDANCE RECORDS</strong><p>These entries are stored in PostgreSQL. Manual changes require a reason and are recorded in the immutable Audit Log.</p></div>
         <span class="badge success">REAL DATA</span>
       </section>
       <div class="grid stats-grid">
@@ -1212,6 +1274,52 @@
         <div class="demo-attendance-count"><strong>${records.length}</strong> records · <span data-attendance-visible-count>${records.length} shown</span></div>
       </div>
       ${table(["DATE", "PERSON", "ROLE", "CLASSROOM", "EXPECTED", "CHECK-IN", "STATUS", "LATE BY", "SOURCE", "ACTIONS"], rows, "No real check-ins yet. Use Add attendance to record a verified missed check-in.")}`;
+  }
+
+  function renderDemoAttendanceHistory() {
+    const records = state.cache.demoAttendanceRecords || [];
+    const presentCount = records.filter((record) => record.status === "Present").length;
+    const lateCount = records.filter((record) => record.status === "Late").length;
+    const uniquePeople = new Set(records.map((record) => record.email)).size;
+    const rows = records.map((record) => `<tr data-attendance-row data-role="${escapeHtml(record.role)}" data-status="${escapeHtml(record.status.toLowerCase())}">
+      <td>${formatCalendarDate(record.date)}</td>
+      <td>${personCell(record.name, record.email)}</td>
+      <td><span class="badge purple">${roleName(record.role)}</span></td>
+      <td>${escapeHtml(record.room)}</td>
+      <td>${escapeHtml(record.expected)}</td>
+      <td><strong>${escapeHtml(record.checkedIn)}</strong></td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min` : "—"}</td>
+      <td><span class="badge warning">DEMO</span></td>
+      <td><div class="actions">
+        <button class="icon-btn table-action" data-action="edit-demo-attendance" data-id="${escapeHtml(record.id)}" title="Edit demo attendance" aria-label="Edit demo attendance">${icon("edit", 15)}</button>
+        <button class="icon-btn table-action danger-action" data-action="delete-demo-attendance" data-id="${escapeHtml(record.id)}" title="Delete demo attendance" aria-label="Delete demo attendance">${icon("trash", 15)}</button>
+      </div></td>
+    </tr>`);
+
+    return `${heading("Attendance History · Demo", "Fictional sample people for UI demonstrations and CRUD testing. Changes stay in this browser and never touch PostgreSQL.", `<button class="btn btn-primary" data-action="create-demo-attendance">${icon("plus", 15)} Add demo visit</button>`)}
+      ${attendanceModeSwitch("demo")}
+      <section class="card demo-attendance-banner">
+        <div><strong>DEMO DATA · FICTIONAL PEOPLE</strong><p>These sample Students, Lecturers, Mentors, Interns and Staff are not real Academy accounts. Create, edit and delete their attendance freely to test the interface.</p></div>
+        <span class="badge warning">MOCK ONLY</span>
+      </section>
+      <div class="grid stats-grid">
+        ${statCard("Visits recorded", records.length, "clipboard", "Browser demo records")}
+        ${statCard("Unique people", uniquePeople, "users", "Across five roles")}
+        ${statCard("Present", presentCount, "check", "Sample on-time records", "success")}
+        ${statCard("Late arrivals", lateCount, "clock", "Sample late records", "warning")}
+      </div>
+      <div class="demo-attendance-toolbar">
+        <div class="search-wrap">${icon("search", 16)}<input class="field" id="attendance-search" type="search" placeholder="Search fake name, email or classroom..." autocomplete="off" /></div>
+        <select class="select" id="attendance-role-filter" aria-label="Filter by role">
+          <option value="all">All roles</option><option value="student">Students</option><option value="lecturer">Lecturers</option><option value="mentor">Mentors</option><option value="intern">Interns</option><option value="staff">Staff</option>
+        </select>
+        <select class="select" id="attendance-status-filter" aria-label="Filter by attendance status">
+          <option value="all">All statuses</option><option value="present">Present</option><option value="late">Late</option>
+        </select>
+        <div class="demo-attendance-count"><strong>${records.length}</strong> records · <span data-attendance-visible-count>${records.length} shown</span></div>
+      </div>
+      ${table(["DATE", "PERSON", "ROLE", "CLASSROOM", "EXPECTED", "CHECK-IN", "STATUS", "LATE BY", "SOURCE", "ACTIONS"], rows, "No demo attendance yet. Add a demo visit to test CRUD.")}`;
   }
 
   function filterAttendanceHistory() {
@@ -1324,6 +1432,10 @@
       ]);
       state.cache.attendanceRecords = history.records || [];
       state.cache.attendanceOptions = options;
+      if (!state.cache.demoAttendanceRecords) {
+        state.cache.demoAttendanceRecords = readDemoAttendance();
+      }
+      if (!state.cache.attendanceMode) state.cache.attendanceMode = "live";
     }
     if (page === "performance") {
       state.cache.performance = await api("/api/performance/overview");
