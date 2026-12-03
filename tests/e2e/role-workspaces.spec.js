@@ -96,6 +96,15 @@ async function installMockApi(page, role, options = {}) {
   // Return controlled decode results so the scanner can be exercised without
   // relying on QR image quality or an attached physical camera.
   await page.route(
+    "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
+    (route) => route.fulfill({
+      status: 200,
+      contentType: "application/javascript",
+      body: "window.QRCode = function () {}; window.QRCode.CorrectLevel = { H: 2 };",
+    }),
+  );
+
+  await page.route(
     "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js",
     (route) => route.fulfill({
       status: 200,
