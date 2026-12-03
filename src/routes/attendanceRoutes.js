@@ -513,6 +513,125 @@ router.get("/sessions/:id/qr", requirePermission(
   }
 });
 
+
+router.post("/room-check-in", requireRoles("student"), async (req, res) => {
+  let tokenHash;
+  try {
+    tokenHash = hashRoomQrToken(req.body?.token);
+  } catch {
+    return res.status(400).json({ message: "The scanned QR code is not a valid classroom code." });
+  }
+
+  const network = checkNetworkAccess(req.ip);
+  if (!network.allowed) {
+    if (!network.configured) {
+      return res.status(503).json({
+        code: "NETWORK_ALLOWLIST_NOT_CONFIGURED",
+        message: "Academy network verification is not configured. Check-in is temporarily unavailable.",
+      });
+    }
+    return res.status(403).json({ message: "Check-in is available only from the Academy network." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const sessionResult = await client.query(
+      `SELECT
+         sessions.id::int AS id,
+         sessions.title,
+         sessions.starts_at AS "startsAt",
+         sessions.ends_at AS "endsAt",
+         groups.group_code AS "groupCode",
+         rooms.room_code AS "roomCode",
+         rooms.name AS "roomName",
+         students.id::int AS "studentId"
+       FROM room_qr_codes
+       JOIN rooms ON rooms.id = room_qr_codes.room_id
+       JOIN attendance_sessions AS sessions
+         ON sessions.room_id = rooms.id
+        AND sessions.status = 'Live'
+        AND NOW() >= sessions.starts_at
+        AND NOW() <= sessions.ends_at
+       JOIN groups ON groups.id = sessions.group_id
+       JOIN students ON students.id = $2
+        AND students.group_id = sessions.group_id
+        AND students.status = 'Active'
+       WHERE room_qr_codes.token_hash = $1
+         AND room_qr_codes.is_active = TRUE
+         AND rooms.status = 'Active'
+       FOR UPDATE OF sessions`,
+      [tokenHash, req.user.studentId]
+    );
+
+    if (sessionResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        code: "NO_ACTIVE_GROUP_SESSION",
+        message: "There is no active session for your group in this classroom.",
+      });
+    }
+
+    const session = sessionResult.rows[0];
+    const attendanceStatus = Date.now() > new Date(session.startsAt).getTime() ? "Late" : "Present";
+    const inserted = await client.query(
+      `INSERT INTO attendance_records
+         (session_id, student_id, status, checked_in_at, source, updated_by, updated_at)
+       VALUES ($1, $2, $3, NOW(), 'QR', $4, NOW())
+       ON CONFLICT (session_id, student_id) DO NOTHING
+       RETURNING id::int AS id, status, checked_in_at AS "checkedInAt"`,
+      [session.id, session.studentId, attendanceStatus, req.user.id]
+    );
+
+    if (inserted.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        code: "SESSION_ALREADY_CHECKED_IN",
+        message: "Your attendance for this session has already been recorded.",
+      });
+    }
+
+    await client.query(
+      `INSERT INTO audit_events
+         (actor_user_id, entity_type, entity_id, action, after_data, reason)
+       VALUES ($1, 'attendance_record', $2, 'attendance.checked_in_by_room_qr', $3::jsonb,
+               'Student checked in by scanning the permanent classroom QR code.')`,
+      [req.user.id, inserted.rows[0].id, JSON.stringify({
+        sessionId: session.id,
+        groupCode: session.groupCode,
+        roomCode: session.roomCode,
+        status: attendanceStatus,
+      })]
+    );
+
+    await client.query("COMMIT");
+    publishAttendanceEvent(session.id, {
+      type: "attendance_checked_in",
+      sessionId: session.id,
+      recordId: inserted.rows[0].id,
+      studentId: session.studentId,
+      status: attendanceStatus,
+    });
+    res.status(201).json({
+      message: attendanceStatus === "Late" ? "Attendance recorded as Late." : "Attendance recorded.",
+      session: {
+        id: session.id,
+        title: session.title,
+        groupCode: session.groupCode,
+        roomCode: session.roomCode,
+        roomName: session.roomName,
+      },
+      attendance: inserted.rows[0],
+    });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    console.error("Permanent room QR session check-in failed:", error.message);
+    res.status(500).json({ message: "Could not record attendance for this session." });
+  } finally {
+    client.release();
+  }
+});
+
 router.post("/check-in", requirePermission("checkin:create:own"), async (req, res) => {
   const claims = verifyQrToken(req.body?.token);
   if (!claims) {
