@@ -173,6 +173,7 @@
           ["groups", "Groups", "users"],
           ["sessions", "Sessions", "calendar"],
           ["checkin", "Scan QR", "scan"],
+          ["my-attendance", "My attendance", "clipboard"],
           ["attendance-history", "Attendance History", "clipboard"],
           ["team-accounts", "Team Accounts", "users"],
         ] },
@@ -503,7 +504,7 @@
       <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
       <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
     </tr>`);
-    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">${icon("qr", 15)} Show live QR</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
+    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">Open live session</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
       <div class="grid stats-grid session-summary">
         ${statCard("Students", records.length, "users", "Active group roster")}
@@ -553,11 +554,14 @@
   function renderCheckin() {
     const result = state.checkinResult;
     const attendance = result?.attendance;
-    return `${heading("Scan classroom QR", "Use your camera to scan the permanent QR code posted in your classroom. One check-in is recorded per room each day.")}
+    const scanDescription = state.user.role === "student"
+      ? "Scan the permanent classroom QR while your group has an active session."
+      : "Use your camera to scan the permanent QR code posted in your classroom. One check-in is recorded per room each day.";
+    return `${heading("Scan classroom QR", scanDescription)}
       ${result ? `<section class="card checkin-success-card">
         <div class="checkin-success-icon">${icon("check", 26)}</div>
         <div class="checkin-result-copy"><div class="eyebrow">CHECK-IN RECORDED</div><h2 class="h2">${escapeHtml(result.message || "Attendance recorded.")}</h2>
-          <p class="muted small">${escapeHtml(attendance?.roomName || "")} · ${escapeHtml(attendance?.roomCode || "")}</p>
+          <p class="muted small">${escapeHtml(attendance?.roomName || result.session?.roomName || "")} · ${escapeHtml(attendance?.roomCode || result.session?.roomCode || "")}</p>
           <p class="muted tiny">${escapeHtml(formatDate(attendance?.checkedInAt))}</p>
           ${attendance?.status ? statusBadge(attendance.status) : ""}
         </div>
@@ -1426,15 +1430,11 @@
       case "team-accounts": return renderTeamAccounts();
       case "performance": return renderPerformance();
       case "my-attendance": return renderMyAttendance();
-      case "groups": return renderGroups();
-      case "sessions": return renderSessions();
       case "attendance-history": return renderAttendanceHistory();
       case "management": return renderManagement();
       case "students": return renderStudents();
       case "lecturers": return renderLecturers();
       case "courses": return renderCourses();
-      case "groups": return renderGroups();
-      case "sessions": return renderSessions();
       case "attendance": return renderAttendance();
       case "session": return renderSession();
       case "qr-session": return renderQrSession();
