@@ -39,10 +39,9 @@ async function main() {
     );
     await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, before_data, after_data, reason)
-       VALUES ($1, 'app_user', $2, 'account.role_changed', $3::jsonb, $4::jsonb,
-               'Trusted operator changed an unlinked Academy account role.')`,
+       VALUES (NULL, 'app_user', $1, 'account.role_changed', $2::jsonb, $3::jsonb,
+               'Trusted database operator changed an unlinked Academy account role via CLI.')`,
       [
-        account.id,
         account.id,
         JSON.stringify({ email: account.email, role: account.role }),
         JSON.stringify({ email: account.email, role }),
