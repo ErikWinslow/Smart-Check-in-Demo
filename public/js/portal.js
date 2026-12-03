@@ -137,7 +137,7 @@
 
   const labels = {
     overview: ["Overview", "Your Academy attendance workspace."],
-    rooms: ["Classroom QR", "Create and print permanent QR codes for Academy classrooms."],
+    rooms: ["Classrooms", "Manage classroom records and their permanent QR codes."],
     performance: ["Attendance review", "Administration overview of staff and learner punctuality."],
     checkin: ["Scan classroom QR", "Scan the permanent QR code displayed in your classroom."],
     "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
@@ -165,7 +165,7 @@
       return [
         { label: "ADMIN WORKSPACE", items: [
           ["overview", "Overview", "dashboard"],
-          ["rooms", "Classroom QR", "qr"],
+          ["rooms", "Classrooms", "qr"],
           ["attendance-history", "Attendance History", "clipboard"],
           ["team-accounts", "Team Accounts", "users"],
         ] },
