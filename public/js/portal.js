@@ -1297,7 +1297,7 @@
       </div></td>
     </tr>`);
 
-    return `${heading("Attendance History · Demo", "Fictional sample people for UI demonstrations and CRUD testing. Changes stay in this browser and never touch PostgreSQL.", `<button class="btn btn-primary" data-action="create-demo-attendance">${icon("plus", 15)} Add demo visit</button>`)}
+    return `${heading("Attendance History · Demo", "Fictional sample people for UI demonstrations and CRUD testing. Changes stay in this browser and never touch PostgreSQL.", `<button class="btn btn-secondary" data-action="reset-demo-attendance">${icon("refresh", 15)} Reset samples</button><button class="btn btn-primary" data-action="create-demo-attendance">${icon("plus", 15)} Add demo visit</button>`)}
       ${attendanceModeSwitch("demo")}
       <section class="card demo-attendance-banner">
         <div><strong>DEMO DATA · FICTIONAL PEOPLE</strong><p>These sample Students, Lecturers, Mentors, Interns and Staff are not real Academy accounts. Create, edit and delete their attendance freely to test the interface.</p></div>
@@ -1755,6 +1755,13 @@
     renderShell(renderPage());
     toast(index >= 0 ? "Demo visit updated." : "Demo visit added.");
     return true;
+  }
+
+  function resetDemoAttendance() {
+    if (!window.confirm("Restore the original 20 fictional attendance examples? Your current browser-only demo edits will be replaced.")) return;
+    saveDemoAttendance(demoAttendanceSeed());
+    renderShell(renderPage());
+    toast("The original fictional demo records have been restored.");
   }
 
   function deleteDemoAttendance(id) {
@@ -2271,6 +2278,7 @@
     if (action === "create-demo-attendance") openDemoAttendanceForm();
     if (action === "edit-demo-attendance") openDemoAttendanceForm(id);
     if (action === "delete-demo-attendance") deleteDemoAttendance(id);
+    if (action === "reset-demo-attendance") resetDemoAttendance();
     if (action === "create-attendance") openAttendanceForm();
     if (action === "edit-attendance") openAttendanceForm(id);
     if (action === "delete-attendance") await deleteAttendanceRecord(id);
