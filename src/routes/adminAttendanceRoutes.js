@@ -286,13 +286,21 @@ router.patch("/:id", async (req, res) => {
 
     const roomId = changes.roomId !== undefined ? Number(changes.roomId) : before.roomId;
     const checkedInAt = changes.checkedInAt || before.checkedInAt;
+    const roomChanged = roomId !== before.roomId;
+    const checkInTimeChanged = changes.checkedInAt !== undefined &&
+      Math.floor(new Date(checkedInAt).getTime() / 1000) !==
+      Math.floor(new Date(before.checkedInAt).getTime() / 1000);
     const room = await resolveRoom(client, roomId, roomId === before.roomId);
     if (!room) {
       await client.query("ROLLBACK");
       return res.status(404).json({ message: "The selected classroom is inactive or does not exist." });
     }
 
-    const clock = await buildClock(client, checkedInAt, room.expectedStartTime);
+    // Preserve the historical expected time when only correcting a status.
+    // Recalculate it only when the room or check-in timestamp actually changes.
+    const clock = roomChanged || checkInTimeChanged
+      ? await buildClock(client, checkedInAt, room.expectedStartTime)
+      : { attendanceDate: before.attendanceDate, expectedAt: before.expectedAt };
     const attendance = calculateAttendance(checkedInAt, clock.expectedAt, changes.status === "Automatic" ? "" : changes.status);
     const updated = await client.query(
       `UPDATE room_attendance
