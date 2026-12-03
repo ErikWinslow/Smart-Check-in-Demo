@@ -21,6 +21,18 @@ router.get("/overview", requirePermission("performance:read:all"), async (_req, 
           AND records.attendance_date >= (NOW() AT TIME ZONE 'Asia/Yerevan')::date - 30
          WHERE app_users.status = 'Active'
            AND app_users.role = ANY($1::text[])
+           AND (
+             app_users.role <> 'student' OR EXISTS (
+               SELECT 1 FROM students
+               WHERE students.id = app_users.student_id AND students.status = 'Active'
+             )
+           )
+           AND (
+             app_users.role <> 'lecturer' OR EXISTS (
+               SELECT 1 FROM lecturers
+               WHERE lecturers.id = app_users.lecturer_id AND lecturers.status = 'Active'
+             )
+           )
          GROUP BY app_users.role
          ORDER BY app_users.role`,
         [monitoredRoles]
