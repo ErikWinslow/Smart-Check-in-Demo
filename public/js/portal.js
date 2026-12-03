@@ -571,7 +571,7 @@
       </section>` : ""}
       <div class="checkin-page-grid">
         <section class="card checkin-camera-card">
-          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">Point your camera at the room QR code</h2></div><span class="badge purple">ROOM CHECK-IN</span></div>
+          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">Point your camera at the room QR code</h2></div><span class="badge purple">${state.user.role === "student" ? "SESSION ATTENDANCE" : "ROOM CHECK-IN"}</span></div>
           <div class="scan-camera-frame">
             <video id="checkin-video" autoplay playsinline muted hidden></video>
             <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access, then scan the QR poster in the classroom.</span></div>
@@ -580,7 +580,7 @@
           <canvas id="checkin-canvas" hidden></canvas>
           <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap the button to begin.")}</p>
           <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} Enable camera</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
-          <p class="muted tiny checkin-camera-help">Repeated scans do not start breaks or change your attendance. A duplicate check-in for the same room and day is rejected.</p>
+          <p class="muted tiny checkin-camera-help">${state.user.role === "student" ? "The scan is matched to the active session for your group in this classroom. A second check-in for the same session is rejected." : "A duplicate check-in for the same room and day is rejected."}</p>
         </section>
         <aside class="checkin-side-column">
           <section class="card"><div class="card-title-row"><h2 class="h2">How check-in works</h2>${icon("shield", 19)}</div>
@@ -1097,7 +1097,7 @@
           ${statCard("To prepare", Math.max(0, activeRooms - codedRooms), "alert", "Active rooms without a QR", "warning")}
         </div>
         <section class="card section">
-          <div class="card-title-row"><div><h2 class="h2">Room QR setup</h2><p class="muted small">Admin creates and prints codes. Other Academy roles scan them to record their own attendance.</p></div><span class="badge purple">ADMIN ONLY</span></div>
+          <div class="card-title-row"><div><h2 class="h2">Room QR setup</h2><p class="muted small">Admin creates and prints permanent room codes. Students use the same poster for active class sessions; other roles use it for their permitted room check-in.</p></div><span class="badge purple">ADMIN ONLY</span></div>
           ${rooms.length ? table(["ROOM", "LOCATION", "EXPECTED ARRIVAL", "QR STATUS", "ACTION"], rooms.slice(0,6).map((room) => `<tr><td><strong>${escapeHtml(room.name)}</strong><small class="cell-subtitle">${escapeHtml(room.roomCode)}</small></td><td>${escapeHtml(room.location || "—")}</td><td>${escapeHtml(room.expectedStartTime)}</td><td>${statusBadge(room.qrActive ? "QR active" : "Not generated")}</td><td><button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}">${room.qrActive ? "Download / print" : "Generate QR"}</button></td></tr>`), "No classrooms have been added yet.") : emptyState("No classrooms yet", "Add a classroom to generate its permanent QR code.", '<button class="btn btn-primary" data-action="create-room">Add classroom</button>')}
         </section>`;
     }
