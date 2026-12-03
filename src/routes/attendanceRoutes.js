@@ -95,7 +95,50 @@ router.get("/sessions/:id/events", requirePermission(
 
 router.get("/mine", requirePermission("attendance:read:own"), async (req, res) => {
   if (!req.user.studentId) {
-    return res.status(403).json({ message: "This account is not linked to a student profile." });
+    try {
+      const result = await pool.query(
+        `SELECT
+           checkins.id::int AS id,
+           checkins.participant_role AS role,
+           checkins.status,
+           checkins.checked_in_at AS "checkedInAt",
+           checkins.source,
+           sessions.id::int AS "sessionId",
+           sessions.title,
+           sessions.starts_at AS "startsAt",
+           sessions.ends_at AS "endsAt",
+           sessions.status AS "sessionStatus",
+           sessions.closed_at AS "closedAt",
+           groups.group_code AS "groupCode",
+           groups.program,
+           'In class'::text AS "presenceState",
+           0::int AS "breakCount",
+           0::int AS "totalBreakSeconds",
+           GREATEST(
+             0,
+             EXTRACT(EPOCH FROM (
+               LEAST(
+                 CASE WHEN sessions.status = 'Live' THEN NOW()
+                      ELSE COALESCE(sessions.closed_at, sessions.ends_at) END,
+                 sessions.ends_at
+               ) - checkins.checked_in_at
+             ))::int
+           )::int AS "presentSeconds",
+           NULL::timestamptz AS "breakStartedAt",
+           '[]'::json AS "breakIntervals"
+         FROM attendance_session_checkins AS checkins
+         JOIN attendance_sessions AS sessions ON sessions.id = checkins.session_id
+         JOIN groups ON groups.id = sessions.group_id
+         WHERE checkins.user_id = $1
+         ORDER BY sessions.starts_at DESC
+         LIMIT 100`,
+        [req.user.id]
+      );
+      return res.status(200).json(result.rows);
+    } catch (error) {
+      console.error("Personal session attendance query failed:", error.message);
+      return res.status(500).json({ message: "Could not load your attendance history." });
+    }
   }
 
   try {
