@@ -6,7 +6,6 @@ const ROLE_PERMISSIONS = Object.freeze({
     "dashboard:read",
     "rooms:read", "rooms:write",
     "profile:read:own", "profile:update:own",
-    "ui-sketch:read",
   ],
   administration: [
     "dashboard:read",
