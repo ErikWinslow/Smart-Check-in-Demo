@@ -1,7 +1,7 @@
-function getQrScanAction(status, checkedInAt, hasOpenBreak) {
-  if (status === "Not checked-in" && !checkedInAt) return "check_in";
-  if (!["Present", "Late"].includes(status) || !checkedInAt) return null;
-  return hasOpenBreak ? "break_end" : "break_start";
+function getQrScanAction(status, checkedInAt) {
+  // The live product supports one check-in per Student per session.
+  // Break & Return remains a future UI Sketch concept, not a QR action.
+  return status === "Not checked-in" && !checkedInAt ? "check_in" : null;
 }
 function calculateAttendanceTimes(checkedInAt, totalBreakSeconds, nowMs = Date.now(), sessionEndsAt = null) {
   if (checkedInAt === null || checkedInAt === undefined || checkedInAt === "") return { elapsedSeconds: 0, totalBreakSeconds: 0, presentSeconds: 0 };
