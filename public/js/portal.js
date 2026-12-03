@@ -1721,16 +1721,25 @@
       </form>`);
   }
 
-  function getFormValues(form) {
-    // Avoid passing non-form DOM nodes to the FormData(form) constructor.
-    if (!form || form.tagName !== "FORM" || !form.elements) {
-      throw new TypeError("The submitted element is not a valid HTML form.");
+  function resolveHtmlForm(candidate) {
+    if (candidate?.nodeType === 1 && candidate.localName === "form") return candidate;
+    if (candidate?.form?.nodeType === 1 && candidate.form.localName === "form") return candidate.form;
+    const closestForm = candidate?.closest?.("form[data-form]");
+    if (closestForm?.nodeType === 1 && closestForm.localName === "form") return closestForm;
+    return null;
+  }
+
+  function getFormValues(candidate) {
+    const form = resolveHtmlForm(candidate);
+    if (!form) {
+      throw new TypeError("Could not find the HTML form for this submission.");
     }
 
-    // Build entries from the form controls. This is more defensive than
-    // FormData(form) and works with the dynamically-rendered modal forms.
+    // Query descendants directly: named controls can shadow properties such as
+    // form.elements on dynamically generated HTMLFormElement instances.
     const data = new FormData();
-    for (const control of Array.from(form.elements)) {
+    const controls = form.querySelectorAll("input, select, textarea");
+    for (const control of controls) {
       if (!control.name || control.disabled) continue;
       const type = String(control.type || "").toLowerCase();
       if (["submit", "button", "reset", "image"].includes(type)) continue;
@@ -1739,7 +1748,7 @@
         for (const upload of Array.from(control.files || [])) data.append(control.name, upload);
         continue;
       }
-      if (control.tagName === "SELECT" && control.multiple) {
+      if (control.localName === "select" && control.multiple) {
         for (const option of Array.from(control.selectedOptions)) data.append(control.name, option.value);
         continue;
       }
@@ -2072,11 +2081,10 @@
   }
 
   async function handleFormSubmit(event) {
-    const target = event.target;
-    const form = target?.matches?.("form[data-form]")
-      ? target
-      : target?.closest?.("form[data-form]");
-    if (!form || form.tagName !== "FORM" || !form.dataset.form) return;
+    const form = event.composedPath?.()
+      .find((node) => node?.nodeType === 1 && node.localName === "form" && node.hasAttribute("data-form"))
+      || resolveHtmlForm(event.target);
+    if (!form || !form.dataset?.form) return;
     event.preventDefault();
 
     try {
