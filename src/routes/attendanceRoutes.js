@@ -1,8 +1,9 @@
 const express = require("express");
 const pool = require("../db/pool");
-const { requirePermission } = require("../middleware/auth");
+const { requirePermission, requireRoles } = require("../middleware/auth");
 const { createQrToken, verifyQrToken } = require("../utils/qrTokens");
 const { checkNetworkAccess } = require("../utils/networkAccess");
+const { hashRoomQrToken } = require("../utils/roomQrTokens");
 const { getQrScanAction, calculateAttendanceTimes, calculateAttendancePercentage } = require("../utils/attendanceBreaks");
 const { subscribeAttendance, publishAttendanceEvent } = require("../utils/attendanceEvents");
 
@@ -14,6 +15,7 @@ async function getSessionScope(sessionId) {
     `SELECT
        sessions.id::int AS id,
        sessions.group_id::int AS "groupId",
+       sessions.room_id::int AS "roomId",
        sessions.lecturer_id::int AS "lecturerId",
        sessions.title,
        sessions.starts_at AS "startsAt",
@@ -27,9 +29,12 @@ async function getSessionScope(sessionId) {
        sessions.finalized_at AS "finalizedAt",
        groups.program,
        groups.group_code AS "groupCode",
+       rooms.room_code AS "roomCode",
+       rooms.name AS "roomName",
        groups.lecturer_id::int AS "assignedLecturerId"
      FROM attendance_sessions AS sessions
      JOIN groups ON groups.id = sessions.group_id
+     LEFT JOIN rooms ON rooms.id = sessions.room_id
      WHERE sessions.id = $1`,
     [sessionId]
   );
@@ -247,6 +252,8 @@ router.get("/sessions", requirePermission(
          groups.id::int AS "groupId",
          groups.group_code AS "groupCode",
          groups.program,
+         rooms.room_code AS "roomCode",
+         rooms.name AS "roomName",
          lecturers.full_name AS "lecturerName",
          COUNT(records.id)::int AS "studentCount",
          COUNT(*) FILTER (WHERE records.status = 'Present')::int AS present,
@@ -275,7 +282,13 @@ router.get("/sessions", requirePermission(
 router.post("/sessions", requirePermission(
   "sessions:create:assigned"
 ), async (req, res) => {
-  const { groupId, title, startsAt, endsAt, qrRotationSeconds = 30 } = req.body || {};
+  const { groupId, title, startsAt, endsAt, roomToken, qrRotationSeconds = 30 } = req.body || {};
+  let roomTokenHash;
+  try {
+    roomTokenHash = hashRoomQrToken(roomToken);
+  } catch {
+    return res.status(400).json({ message: "Scan a valid permanent classroom QR code before creating a session." });
+  }
   const parsedGroupId = Number(groupId);
   const start = new Date(startsAt);
   const end = new Date(endsAt);
@@ -311,6 +324,22 @@ router.post("/sessions", requirePermission(
 
     const group = groupResult.rows[0];
 
+    const roomResult = await client.query(
+      `SELECT rooms.id, rooms.room_code AS "roomCode", rooms.name AS "roomName"
+       FROM room_qr_codes
+       JOIN rooms ON rooms.id = room_qr_codes.room_id
+       WHERE room_qr_codes.token_hash = $1
+         AND room_qr_codes.is_active = TRUE
+         AND rooms.status = 'Active'
+       FOR SHARE OF room_qr_codes, rooms`,
+      [roomTokenHash]
+    );
+    if (roomResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ message: "The scanned classroom QR is invalid, inactive or has been replaced." });
+    }
+    const room = roomResult.rows[0];
+
     if (req.user.role === "lecturer" &&
       Number(group.lecturer_id) !== Number(req.user.lecturerId)) {
       await client.query("ROLLBACK");
@@ -329,10 +358,11 @@ router.post("/sessions", requirePermission(
 
     const inserted = await client.query(
       `INSERT INTO attendance_sessions
-         (group_id, lecturer_id, title, starts_at, ends_at, status, qr_rotation_seconds, created_by)
-       VALUES ($1, $2, $3, $4, $5, 'Scheduled', $6, $7)
-       RETURNING id::int AS id, title, starts_at AS "startsAt", ends_at AS "endsAt", status`,
-      [parsedGroupId, group.lecturer_id, title.trim(), start.toISOString(), end.toISOString(), rotation, req.user.id]
+         (group_id, room_id, lecturer_id, title, starts_at, ends_at, status, qr_rotation_seconds, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, 'Scheduled', $7, $8)
+       RETURNING id::int AS id, group_id::int AS "groupId", room_id::int AS "roomId",
+                 title, starts_at AS "startsAt", ends_at AS "endsAt", status`,
+      [parsedGroupId, room.id, group.lecturer_id, title.trim(), start.toISOString(), end.toISOString(), rotation, req.user.id]
     );
 
     await client.query(
