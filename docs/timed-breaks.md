@@ -1,6 +1,6 @@
 # Proposed Feature / Future Concept: Break Notifications
 
-<badge>Proposed Feature / Future Concept</badge>
+**Status: Proposed Feature / Future Concept — UI Sketch only**
 
 This document describes a possible future UI Sketch concept only. It is not part of the current Smart Check-In implementation.
 
@@ -26,6 +26,6 @@ Existing historical attendance-break records and attendance calculations are ret
 
 ## Status
 
-<badge color="warning">Not implemented</badge>
+**Implementation status: Not implemented**
 
 Any future implementation requires a separate product decision and an explicit scope update. Until then, keep this concept in UI Sketch only.
