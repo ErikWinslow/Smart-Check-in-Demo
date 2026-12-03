@@ -300,27 +300,46 @@ router.post("/:id/qr", requirePermission("rooms:write"), async (req, res) => {
       return res.status(409).json({ message: "Activate the classroom before generating its QR code." });
     }
 
-    const { token, tokenHash } = createRoomQrToken();
-    await client.query(
-      "UPDATE room_qr_codes SET is_active = FALSE, revoked_at = NOW() WHERE room_id = $1 AND is_active = TRUE",
+    const { token, tokenHash } = createRoomQrToken(roomId);
+    const currentQrResult = await client.query(
+      `SELECT id, token_hash, created_at
+       FROM room_qr_codes
+       WHERE room_id = $1 AND is_active = TRUE
+       ORDER BY created_at DESC
+       LIMIT 1
+       FOR UPDATE`,
       [roomId]
     );
-    await client.query(
-      "INSERT INTO room_qr_codes (room_id, token_hash, created_by) VALUES ($1, $2, $3)",
-      [roomId, tokenHash, req.user.id]
-    );
+    const currentQr = currentQrResult.rows[0] || null;
+    const qrAlreadyStable = currentQr?.token_hash === tokenHash;
+
+    if (!qrAlreadyStable) {
+      await client.query(
+        "UPDATE room_qr_codes SET is_active = FALSE, revoked_at = NOW() WHERE room_id = $1 AND is_active = TRUE",
+        [roomId]
+      );
+      await client.query(
+        `INSERT INTO room_qr_codes (room_id, token_hash, created_by, is_active, revoked_at)
+         VALUES ($1, $2, $3, TRUE, NULL)
+         ON CONFLICT (token_hash) DO UPDATE
+           SET is_active = TRUE, revoked_at = NULL, created_by = EXCLUDED.created_by`,
+        [roomId, tokenHash, req.user.id]
+      );
+    }
     await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'room', $2, 'room.qr_generated', $3::jsonb, 'Admin generated or reissued the printable classroom QR code.')`,
-      [req.user.id, roomId, JSON.stringify({ roomCode: room.roomCode, qrReissued: true })]
+       VALUES ($1, 'room', $2, 'room.qr_generated', $3::jsonb, 'Admin generated or retrieved the permanent classroom QR code.')`,
+      [req.user.id, roomId, JSON.stringify({ roomCode: room.roomCode, qrReissued: !qrAlreadyStable, stableToken: true })]
     );
     await client.query("COMMIT");
 
     res.set("Cache-Control", "no-store, private");
     res.status(201).json({
-      message: "Classroom QR code generated. Print and place it in the matching room.",
+      message: qrAlreadyStable
+        ? "The existing permanent classroom QR is ready to download or print again."
+        : "Permanent classroom QR generated. Print and place it in the matching room.",
       room,
-      qr: { token, generatedAt: new Date().toISOString() },
+      qr: { token, generatedAt: currentQr?.created_at || new Date().toISOString() },
     });
   } catch (error) {
     await client.query("ROLLBACK");
