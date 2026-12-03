@@ -3,7 +3,6 @@ const { normalizeTheme } = require("../utils/themePreference");
 
 const ROLE_PERMISSIONS = Object.freeze({
   admin: [
-    "session-checkin:create:own",
     "dashboard:read",
     "rooms:read", "rooms:write",
     "students:read", "students:write",
@@ -12,8 +11,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "lecturers:read", "lecturers:write",
     "users:manage",
     "sessions:read:all", "sessions:write:all",
-    "attendance:read:all", "attendance:write:all",
-    "room-checkin:create:own", "attendance:read:own",
+    "attendance:read:all", "attendance:write:all", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   administration: [
