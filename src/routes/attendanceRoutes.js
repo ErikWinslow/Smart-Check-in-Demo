@@ -449,7 +449,7 @@ router.post("/sessions/:id/start", requirePermission(
     await client.query(
       `INSERT INTO audit_events
          (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'attendance_session', $2, 'session.started', $3::jsonb, 'Lecturer or Staff started the QR check-in session.')`,
+       VALUES ($1, 'attendance_session', $2, 'session.started', $3::jsonb, 'Admin started the QR check-in session.')`,
       [req.user.id, sessionId, JSON.stringify(updated.rows[0])]
     );
     await client.query("COMMIT");
