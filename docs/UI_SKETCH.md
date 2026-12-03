@@ -9,10 +9,12 @@ The current live check-in and administration boundary is:
 - Admin has CRUD access to the existing administrative records: classrooms, Students, Groups, Courses and Lecturers.
 - Admin manages Admin / Administration / Staff team accounts, provisions Student / Lecturer login accounts, and creates and controls attendance sessions.
 - Admin generates and reissues permanent room QR tokens and prints the posters.
-- Administration has read-only attendance and punctuality oversight, and can also scan a room QR for personal attendance.
-- Staff, Lecturer, Mentor, Intern and Student can scan a room QR and view only their own attendance.
+- Administration has read-only attendance and punctuality oversight, and can scan both room and live-session QR codes for personal attendance.
+- Staff, Lecturer, Mentor, Intern and Student can scan both room and live-session QR codes and view only their own attendance.
 - Staff cannot manage groups, participants, sessions or QR codes.
-- The permanent room QR is still separate from the rotating session QR. The all-role session QR check-in flow is a future implementation phase; session management remains Admin-only.
+- Admin creates a session, starts it and displays its rotating QR. All seven roles can scan that QR; the scan records attendance in the already-live session.
+- Student QR scans update the Student roster and retain break tracking. Other roles receive their own check-in record in `attendance_session_checkins`.
+- The permanent room QR remains a separate daily check-in flow.
 
 Admin is the only role with server-side write permissions for administrative entities and session controls. Administration remains a read-only oversight role.
 
