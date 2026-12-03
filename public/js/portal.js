@@ -1175,28 +1175,28 @@
       '</tr>';
     });
 
-    return \`\${heading("Attendance History", "A sample view of classroom visits across all Academy roles.")}
+    return `${heading("Attendance History", "A sample view of classroom visits across all Academy roles.")}
       <section class="card demo-attendance-banner">
         <div><strong>DEMO DATA · FICTIONAL RECORDS</strong><p>These example names and check-in times are created for preview purposes only. They are not real people, live attendance, or database records.</p></div>
         <span class="badge warning">MOCK ONLY</span>
       </section>
       <div class="grid stats-grid">
-        \${statCard("Visits recorded", records.length, "clipboard", "Sample records")}
-        \${statCard("Unique people", uniquePeople, "users", "Across five roles")}
-        \${statCard("On time", presentCount, "check", "Arrived by 09:00", "success")}
-        \${statCard("Late arrivals", lateCount, "clock", "After expected time", "warning")}
+        ${statCard("Visits recorded", records.length, "clipboard", "Sample records")}
+        ${statCard("Unique people", uniquePeople, "users", "Across five roles")}
+        ${statCard("On time", presentCount, "check", "Arrived by 09:00", "success")}
+        ${statCard("Late arrivals", lateCount, "clock", "After expected time", "warning")}
       </div>
       <div class="demo-attendance-toolbar">
-        <div class="search-wrap">\${icon("search", 16)}<input class="field" id="demo-attendance-search" type="search" placeholder="Search name, email or classroom..." autocomplete="off" /></div>
+        <div class="search-wrap">${icon("search", 16)}<input class="field" id="demo-attendance-search" type="search" placeholder="Search name, email or classroom..." autocomplete="off" /></div>
         <select class="select" id="demo-attendance-role-filter" aria-label="Filter by role">
           <option value="all">All roles</option><option value="student">Students</option><option value="lecturer">Lecturers</option><option value="mentor">Mentors</option><option value="intern">Interns</option><option value="staff">Staff</option>
         </select>
         <select class="select" id="demo-attendance-status-filter" aria-label="Filter by attendance status">
           <option value="all">All statuses</option><option value="present">Present</option><option value="late">Late</option>
         </select>
-        <div class="demo-attendance-count"><strong>\${records.length}</strong> records · <span data-demo-visible-count>\${records.length} shown</span></div>
+        <div class="demo-attendance-count"><strong>${records.length}</strong> records · <span data-demo-visible-count>${records.length} shown</span></div>
       </div>
-      \${table(["DATE", "PERSON", "ROLE", "CLASSROOM", "EXPECTED", "CHECK-IN", "STATUS", "LATE BY"], rows, "No sample attendance records.")}\`;
+      ${table(["DATE", "PERSON", "ROLE", "CLASSROOM", "EXPECTED", "CHECK-IN", "STATUS", "LATE BY"], rows, "No sample attendance records.")}`;
   }
 
   function filterDemoAttendance() {
@@ -1215,7 +1215,7 @@
     });
 
     const counter = document.querySelector("[data-demo-visible-count]");
-    if (counter) counter.textContent = \`\${visible} shown\`;
+    if (counter) counter.textContent = `${visible} shown`;
   }
 
   function renderPage() {
