@@ -475,9 +475,9 @@ router.post("/check-in", requirePermission("session-checkin:create:own"), async 
     if (req.user.role !== "student") {
       const sessionResult = await client.query(
         "SELECT sessions.id::int AS id, sessions.title, sessions.status, " +
-        "sessions.starts_at AS \\"startsAt\\", sessions.ends_at AS \\"endsAt\\", " +
-        "sessions.qr_rotation_seconds AS \\"qrRotationSeconds\\", " +
-        "groups.group_code AS \\"groupCode\\", app_users.role, app_users.full_name AS \\"fullName\\", app_users.email " +
+        "sessions.starts_at AS \"startsAt\", sessions.ends_at AS \"endsAt\", " +
+        "sessions.qr_rotation_seconds AS \"qrRotationSeconds\", " +
+        "groups.group_code AS \"groupCode\", app_users.role, app_users.full_name AS \"fullName\", app_users.email " +
         "FROM attendance_sessions AS sessions " +
         "JOIN groups ON groups.id = sessions.group_id " +
         "JOIN app_users ON app_users.id = $2 AND app_users.role = $3 AND app_users.status = 'Active' " +
@@ -509,15 +509,15 @@ router.post("/check-in", requirePermission("session-checkin:create:own"), async 
         "FROM app_users CROSS JOIN attendance_sessions AS sessions " +
         "WHERE sessions.id = $1 AND app_users.id = $2 AND app_users.role = $3 AND app_users.status = 'Active' " +
         "ON CONFLICT (session_id, user_id) DO NOTHING " +
-        "RETURNING id::int AS id, participant_role AS role, participant_name AS \\"fullName\\", " +
-        "participant_email AS email, status, checked_in_at AS \\"checkedInAt\\", source",
+        "RETURNING id::int AS id, participant_role AS role, participant_name AS \"fullName\", " +
+        "participant_email AS email, status, checked_in_at AS \"checkedInAt\", source",
         [session.id, req.user.id, req.user.role]
       );
 
       if (inserted.rowCount === 0) {
         const existing = await client.query(
-          "SELECT id::int AS id, participant_role AS role, participant_name AS \\"fullName\\", " +
-          "participant_email AS email, status, checked_in_at AS \\"checkedInAt\\", source " +
+          "SELECT id::int AS id, participant_role AS role, participant_name AS \"fullName\", " +
+          "participant_email AS email, status, checked_in_at AS \"checkedInAt\", source " +
           "FROM attendance_session_checkins WHERE session_id = $1 AND user_id = $2",
           [session.id, req.user.id]
         );
