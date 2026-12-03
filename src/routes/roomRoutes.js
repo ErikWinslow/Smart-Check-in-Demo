@@ -329,7 +329,7 @@ router.post("/:id/qr", requirePermission("rooms:write"), async (req, res) => {
     await client.query(
       `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
        VALUES ($1, 'room', $2, 'room.qr_generated', $3::jsonb, 'Admin generated or retrieved the permanent classroom QR code.')`,
-      [req.user.id, roomId, JSON.stringify({ roomCode: room.roomCode, qrReissued: !qrAlreadyStable, stableToken: true })]
+      [req.user.id, roomId, JSON.stringify({ roomCode: room.roomCode, qrReissued: Boolean(currentQr && !qrAlreadyStable), stableToken: true })]
     );
     await client.query("COMMIT");
 
@@ -337,7 +337,9 @@ router.post("/:id/qr", requirePermission("rooms:write"), async (req, res) => {
     res.status(201).json({
       message: qrAlreadyStable
         ? "The existing permanent classroom QR is ready to download or print again."
-        : "Permanent classroom QR generated. Print and place it in the matching room.",
+        : currentQr
+          ? "A legacy classroom QR was replaced once. Print this permanent QR and replace the old poster."
+          : "Permanent classroom QR generated. Print and place it in the matching room.",
       room,
       qr: { token, generatedAt: qrAlreadyStable ? currentQr.created_at : new Date().toISOString() },
     });
