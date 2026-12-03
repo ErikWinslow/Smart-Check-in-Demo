@@ -897,8 +897,8 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   .modal-backdrop, .modal-backdrop.open { visibility: visible !important; position: static !important; display: block !important; background: transparent !important; }
   .room-qr-print, .room-qr-print * { visibility: visible !important; }
   .room-qr-print {
-    display: grid !important; position: absolute !important; inset: 0 auto auto 0 !important;
-    width: 100% !important; max-width: none !important; min-height: 100vh;
+    display: grid !important; position: fixed !important; inset: 0 !important;
+    width: 100vw !important; max-width: none !important; min-height: 100vh;
     margin: 0 !important; padding: 30mm 15mm !important; border: 0 !important;
     border-radius: 0 !important; box-shadow: none !important;
   }
