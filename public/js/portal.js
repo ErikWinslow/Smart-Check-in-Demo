@@ -23,6 +23,7 @@
     currentReport: null,
     currentQr: null,
     currentRoomQr: null,
+    refreshRoomsAfterQrModal: false,
     qrPollTimer: null,
     qrRosterTimer: null,
     qrEventsSource: null,
@@ -1081,16 +1082,24 @@
 
   function renderRooms() {
     const rooms = state.cache.rooms || [];
-    const rows = rooms.map((room) => `<tr>
+    const rows = rooms.map((room) => `<tr data-status="${escapeHtml(room.status)}">
       <td><strong>${escapeHtml(room.name)}</strong><small class="cell-subtitle">${escapeHtml(room.roomCode)}</small></td>
       <td>${escapeHtml(room.location || "—")}</td>
       <td>${escapeHtml(room.expectedStartTime)}</td>
-      <td>${statusBadge(room.qrActive ? "Active" : "Not checked-in")}</td>
-      <td><button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}">${room.qrActive ? "Replace / print QR" : "Generate / print QR"}</button></td>
+      <td>${statusBadge(room.status)}</td>
+      <td>${statusBadge(room.qrActive ? "QR active" : "Not generated")}</td>
+      <td>
+        <div class="actions">
+          <button class="icon-btn table-action" data-action="edit-room" data-id="${room.id}" title="Edit classroom" aria-label="Edit classroom">${icon("edit", 15)}</button>
+          <button class="icon-btn table-action danger-action" data-action="delete-room" data-id="${room.id}" title="Delete classroom" aria-label="Delete classroom">${icon("trash", 15)}</button>
+          <button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}" ${room.status !== "Active" ? "disabled" : ""}>${room.qrActive ? "Replace / print QR" : "Generate / print QR"}</button>
+        </div>
+      </td>
     </tr>`);
-    return `${heading("Classroom QR codes", "Each active room has one permanent printable QR. Reissuing a code invalidates the previous poster.", `<button class="btn btn-primary" data-action="create-room">${icon("plus", 15)} Add classroom</button>`)}
-      <section class="card room-qr-notice"><strong>Admin responsibility</strong><p class="muted small">Create a room, generate its QR code, print the poster and place it in the matching classroom. Users scan the code from their own accounts.</p></section>
-      ${table(["CLASSROOM", "LOCATION", "EXPECTED ARRIVAL", "QR STATUS", "ACTION"], rows, "No classrooms yet. Add the first classroom to generate its QR code.")}`;
+    return `${heading("Classroom management", "Create, review, edit and remove classrooms. QR codes can be issued separately for active rooms.", `<button class="btn btn-primary" data-action="create-room">${icon("plus", 15)} Add classroom</button>`)}
+      <section class="card room-qr-notice"><strong>Admin responsibility</strong><p class="muted small">This CRUD manages classroom records only. It does not manage Student, Intern, Lecturer or Mentor accounts. Rooms with attendance history cannot be permanently deleted; set them to Inactive instead.</p></section>
+      ${managementToolbar(rooms, "Search classrooms...")}
+      ${table(["CLASSROOM", "LOCATION", "EXPECTED ARRIVAL", "ROOM STATUS", "QR STATUS", "ACTIONS"], rows, "No classrooms yet. Add the first classroom to generate its QR code.")}`;
   }
 
   function renderRoleSummary(items) {
@@ -1347,6 +1356,10 @@
   function closeModal() {
     modal.classList.remove("open");
     modal.innerHTML = "";
+    if (state.refreshRoomsAfterQrModal) {
+      state.refreshRoomsAfterQrModal = false;
+      void navigate(state.page);
+    }
   }
 
   const field = (label, name, value = "", type = "text", attrs = "") => `
@@ -1506,17 +1519,41 @@
     }
   }
 
-  function openRoomForm() {
+  function openRoomForm(id = null) {
+    const room = id
+      ? (state.cache.rooms || []).find((item) => Number(item.id) === Number(id))
+      : null;
+    if (id && !room) {
+      toast("Classroom was not found. Refresh the list and try again.", true);
+      return;
+    }
+
+    const editing = Boolean(room);
     showModal(`
-      <form class="modal" data-form="room">
-        <div class="modal-head"><div><div class="eyebrow">CLASSROOM SETUP</div><h2 class="h2">Add classroom</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
-        ${field("Room code", "roomCode", "", "text", 'required maxlength="20" placeholder="ROOM-101"')}
-        ${field("Classroom name", "name", "", "text", 'required maxlength="120" placeholder="Room 101"')}
-        ${field("Building / location", "location", "", "text", 'maxlength="160" placeholder="Main building, first floor"')}
-        ${field("Expected daily arrival time", "expectedStartTime", "09:00", "time", "required")}
-        <p class="muted tiny">The time is used to calculate whether a check-in is Present or Late. Default: 09:00 Academy time.</p>
-        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create classroom</button></div>
+      <form class="modal" data-form="room" ${editing ? `data-id="${room.id}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">CLASSROOM SETUP</div><h2 class="h2">${editing ? "Edit classroom" : "Add classroom"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${field("Room code", "roomCode", room?.roomCode || "", "text", 'required maxlength="20" placeholder="ROOM-101"')}
+        ${field("Classroom name", "name", room?.name || "", "text", 'required maxlength="120" placeholder="Room 101"')}
+        ${field("Building / location", "location", room?.location || "", "text", 'maxlength="160" placeholder="Main building, first floor"')}
+        ${field("Expected daily arrival time", "expectedStartTime", room?.expectedStartTime || "09:00", "time", "required")}
+        ${editing ? selectField("Room status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], room.status) : ""}
+        <p class="muted tiny">The expected time determines whether check-ins are marked Present or Late. Inactive rooms cannot receive new QR codes or check-ins.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save changes" : "Create classroom"}</button></div>
       </form>`);
+  }
+
+  async function removeRoom(id) {
+    const room = (state.cache.rooms || []).find((item) => Number(item.id) === Number(id));
+    const name = room?.name || "this classroom";
+    if (!window.confirm(`Delete ${name}? Rooms with attendance history cannot be deleted.`)) return;
+
+    try {
+      await api(`/api/rooms/${id}`, { method: "DELETE" });
+      await navigate(state.page === "overview" ? "overview" : "rooms");
+      toast("Classroom deleted.");
+    } catch (error) {
+      toast(error.message, true);
+    }
   }
 
   async function openRoomQr(id) {
@@ -1548,10 +1585,9 @@
       } else if (target) {
         target.textContent = "QR generator could not load. Check your internet connection and try again.";
       }
-      await loadPageData(state.page);
-      renderShell(renderPage());
-      // Re-open the print dialog content after the room list has refreshed.
-      if (document.getElementById("room-qr-code")) return;
+      const roomsData = await api("/api/rooms");
+      state.cache.rooms = roomsData.rooms || [];
+      state.refreshRoomsAfterQrModal = true;
     } catch (error) {
       toast(error.message, true);
     }
@@ -1625,10 +1661,14 @@
 
       if (form.dataset.form === "room") {
         const data = Object.fromEntries(new FormData(form).entries());
-        await api("/api/rooms", { method: "POST", body: JSON.stringify(data) });
+        const roomId = form.dataset.id;
+        await api(roomId ? `/api/rooms/${roomId}` : "/api/rooms", {
+          method: roomId ? "PATCH" : "POST",
+          body: JSON.stringify(data),
+        });
         closeModal();
         await navigate(state.page === "overview" ? "overview" : "rooms");
-        toast("Classroom created. Generate its QR code and print the poster.");
+        toast(roomId ? "Classroom updated." : "Classroom created. Generate its QR code and print the poster.");
         return;
       }
 
@@ -1803,6 +1843,8 @@
     if (action === "set-theme") await saveThemePreference(actionButton.dataset.theme);
     if (action === "create") openEntityForm(kind);
     if (action === "create-room") openRoomForm();
+    if (action === "edit-room") openRoomForm(id);
+    if (action === "delete-room") await removeRoom(id);
     if (action === "generate-room-qr") await openRoomQr(id);
     if (action === "print-room-qr") printRoomQr();
     if (action === "edit") openEntityForm(kind, id);
