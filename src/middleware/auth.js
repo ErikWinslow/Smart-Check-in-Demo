@@ -2,34 +2,48 @@ const pool = require("../db/pool");
 const { normalizeTheme } = require("../utils/themePreference");
 
 const ROLE_PERMISSIONS = Object.freeze({
-  staff: [
+  admin: [
     "dashboard:read",
-    "students:read", "students:write",
-    "lecturers:read", "lecturers:write",
-    "groups:read", "groups:write",
-    "courses:read", "courses:write",
-    "sessions:read:all", "sessions:write:all",
-    "attendance:read:all", "attendance:write:all",
-    "reports:read:all", "analytics:read", "audit:read",
-    "users:manage",
+    "rooms:read", "rooms:write",
     "profile:read:own", "profile:update:own",
+    "ui-sketch:read",
+  ],
+  administration: [
+    "dashboard:read",
+    "performance:read:all", "attendance:read:all",
+    "room-checkin:create:own", "attendance:read:own",
+    "profile:read:own", "profile:update:own",
+    "ui-sketch:read",
+  ],
+  staff: [
+    "dashboard:read:own",
+    "room-checkin:create:own", "attendance:read:own",
+    "profile:read:own", "profile:update:own",
+    "ui-sketch:read",
   ],
   lecturer: [
-    "dashboard:read",
-    "groups:read:assigned", "courses:read:assigned",
-    "students:read:assigned",
-    "sessions:read:assigned", "sessions:write:assigned",
-    "attendance:read:assigned", "attendance:write:assigned",
-    "reports:read:assigned",
-    "lecturers:read:own",
+    "dashboard:read:own",
+    "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
+    "ui-sketch:read",
+  ],
+  mentor: [
+    "dashboard:read:own",
+    "room-checkin:create:own", "attendance:read:own",
+    "profile:read:own", "profile:update:own",
+    "ui-sketch:read",
+  ],
+  intern: [
+    "dashboard:read:own",
+    "room-checkin:create:own", "attendance:read:own",
+    "profile:read:own", "profile:update:own",
+    "ui-sketch:read",
   ],
   student: [
     "dashboard:read:own",
-    "courses:read:assigned",
-    "attendance:read:own",
-    "checkin:create:own",
+    "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
+    "ui-sketch:read",
   ],
 });
 
@@ -67,7 +81,7 @@ async function requireAuth(req, res, next) {
        WHERE app_users.id = $1
          AND app_users.status = 'Active'
          AND (
-           app_users.role = 'staff' OR
+           app_users.role IN ('admin', 'administration', 'staff', 'mentor', 'intern') OR
            (app_users.role = 'student' AND students.status = 'Active') OR
            (app_users.role = 'lecturer' AND lecturer_profile.status = 'Active')
          )`,
