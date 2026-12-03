@@ -17,23 +17,22 @@ function responseMock() {
   };
 }
 
-test("Admin has narrow base permissions; separate Admin-only APIs control team and attendance records", () => {
-  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:read"));
-  assert.ok(ROLE_PERMISSIONS.admin.includes("rooms:write"));
-  assert.ok(ROLE_PERMISSIONS.admin.includes("sessions:read:all"));
-  assert.ok(ROLE_PERMISSIONS.admin.includes("sessions:manage:all"));
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("sessions:create:assigned"));
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+test("Admin can manage classrooms, academic records and existing sessions but cannot create sessions", () => {
   for (const permission of [
-    "students:write",
-    "lecturers:write",
-    "interns:write",
-    "mentors:write",
-    "users:manage",
+    "rooms:read", "rooms:write",
+    "groups:read", "groups:write",
+    "students:read", "students:write",
+    "lecturers:read", "lecturers:write",
+    "courses:read", "courses:write",
+    "attendance:read:all", "attendance:write:all",
+    "sessions:read:all", "sessions:manage:all",
   ]) {
-    assert.ok(!ROLE_PERMISSIONS.admin.includes(permission), `Admin must not receive ${permission}`);
+    assert.ok(ROLE_PERMISSIONS.admin.includes(permission), `Admin must receive ${permission}`);
   }
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("sessions:create:assigned"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("room-checkin:create:own"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("performance:read:all"));
+  assert.ok(!ROLE_PERMISSIONS.admin.includes("users:manage"));
 });
 
 test("Only Admin can write classroom records", () => {
@@ -134,8 +133,9 @@ test("No role receives a permission for the removed UI Sketch page", () => {
   }
 });
 
-test("Admin attendance management is gated by the Admin role, not a broad permission", () => {
-  assert.ok(!ROLE_PERMISSIONS.admin.includes("attendance:read:all"));
+test("Admin can manage all session attendance while Administration remains read-only", () => {
+  assert.ok(ROLE_PERMISSIONS.admin.includes("attendance:read:all"));
+  assert.ok(ROLE_PERMISSIONS.admin.includes("attendance:write:all"));
   assert.ok(!ROLE_PERMISSIONS.administration.includes("attendance:write:all"));
 });
 
