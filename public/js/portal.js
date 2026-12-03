@@ -21,14 +21,11 @@
     cache: {},
     currentSession: null,
     currentReport: null,
-    currentQr: null,
     currentRoomQr: null,
     sessionQrScanMode: false,
     refreshRoomsAfterQrModal: false,
-    qrPollTimer: null,
     qrRosterTimer: null,
     qrEventsSource: null,
-    qrCountdownTimer: null,
     scannerStream: null,
     scanFrameId: null,
     scanLastAt: 0,
@@ -593,54 +590,13 @@
       </div>`;
   }
 
-  function drawQrCode() {
-    const target = document.getElementById("session-qr-code");
-    if (!target || !state.currentQr?.token) return;
-    target.replaceChildren();
-    if (typeof window.QRCode !== "function") {
-      target.innerHTML = '<p class="qr-library-error">QR renderer did not load. Check your internet connection and reload.</p>';
-      return;
-    }
-    new window.QRCode(target, {
-      text: state.currentQr.token, width: 260, height: 260,
-      colorDark: "#09090d", colorLight: "#ffffff",
-      correctLevel: window.QRCode.CorrectLevel.H,
-    });
-  }
-
-  function updateQrCountdown() {
-    const label = document.getElementById("qr-countdown");
-    if (!label || !state.currentQr?.expiresAt) return;
-    const remaining = Math.max(0, Math.ceil((new Date(state.currentQr.expiresAt).getTime() - Date.now()) / 1000));
-    label.textContent = remaining > 0 ? `New code in ${remaining}s` : "Refreshing code…";
-  }
-
   function stopQrMonitoring() {
-    clearInterval(state.qrPollTimer);
     clearInterval(state.qrRosterTimer);
-    clearInterval(state.qrCountdownTimer);
     if (state.qrEventsSource) {
       state.qrEventsSource.close();
       state.qrEventsSource = null;
     }
-    state.qrPollTimer = state.qrRosterTimer = state.qrCountdownTimer = null;
-  }
-
-  async function refreshQrToken() {
-    const session = state.currentSession?.session;
-    if (!session || state.page !== "qr-session") return;
-    try {
-      const next = await api(`/api/attendance/sessions/${session.id}/qr`);
-      if (next.token !== state.currentQr?.token) {
-        state.currentQr = next;
-        drawQrCode();
-      }
-      updateQrCountdown();
-    } catch (error) {
-      stopQrMonitoring();
-      toast(error.message, true);
-      await navigate("sessions");
-    }
+    state.qrRosterTimer = null;
   }
 
   async function refreshQrRoster() {
@@ -650,8 +606,6 @@
       state.currentSession = await api(`/api/attendance/sessions/${session.id}/records`);
       if (state.page === "qr-session") {
         renderShell(renderQrSession());
-        drawQrCode();
-        updateQrCountdown();
       }
     } catch (error) {
       toast(error.message, true);
@@ -710,7 +664,6 @@
     stopCamera();
     try {
       const roster = await api(`/api/attendance/sessions/${id}/records`);
-      state.currentQr = null;
       state.currentSession = roster;
       state.page = "qr-session";
       renderShell(renderQrSession());
@@ -1627,7 +1580,6 @@
     } finally {
       state.loading = false;
       renderShell(renderPage());
-      if (page === "qr-session") drawQrCode();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
@@ -2487,7 +2439,6 @@
     stopCamera();
     state.user = null;
     state.cache = {};
-    state.currentQr = null;
     state.currentRoomQr = null;
     state.checkinResult = null;
     state.page = "overview";
