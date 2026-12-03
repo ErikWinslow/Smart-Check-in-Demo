@@ -48,6 +48,12 @@ function ask(prompt, hidden = false) {
 
 async function main() {
   try {
+    const allowedRoles = ["admin", "administration", "staff", "mentor", "intern"];
+    const role = String(process.argv[2] || "staff").trim().toLowerCase();
+    if (!allowedRoles.includes(role)) {
+      throw new Error(`Role must be one of: ${allowedRoles.join(", ")}.`);
+    }
+
     const fullName = (await ask("Staff full name: ")).trim();
     const email = (await ask("Staff email: ")).trim().toLowerCase();
     const password = await ask("Password (min. 12 characters): ", true);
@@ -59,12 +65,12 @@ async function main() {
     const passwordHash = await bcrypt.hash(password, 12);
     const result = await pool.query(
       `INSERT INTO app_users (email, password_hash, role, full_name)
-       VALUES ($1, $2, 'staff', $3)
+       VALUES ($1, $2, $3, $4)
        RETURNING id::int AS id, email, role, full_name AS "fullName"`,
-      [email, passwordHash, fullName]
+      [email, passwordHash, role, fullName]
     );
 
-    console.log("Staff account created:", result.rows[0]);
+    console.log(`${role} account created:`, result.rows[0]);
   } catch (error) {
     if (error.code === "23505") {
       console.error("An account with this email already exists.");
