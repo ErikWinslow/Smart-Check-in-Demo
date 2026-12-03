@@ -1233,6 +1233,7 @@
     if (mode === "demo") return renderDemoAttendanceHistory();
 
     const records = state.cache.attendanceRecords || [];
+    const liveError = state.cache.attendanceLoadError || "";
     const presentCount = records.filter((record) => record.status === "Present").length;
     const lateCount = records.filter((record) => record.status === "Late").length;
     const uniquePeople = new Set(records.map((record) => record.userId)).size;
@@ -1254,6 +1255,7 @@
 
     return `${heading("Attendance History", "Real PostgreSQL check-ins. Use this view to correct actual attendance records.", `<button class="btn btn-primary" data-action="create-attendance">${icon("plus", 15)} Add attendance</button>`)}
       ${attendanceModeSwitch(mode)}
+      ${liveError ? "<section class=\"card demo-attendance-banner\"><div><strong>LIVE RECORDS COULD NOT BE LOADED</strong><p>" + escapeHtml(liveError) + " You can still use Demo Records. Check the database connection and server logs before editing live attendance.</p></div><span class=\"badge warning\">DATABASE</span></section>" : ""}
       <section class="card demo-attendance-banner">
         <div><strong>LIVE ATTENDANCE RECORDS</strong><p>These entries are stored in PostgreSQL. Manual changes require a reason and are recorded in the immutable Audit Log.</p></div>
         <span class="badge success">REAL DATA</span>
@@ -1427,16 +1429,37 @@
       state.cache.teamAccounts = data.accounts || [];
     }
     if (page === "attendance-history") {
-      const [history, options] = await Promise.all([
-        api("/api/admin/attendance"),
-        api("/api/admin/attendance/options"),
-      ]);
-      state.cache.attendanceRecords = history.records || [];
-      state.cache.attendanceOptions = options;
+      // Prepare fictional records before any database request so Demo mode always works.
       if (!state.cache.demoAttendanceRecords) {
         state.cache.demoAttendanceRecords = readDemoAttendance();
       }
-      if (!state.cache.attendanceMode) state.cache.attendanceMode = "live";
+      if (!state.cache.attendanceMode) state.cache.attendanceMode = "demo";
+
+      state.cache.attendanceRecords = state.cache.attendanceRecords || [];
+      state.cache.attendanceOptions = state.cache.attendanceOptions || { people: [], rooms: [] };
+
+      // A failed live endpoint must not block the Attendance page or Demo Records.
+      const [historyResult, optionsResult] = await Promise.allSettled([
+        api("/api/admin/attendance"),
+        api("/api/admin/attendance/options"),
+      ]);
+      const liveErrors = [];
+
+      if (historyResult.status === "fulfilled") {
+        state.cache.attendanceRecords = historyResult.value.records || [];
+      } else {
+        state.cache.attendanceRecords = [];
+        liveErrors.push(historyResult.reason?.message || "Could not load live attendance records.");
+      }
+
+      if (optionsResult.status === "fulfilled") {
+        state.cache.attendanceOptions = optionsResult.value || { people: [], rooms: [] };
+      } else {
+        state.cache.attendanceOptions = { people: [], rooms: [] };
+        liveErrors.push(optionsResult.reason?.message || "Could not load attendance form options.");
+      }
+
+      state.cache.attendanceLoadError = liveErrors.join(" ");
     }
     if (page === "performance") {
       state.cache.performance = await api("/api/performance/overview");
