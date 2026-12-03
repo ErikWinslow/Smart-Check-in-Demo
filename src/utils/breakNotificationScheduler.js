@@ -43,4 +43,41 @@ async function processDueBreakNotifications() {
   );
   return { remindersCreated: reminderResult.rowCount, returnDueCreated: dueResult.rowCount };
 }
-module.exports = { processDueBreakNotifications };
+let schedulerTimer = null;
+let schedulerRunning = false;
+
+function startBreakNotificationScheduler(intervalInput = process.env.BREAK_NOTIFICATION_INTERVAL_MS) {
+  if (schedulerTimer) return schedulerTimer;
+
+  const parsedInterval = Number(intervalInput);
+  const intervalMs = Number.isFinite(parsedInterval) && parsedInterval >= 5000
+    ? Math.floor(parsedInterval)
+    : 15000;
+
+  async function runCycle() {
+    if (schedulerRunning) return;
+    schedulerRunning = true;
+    try {
+      const result = await processDueBreakNotifications();
+      const created = result.remindersCreated + result.returnDueCreated;
+      if (created > 0) {
+        console.log(
+          `Break notifications created: ${result.remindersCreated} reminder(s), ${result.returnDueCreated} return-due notice(s).`
+        );
+      }
+    } catch (error) {
+      console.error("Break notification scheduler failed:", error.message);
+    } finally {
+      schedulerRunning = false;
+    }
+  }
+
+  // Run once at startup so existing due reminders are not delayed by a full interval.
+  void runCycle();
+  schedulerTimer = setInterval(runCycle, intervalMs);
+  schedulerTimer.unref?.();
+  console.log(`Break notification scheduler started (every ${intervalMs} ms).`);
+  return schedulerTimer;
+}
+
+module.exports = { processDueBreakNotifications, startBreakNotificationScheduler };
