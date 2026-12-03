@@ -1208,11 +1208,11 @@
       // Fall back to the original sample records when browser storage is unavailable.
     }
     const seed = demoAttendanceSeed();
-    saveDemoAttendance(seed);
+    persistDemoAttendance(seed);
     return seed;
   }
 
-  function saveDemoAttendance(records) {
+  function persistDemoAttendance(records) {
     state.cache.demoAttendanceRecords = records;
     try {
       window.localStorage.setItem(DEMO_ATTENDANCE_STORAGE_KEY, JSON.stringify(records));
@@ -1742,7 +1742,7 @@
     return Object.fromEntries(new FormData(form).entries());
   }
 
-  function saveDemoAttendance(form) {
+  function saveDemoAttendanceForm(form) {
     const data = getFormValues(form);
     const records = [...(state.cache.demoAttendanceRecords || [])];
     const person = [...new Map(demoAttendanceSeed().map((item) => [item.email, {
@@ -1795,7 +1795,7 @@
     if (index >= 0) records[index] = updated;
     else records.unshift(updated);
 
-    saveDemoAttendance(records);
+    persistDemoAttendance(records);
     closeModal();
     renderShell(renderPage());
     toast(index >= 0 ? "Demo visit updated." : "Demo visit added.");
@@ -1804,7 +1804,7 @@
 
   function resetDemoAttendance() {
     if (!window.confirm("Restore the original 20 fictional attendance examples? Your current browser-only demo edits will be replaced.")) return;
-    saveDemoAttendance(demoAttendanceSeed());
+    persistDemoAttendance(demoAttendanceSeed());
     renderShell(renderPage());
     toast("The original fictional demo records have been restored.");
   }
@@ -1817,7 +1817,7 @@
       return;
     }
     if (!window.confirm(`Delete the fictional visit for ${record.name}?`)) return;
-    saveDemoAttendance(records.filter((item) => String(item.id) !== String(id)));
+    persistDemoAttendance(records.filter((item) => String(item.id) !== String(id)));
     renderShell(renderPage());
     toast("Demo visit deleted. Live attendance was not changed.");
   }
@@ -2099,7 +2099,7 @@
       }
 
       if (form.dataset.form === "demo-attendance") {
-        saveDemoAttendance(form);
+        saveDemoAttendanceForm(form);
         return;
       }
 
