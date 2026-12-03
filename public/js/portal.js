@@ -1819,6 +1819,30 @@
         return;
       }
 
+      if (form.dataset.form === "attendance-record") {
+        const data = Object.fromEntries(new FormData(form).entries());
+        const recordId = form.dataset.id;
+        data.roomId = Number(data.roomId);
+        if (!recordId) data.userId = Number(data.userId);
+        const localDateTime = data.checkedInAt;
+        const parsedDateTime = new Date(localDateTime);
+        if (!localDateTime || Number.isNaN(parsedDateTime.getTime())) {
+          toast("Choose a valid attendance date and time.", true);
+          return;
+        }
+        data.checkedInAt = parsedDateTime.toISOString();
+        if (!data.status) delete data.status;
+
+        await api(recordId ? `/api/admin/attendance/${recordId}` : "/api/admin/attendance", {
+          method: recordId ? "PATCH" : "POST",
+          body: JSON.stringify(data),
+        });
+        closeModal();
+        await navigate("attendance-history");
+        toast(recordId ? "Attendance corrected and added to the Audit Log." : "Manual attendance created and added to the Audit Log.");
+        return;
+      }
+
       if (form.dataset.form === "team-account") {
         const data = Object.fromEntries(new FormData(form).entries());
         if (!data.password) delete data.password;
@@ -2009,6 +2033,9 @@
     if (action === "delete-team-account") await removeTeamAccount(id);
     if (action === "edit-room") openRoomForm(id);
     if (action === "delete-room") await removeRoom(id);
+    if (action === "create-attendance") openAttendanceForm();
+    if (action === "edit-attendance") openAttendanceForm(id);
+    if (action === "delete-attendance") await deleteAttendanceRecord(id);
     if (action === "generate-room-qr") await openRoomQr(id);
     if (action === "print-room-qr") printRoomQr();
     if (action === "edit") openEntityForm(kind, id);
@@ -2046,7 +2073,7 @@
 
   document.addEventListener("input", (event) => {
     if (event.target.matches("#table-search")) filterManagementTable();
-    if (event.target.matches("#demo-attendance-search")) filterDemoAttendance();
+    if (event.target.matches("#attendance-search")) filterAttendanceHistory();
   });
 
   document.addEventListener("change", async (event) => {
@@ -2056,7 +2083,7 @@
     }
 
     if (event.target.matches("#table-status-filter")) filterManagementTable();
-    if (event.target.matches("#demo-attendance-role-filter, #demo-attendance-status-filter")) filterDemoAttendance();
+    if (event.target.matches("#attendance-role-filter, #attendance-status-filter")) filterAttendanceHistory();
 
     const accountForm = event.target.closest('form[data-form="account"]');
     if (accountForm && event.target.name === "role") {
