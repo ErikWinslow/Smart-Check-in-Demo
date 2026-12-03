@@ -60,8 +60,9 @@ test("Administration has read-only Academy performance access and personal check
 });
 
 for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"]) {
-  test(`${role} can scan a room QR and view only own attendance`, () => {
+  test(`${role} can scan room and live session QR codes and view only own attendance`, () => {
     assert.ok(ROLE_PERMISSIONS[role].includes("room-checkin:create:own"));
+    assert.ok(ROLE_PERMISSIONS[role].includes("session-checkin:create:own"));
     assert.ok(ROLE_PERMISSIONS[role].includes("attendance:read:own"));
     if (role !== "admin" && role !== "administration") {
       assert.ok(!ROLE_PERMISSIONS[role].includes("attendance:read:all"));
