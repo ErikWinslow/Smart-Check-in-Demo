@@ -34,12 +34,15 @@ async function getGroupById(id) {
        groups.lecturer_id::int AS "lecturerId",
        groups.group_code AS "groupId",
        groups.program,
-       COUNT(students.id)::int AS "studentCount",
+       COUNT(DISTINCT students.id)::int AS "studentCount",
        COALESCE(lecturers.full_name, 'Unassigned') AS lecturer,
+       COALESCE(STRING_AGG(DISTINCT ta_user.full_name, ', ' ORDER BY ta_user.full_name), 'Unassigned') AS "teachingAssistants",
        groups.status
      FROM groups
      LEFT JOIN students ON students.group_id = groups.id
      LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
+     LEFT JOIN group_ta_assignments AS ta ON ta.group_id = groups.id
+     LEFT JOIN app_users AS ta_user ON ta_user.id = ta.mentor_user_id
      WHERE groups.id = $1
      GROUP BY groups.id, lecturers.full_name`,
     [id]
@@ -69,12 +72,15 @@ router.get("/", requirePermission("groups:read", "groups:read:assigned"), async 
          groups.lecturer_id::int AS "lecturerId",
          groups.group_code AS "groupId",
          groups.program,
-         COUNT(students.id)::int AS "studentCount",
+         COUNT(DISTINCT students.id)::int AS "studentCount",
          COALESCE(lecturers.full_name, 'Unassigned') AS lecturer,
+         COALESCE(STRING_AGG(DISTINCT ta_user.full_name, ', ' ORDER BY ta_user.full_name), 'Unassigned') AS "teachingAssistants",
          groups.status
        FROM groups
        LEFT JOIN students ON students.group_id = groups.id
        LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
+       LEFT JOIN group_ta_assignments AS ta ON ta.group_id = groups.id
+       LEFT JOIN app_users AS ta_user ON ta_user.id = ta.mentor_user_id
        ${scope}
        GROUP BY groups.id, lecturers.full_name
        ORDER BY groups.id`,
@@ -82,6 +88,21 @@ router.get("/", requirePermission("groups:read", "groups:read:assigned"), async 
     );
 
     res.status(200).json(result.rows);
+  } catch (error) {
+    handleDatabaseError(res, error);
+  }
+});
+
+
+router.get("/ta-options", requirePermission("groups:read"), async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id::int AS "userId", full_name AS "fullName", email
+       FROM app_users
+       WHERE role = 'mentor' AND status = 'Active'
+       ORDER BY LOWER(full_name)`
+    );
+    res.status(200).json({ mentors: result.rows });
   } catch (error) {
     handleDatabaseError(res, error);
   }
