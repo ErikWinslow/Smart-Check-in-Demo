@@ -126,7 +126,7 @@ router.post("/", requirePermission("students:write"), async (req, res) => {
     );
 
     const newStudent = await getStudentById(result.rows[0].id);
-    await writeAudit(req.user.id, "student", newStudent.id, "student.created", null, newStudent, "Staff created a student record.");
+    await writeAudit(req.user.id, "student", newStudent.id, "student.created", null, newStudent, "Admin created a student record.");
     res.status(201).json(newStudent);
   } catch (error) {
     handleDatabaseError(res, error);
@@ -269,7 +269,7 @@ router.delete("/:id", requirePermission("students:write"), async (req, res) => {
     }
 
     await pool.query("DELETE FROM students WHERE id = $1", [id]);
-    await writeAudit(req.user.id, "student", id, "student.deleted", student, null, "Staff deleted a student record.");
+    await writeAudit(req.user.id, "student", id, "student.deleted", student, null, "Admin deleted a student record.");
 
     res.status(200).json({
       message: "Student deleted successfully.",
