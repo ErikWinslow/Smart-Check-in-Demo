@@ -18,6 +18,7 @@
     theme: readSavedTheme(),
     page: "overview",
     loading: false,
+    pageError: "",
     cache: {},
     currentSession: null,
     currentReport: null,
@@ -1492,6 +1493,14 @@
       return `${heading(labels[state.page]?.[0] || "Workspace", "Loading Academy data…")}<div class="loading-line"><span></span></div>`;
     }
 
+    if (state.pageError) {
+      return `${heading(labels[state.page]?.[0] || "Workspace", "This page could not load its latest data.")}${emptyState(
+        "Unable to load data",
+        escapeHtml(state.pageError),
+        '<button class="btn btn-primary" type="button" data-action="refresh-page">Try again</button>'
+      )}`;
+    }
+
     switch (state.page) {
       case "overview": return renderOverview();
       case "rooms": return renderRooms();
@@ -1678,12 +1687,13 @@
     state.breakPollTimer = null;
     state.breakCountdownTimer = null;
     state.page = page;
+    state.pageError = "";
     state.loading = true;
     renderShell(renderPage());
     try {
       await loadPageData(page);
     } catch (error) {
-      toast(error.message, true);
+      state.pageError = error?.message || "An unexpected error occurred while loading this page."; 
     } finally {
       state.loading = false;
       renderShell(renderPage());
@@ -2572,6 +2582,7 @@
     state.breakCountdownTimer = null;
     state.user = null;
     state.cache = {};
+    state.pageError = "";
     state.currentQr = null;
     state.currentRoomQr = null;
     state.checkinResult = null;
