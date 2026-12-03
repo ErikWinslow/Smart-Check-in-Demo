@@ -966,10 +966,10 @@
     const privilegeNames = {
       admin: ["Manage classrooms, Students, Groups, Courses and Lecturers", "Manage team accounts and session attendance", "Create and display classroom and live-session QR codes"],
       administration: ["Review attendance for all monitored Academy roles", "Review late arrivals and punctuality summaries", "Scan QR and view your own attendance"],
-      staff: ["Scan classroom QR codes", "View your own attendance and punctuality"],
+      staff: ["Scan room and live-session QR codes", "View your own attendance and punctuality"],
       lecturer: ["Scan room and live-session QR codes", "View your own attendance", "Review active breaks in assigned groups"],
-      mentor: ["Scan classroom QR codes", "View your own attendance and punctuality"],
-      intern: ["Scan classroom QR codes", "View your own attendance and punctuality"],
+      mentor: ["Scan room and live-session QR codes", "View your own attendance and punctuality"],
+      intern: ["Scan room and live-session QR codes", "View your own attendance and punctuality"],
       student: ["Scan room and live-session QR codes", "View your own attendance and break history", "Receive personal break reminders"],
     };
     const affiliation = user.role === "student"
