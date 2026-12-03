@@ -5,6 +5,14 @@ const ROLE_PERMISSIONS = Object.freeze({
   admin: [
     "dashboard:read",
     "rooms:read", "rooms:write",
+    "students:read", "students:write",
+    "groups:read", "groups:write",
+    "courses:read", "courses:write",
+    "lecturers:read", "lecturers:write",
+    "users:manage",
+    "sessions:read:all", "sessions:write:all",
+    "attendance:read:all", "attendance:write:all",
+    "room-checkin:create:own", "attendance:read:own",
     "profile:read:own", "profile:update:own",
   ],
   administration: [
