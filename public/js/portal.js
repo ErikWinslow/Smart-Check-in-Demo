@@ -1430,6 +1430,8 @@
       case "team-accounts": return renderTeamAccounts();
       case "performance": return renderPerformance();
       case "my-attendance": return renderMyAttendance();
+      case "groups": return renderGroups();
+      case "sessions": return renderSessions();
       case "attendance-history": return renderAttendanceHistory();
       case "management": return renderManagement();
       case "students": return renderStudents();
