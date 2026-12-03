@@ -27,7 +27,7 @@ The Admin role is deliberately limited to classroom QR administration. All other
 - File uploads with `multer`
 - Rate limiting for sign-in requests
 - Plain JavaScript, HTML and CSS for the frontend
-- Rotating QR display and in-browser camera scanning (QR renderer and decoder loaded from version-pinned CDN assets)
+- Permanent classroom QR posters and in-browser camera scanning (QR renderer and decoder loaded from version-pinned CDN assets)
 
 ## Run locally on Ubuntu
 
@@ -35,13 +35,13 @@ The Admin role is deliberately limited to classroom QR administration. All other
 
 ```bash
 git fetch origin
-git switch --track origin/feature/postgresql-crud
+git switch --track origin/feature/timed-break-notifications
 ```
 
 If you already have the branch locally:
 
 ```bash
-git switch feature/postgresql-crud
+git switch feature/timed-break-notifications
 git pull
 ```
 
@@ -288,31 +288,23 @@ The previous rotating session QR and timed-break schema are retained in PostgreS
 The active website contains a separate **UI Sketch** section for concepts that are not yet part of the live attendance workflow. The first concept is **Break & Return**: scan to start a break, countdown and reminder, return to the classroom, then scan to confirm return. It is explicitly design-only and does not trigger timers, attendance transitions or notifications in the live product.
 
 Future design ideas should be added to the UI Sketch section before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; this branch contains the in-app UI Sketch area and its concept description.
-## UI Sketch synchronization
+## UI Sketch
 
-The product design source is `Smart-Checkin.free` in Lunacy. New screens and workflows must be reflected in that file as well as in the application. The current screen inventory and acceptance criteria are tracked in [docs/REMASTER_SCOPE.md](docs/REMASTER_SCOPE.md). The QR workflow adds a Lecturer Active QR screen (large rotating code, expiry countdown, fullscreen action and live roster) and a Student Scan QR screen (camera permission, rear-camera preview, scan state, denied-permission state and check-in success/error states). These additions must also be copied into the Lunacy source document.
+The active website has a separate **UI Sketch** section for concepts that are not yet part of the live attendance workflow. The first concept is **Break & Return**:
 
-The application now has a dedicated sign-in, role-based workspaces, profile views, data-management tables and modal workflows. The updated UI Sketch should include the additional states listed in the scope document: account provisioning, attendance correction, group reports, permission denied, loading, empty, validation-error and success.
+1. Scan to start a break.
+2. Show a countdown and reminder.
+3. Prompt the user to return to class.
+4. Scan again to confirm return.
 
-## Timed Breaks and Return Notifications
+This concept is design-only. It does not start timers, create attendance transitions or send break notifications in the live product. The former timed-break widget and scheduler have been removed from the active site. Historical break tables and records remain in PostgreSQL to avoid deleting existing data.
 
-Sessions support a lecturer-configured break allowance, reminder lead time and grace period. Students receive persistent in-app reminders before the return deadline and a return-due notice when it expires. The lecturer dashboard includes a scoped live break monitor and an auditable manual-return confirmation for students who forget to scan on the way back.
-
-The attendance percentage is separate from physical in-class seconds: approved break allowance and grace are not penalized; only late arrival and break overrun reduce the session score. Excused records are excluded from percentage averages. The future 50% At Risk classification remains a Command Center analytics responsibility.
-
-Apply the new local database migration with `npm run db:setup` after verifying `.env` points to a development database. See [docs/timed-breaks.md](docs/timed-breaks.md) for rules, API endpoints and limitations.
-
-The updated Lunacy UI Sketch generator is version 1.4.0 (37 pages / 122 editable frames), with student notifications, lecturer break policy and return-resolution flows. The generator remains additive; run it on a duplicate of the existing .free document first.
+Future concepts should be added to UI Sketch before they are considered for implementation. The actual Lunacy `.free` source document is not included in this GitHub repository; this branch contains the in-app UI Sketch section and its concept description.
 
 ## Current implementation boundaries
 
-This is an active development branch, not a production release. The current work adds the real login/session foundation, role permission middleware, PostgreSQL user/profile/attendance schema, CRUD-backed records, attendance correction, CSV group reports and a remastered application shell.
-
-The following still require end-to-end verification or further implementation before production use:
-
-- Configure `CHECKIN_ALLOWED_CIDRS` with the Academy's real public IPv4/CIDR ranges in the production host. Production check-in now fails closed with HTTP 503 until this allowlist is configured; local development may leave it empty.
-- Complete the actual Lunacy UI Sketch update and visual QA. The application code and this screen inventory are updated, but the binary `.free` source design file is not stored in this repository.
-- Full integration tests against a fresh PostgreSQL instance and role-specific test accounts, including camera scanning on physical iOS and Android devices over HTTPS.
-- Connect the local retention-follow-up queue to an external Core Engine / Retention Radar service once that service's API contract, authentication method and credentials are supplied; the current app records and surfaces follow-up tasks internally.
-- Production-grade avatar content validation and deployment storage strategy.
-- Additional CRUD auditing and tests for delete/modify edge cases.
+- Room attendance is recorded once per user, room and Academy calendar day.
+- The expected daily arrival time is configured per room and defaults to 09:00 Asia/Yerevan time.
+- The Administration report is based on recorded check-ins over the previous 30 days. There is no session roster in this new flow, so missing scans cannot be reliably classified as absences.
+- Static QR codes identify a room, not the person. The account session identifies the user; the configured Academy IP allowlist restricts where scans are accepted.
+- Full end-to-end verification still requires a real PostgreSQL database and camera tests on HTTPS-enabled devices.
