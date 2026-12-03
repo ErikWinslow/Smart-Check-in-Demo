@@ -35,6 +35,13 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
 });
 
 router.post("/check-in", requirePermission("room-checkin:create:own"), async (req, res) => {
+  if (req.user.role === "student") {
+    return res.status(403).json({
+      code: "STUDENT_MUST_CHECK_IN_TO_ACTIVE_SESSION",
+      message: "Students must scan the permanent classroom QR for an active session.",
+    });
+  }
+
   const token = typeof req.body?.token === "string" ? req.body.token : "";
   let tokenHash;
   try {
