@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const {
   ROLE_PERMISSIONS,
   requirePermission,
+  requireRoles,
   publicUser,
 } = require("../src/middleware/auth");
 
@@ -74,6 +75,22 @@ test("requirePermission rejects a Student trying to read all attendance", () => 
   );
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 403);
+});
+
+test("requireRoles allows only Admin to enter the Admin account CRUD API", () => {
+  const allowed = responseMock();
+  let allowedNext = false;
+  requireRoles("admin")({ user: { role: "admin" } }, allowed, () => { allowedNext = true; });
+  assert.equal(allowedNext, true);
+  assert.equal(allowed.statusCode, null);
+
+  for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+    const denied = responseMock();
+    let nextCalled = false;
+    requireRoles("admin")({ user: { role } }, denied, () => { nextCalled = true; });
+    assert.equal(nextCalled, false, `${role} must not access Admin account CRUD`);
+    assert.equal(denied.statusCode, 403);
+  }
 });
 
 test("requirePermission rejects unauthenticated requests", () => {
