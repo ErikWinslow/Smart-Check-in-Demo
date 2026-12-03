@@ -1,7 +1,7 @@
 const express = require("express");
 const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
-const { createRoomQrToken } = require("../utils/roomQrTokens");
+const { createRoomQrToken, hashRoomQrToken } = require("../utils/roomQrTokens");
 
 const router = express.Router();
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
