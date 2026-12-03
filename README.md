@@ -89,7 +89,7 @@ cp .env.example .env
 nano .env
 ```
 
-Set your local database password and a long random session secret:
+Set your local database password, a long random session secret and a separate stable room-QR secret. Generate both secrets with `openssl rand -hex 32`. Do not rotate `ROOM_QR_SECRET` unless you intend to invalidate and reprint every classroom poster:
 
 ```env
 DB_HOST=127.0.0.1
@@ -98,6 +98,7 @@ DB_NAME=smart_checkin
 DB_USER=student
 DB_PASSWORD=your_local_password
 SESSION_SECRET=replace_with_a_long_random_secret
+ROOM_QR_SECRET=replace_with_a_different_long_random_secret
 NODE_ENV=development
 # Optional Academy IPv4/CIDR allowlist. Empty means network restriction is not enforced.
 CHECKIN_ALLOWED_CIDRS=
