@@ -1327,12 +1327,17 @@
       state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
     }
     if (page === "groups") {
-      const [groups, courses, lecturers] = await Promise.all([
-        api("/api/groups"), api("/api/courses"), api("/api/lecturers"),
-      ]);
-      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
-      state.cache.courses = Array.isArray(courses) ? courses : courses.courses || [];
-      state.cache.lecturers = Array.isArray(lecturers) ? lecturers : lecturers.lecturers || [];
+      if (user.role === "lecturer") {
+        const groups = await api("/api/groups");
+        state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+      } else {
+        const [groups, courses, lecturers] = await Promise.all([
+          api("/api/groups"), api("/api/courses"), api("/api/lecturers"),
+        ]);
+        state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+        state.cache.courses = Array.isArray(courses) ? courses : courses.courses || [];
+        state.cache.lecturers = Array.isArray(lecturers) ? lecturers : lecturers.lecturers || [];
+      }
     }
     if (page === "courses") {
       const courses = await api("/api/courses");
