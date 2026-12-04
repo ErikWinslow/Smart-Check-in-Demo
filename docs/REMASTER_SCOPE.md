@@ -85,3 +85,74 @@ The Lunacy `.free` document remains the design source of truth. This repository 
 - Camera permission requires HTTPS on phones. Localhost is supported for development.
 - Three consecutive finalized absences create an open Staff retention follow-up. Resolving the follow-up writes an audit event.
 - The QR workflow does not replace teacher corrections: manual overrides still require a reason and create audit entries.
+
+
+## Timed Breaks and Return Notifications — December 2, 2026
+
+The Smart Check-In UI Sketch must include all new timed-break states in both dark and light themes. The 1.4.0 Lunacy generator adds:
+
+- Lecturer break policy editor: allowance, reminder lead time and grace period.
+- Student countdown state, pre-deadline reminder, return-due notice and unconfirmed-return guidance.
+- Lecturer live monitor with On break, Return due, Overdue and Return unconfirmed states.
+- Return-review queue and confirmation form requiring actual time and a 5–500 character reason.
+- Return history showing QR and manual events; manual correction is auditable.
+
+Design totals after this extension: 37 pages and 122 editable frames. Approved break allowance plus grace is not deducted from the session attendance percentage; only late arrival and overrun are. The 50% At Risk threshold remains in the future Command Center analytics scope.
+
+
+---
+
+## Product direction update — December 3, 2026
+
+This update supersedes the original three-role / rotating-session-QR scope above for the active application workflow.
+
+### Active roles
+
+- **Admin** — create classrooms, generate or reissue each classroom's permanent QR code, and print the poster. No attendance oversight or account administration.
+- **Administration** — read-only attendance and punctuality overview for Staff, Lecturer, Mentor, Intern and Student; can also scan QR and review their own attendance.
+- **Staff, Lecturer, Mentor, Intern and Student** — scan the classroom QR with their own account and view only their own check-in history.
+
+### Permanent classroom QR
+
+- A QR token identifies a classroom and does not rotate.
+- Only the SHA-256 token hash is stored.
+- Reissuing a room QR revokes the previous poster.
+- A user can record one check-in per room per Academy day.
+- The room's expected daily arrival time determines Present vs Late. It defaults to 09:00 Asia/Yerevan time and is configurable per room.
+- The active scanner endpoint is `POST /api/room-attendance/check-in`; personal history is `GET /api/room-attendance/mine`.
+- Administration reads the 30-day role-based report from `GET /api/performance/overview`.
+
+### Timed breaks
+
+The timed-break backend and first frontend workflow are active as of December 4, 2026. Student session QR scans can start and end breaks; the session break policy defaults to 10 minutes, a 2-minute reminder and a 2-minute grace period. The server scheduler and notification routes are mounted. The Student Notifications page shows a live countdown and personal in-app notification history. Admin and Administration have Academy-wide break oversight; Lecturer has read-only monitoring for assigned groups. Admin can manually confirm a verified return with a required audit reason. Further design refinement remains tracked in `docs/UI_SKETCH.md`.
+
+### Validation boundary
+
+The GitHub branch is updated with syntax and unit-test changes. Full PostgreSQL and device-camera acceptance tests still need to run in a configured local environment. The new room-based model records successful check-ins and lateness; without a timetable or expected roster it cannot infer absences from a missing scan.
+
+## Product direction update — December 4, 2026
+
+This update supersedes the December 3 role boundary for administrative access.
+
+### Active server permissions
+
+- **Admin** — full CRUD for the existing administrative resources: classrooms, Students, Groups, Courses and Lecturers; Admin / Administration / Staff team accounts; Student / Lecturer login provisioning; all-record attendance operations; and attendance-session creation, start, close, review and QR display.
+- **Administration** — read-only role-based attendance and punctuality reporting, plus personal room check-in and personal attendance history.
+- **Staff** — personal room check-in and personal attendance history only. No session management, group management or participant CRUD.
+- **Lecturer, Mentor, Intern and Student** — personal room check-in and personal attendance history only. No QR creation or session management.
+
+The server permission matrix is authoritative. Frontend navigation must be derived from the same permissions but must never replace server checks.
+
+### QR/session migration boundary
+
+- The permanent classroom QR flow is available to all seven roles and records one personal check-in per room and Academy day.
+- Admin alone creates a session, starts it, closes it, and displays its rotating session QR. Scanning never creates a new session; it joins an already-live session.
+- All seven roles can scan the active session QR. Student accounts must belong to the session group and continue to use `attendance_records` plus `attendance_breaks`.
+- Admin, Administration, Staff, Lecturer, Mentor and Intern session check-ins are stored in `attendance_session_checkins` with a role/name/email snapshot. This separate table avoids treating non-students as students and preserves existing Student roster and break history.
+- Each non-student account can check in once per live session. Repeated scans return a duplicate-check-in response; only Student scans retain the existing break start/return behavior.
+- `GET /api/attendance/mine` now returns personal session history for Student and non-student accounts. `GET /api/attendance/sessions` remains Admin-only; personal-attendance permissions do not expose the global session list.
+- The scanner distinguishes the signed rotating session token from the random permanent room token and dispatches each to its correct API.
+
+### Verification status
+
+RBAC middleware, all-role session check-in, the non-student check-in migration, scanner routing, role-scoped break access, notification API, scheduler, role-aware frontend navigation, Student countdown/notifications and the break monitor have been updated on `feature/timed-break-notifications`. GitHub Actions validates JavaScript syntax and the Node test suite. PostgreSQL integration, scheduled notification delivery and mobile-camera acceptance still require a configured database and a real device/browser.

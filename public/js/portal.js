@@ -18,14 +18,13 @@
     theme: readSavedTheme(),
     page: "overview",
     loading: false,
+    pageError: "",
     cache: {},
     currentSession: null,
     currentReport: null,
-    currentQr: null,
-    qrPollTimer: null,
-    qrRosterTimer: null,
-    qrEventsSource: null,
-    qrCountdownTimer: null,
+    currentGroupQr: null,
+    selectedScanGroupId: "",
+    scanDurationMinutes: 90,
     scannerStream: null,
     scanFrameId: null,
     scanLastAt: 0,
@@ -67,6 +66,7 @@
     scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a2 2 0 0 1 2 2v2M20 16v3a2 2 0 0 1-2 2h-2M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
     shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/>',
     edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
@@ -79,6 +79,8 @@
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/>',
     more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
   };
 
   function icon(name, size = 17) {
@@ -132,48 +134,67 @@
   }
 
   const labels = {
-    overview: ["Overview", "Your Academy workspace at a glance."],
-    management: ["Academy management", "Manage students, lecturers, groups, courses and accounts from one place."],
-    students: ["Students", "Manage student records, group assignments and account status."],
-    lecturers: ["Lecturers", "Manage lecturer profiles and group assignments."],
-    courses: ["Courses", "Maintain the Academy course catalog."],
-    groups: ["Groups", "Manage cohorts, lecturers and enrolled students."],
-    sessions: ["Sessions", "Create class sessions and review attendance progress."],
-    attendance: ["Attendance", "Review session rosters and correct attendance records."],
-    reports: ["Group reports", "Review attendance summaries and export group information."],
-    analytics: ["Analytics", "Academy-wide attendance and activity trends."],
-    users: ["User accounts", "Provision access and manage account status."],
-    audit: ["Audit log", "Review recorded changes across the Academy."],
+    overview: ["Overview", "Your Academy attendance workspace."],
+    rooms: ["Classrooms", "Manage classroom records and their permanent QR codes."],
+    performance: ["Attendance review", "Administration overview of staff and learner punctuality."],
+    checkin: ["Scan group QR", "Scan the permanent QR poster for your Academy group."],
+    "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
+    "attendance-history": ["Attendance History", "Review and correct real classroom attendance records."],
+    "team-accounts": ["Team Accounts", "Manage Admin, Administration and Staff accounts."],
+    students: ["Students", "Manage Student records, group assignments and status."],
+    groups: ["Groups", "Manage Academy groups, courses and lecturer assignments."],
+    courses: ["Courses", "Manage the Academy course catalog."],
+    lecturers: ["Lecturers", "Manage lecturer profiles and assigned groups."],
+    sessions: ["Sessions", "Review sessions started when a Lecturer scans a group QR."],
     profile: ["My profile", "Your Academy identity and account privileges."],
-    session: ["Session attendance", "Review the roster and record justified corrections."],
-    "qr-session": ["Active QR session", "Display the rotating check-in code and monitor attendance live."],
-    checkin: ["Scan QR", "Use your phone camera to check in to the active class."],
-    report: ["Group report", "Attendance summary and student-level history."],
   };
 
   function roleName(role = state.user?.role) {
-    return ({ staff: "Staff", lecturer: "Lecturer", student: "Student" })[role] || "Member";
+    return ({
+      admin: "Admin",
+      administration: "Administration",
+      staff: "Staff",
+      lecturer: "Lecturer",
+      mentor: "Mentor",
+      intern: "Intern",
+      student: "Student",
+    })[role] || "Member";
   }
 
   function navigation() {
-    if (state.user.role === "staff") {
+    const account = [["profile", "My profile", "user"]];
+
+    if (state.user.role === "admin") {
       return [
-        { label: "WORKSPACE", items: [["overview", "Overview", "dashboard"], ["management", "Management", "settings"]] },
-        { label: "PEOPLE", items: [["students", "Students", "users"], ["lecturers", "Lecturers", "graduation"], ["users", "User accounts", "shield"]] },
-        { label: "ACADEMY", items: [["courses", "Courses", "book"], ["groups", "Groups", "users"]] },
-        { label: "OPERATIONS", items: [["sessions", "QR Check-in", "qr"], ["attendance", "Attendance", "clipboard"], ["reports", "Group reports", "file"], ["analytics", "Analytics", "chart"], ["audit", "Audit log", "clock"]] },
-        { label: "ACCOUNT", items: [["profile", "My profile", "user"]] },
+        { label: "ADMIN WORKSPACE", items: [
+          ["overview", "Overview", "dashboard"],
+          ["rooms", "Classrooms", "qr"],
+          ["my-attendance", "My attendance", "clipboard"],
+          ["students", "Students", "users"],
+          ["groups", "Groups", "book"],
+          ["courses", "Courses", "file"],
+          ["lecturers", "Lecturers", "graduation"],
+          ["users", "User accounts", "shield"],
+          ["sessions", "Sessions", "calendar"],
+          ["attendance-history", "Attendance History", "clipboard"],
+          ["team-accounts", "Team Accounts", "users"],
+        ] },
+        { label: "ACCOUNT", items: account },
       ];
     }
 
-    if (state.user.role === "lecturer") {
+    if (state.user.role === "administration") {
       return [
-        { label: "TEACHING", items: [["overview", "Overview", "dashboard"], ["groups", "My groups", "users"], ["sessions", "QR Check-in", "qr"], ["attendance", "Attendance", "clipboard"], ["profile", "My profile", "user"]] },
+        { label: "OVERSIGHT", items: [["overview", "Overview", "dashboard"], ["performance", "Attendance review", "chart"]] },
+        { label: "MY ATTENDANCE", items: [["checkin", "Scan QR", "scan"], ["my-attendance", "My attendance", "clipboard"]] },
+        { label: "ACCOUNT", items: account },
       ];
     }
 
+    const workspaceItems = [["overview", "Overview", "dashboard"], ...(state.user.role === "lecturer" ? [["groups", "My groups", "book"]] : []), ["checkin", "Scan group QR", "scan"], ["my-attendance", "My attendance", "clipboard"]];
     return [
-      { label: "STUDENT SPACE", items: [["overview", "Overview", "dashboard"], ["checkin", "Scan QR", "scan"], ["attendance", "My attendance", "clipboard"], ["profile", "My profile", "user"]] },
+      { label: "MY WORKSPACE", items: workspaceItems },
+      { label: "ACCOUNT", items: account },
     ];
   }
 
@@ -276,8 +297,8 @@
     const styles = {
       Active: "success", Present: "success", Closed: "neutral", Finalized: "success", Scheduled: "warning",
       Live: "success", Late: "warning", Absent: "danger", Excused: "info",
-      "In class": "success", "On break": "warning",
-      Inactive: "danger", "Not checked-in": "neutral",
+      "In class": "success",
+      Inactive: "danger", "Not checked-in": "neutral", "QR active": "success", "Not generated": "neutral",
     };
     return `<span class="badge ${styles[status] || "purple"}">${escapeHtml(status || "—")}</span>`;
   }
@@ -372,22 +393,28 @@
   }
 
   function renderGroups() {
-    const canManage = state.user.role === "staff";
+    const canManage = state.user.role === "admin";
     const rows = (state.cache.groups || []).map((group) => `<tr data-status="${escapeHtml(group.status)}">
       <td><span class="code-pill">${escapeHtml(group.groupId)}</span></td>
       <td><strong>${escapeHtml(group.program)}</strong></td>
       <td>${escapeHtml(group.studentCount ?? 0)}</td>
       <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
       <td>${statusBadge(group.status)}</td>
-      ${canManage ? `<td>${entityActions("groups", group)}</td>` : ""}
+      ${canManage ? `<td>${statusBadge(group.qrActive ? "QR active" : "Not generated")}</td>
+      <td><div class="actions">
+        <button class="btn btn-secondary btn-sm" data-action="generate-group-qr" data-id="${group.id}" ${group.status !== "Active" ? "disabled" : ""}>${group.qrActive ? "Reissue / print QR" : "Generate QR"}</button>
+        ${entityActions("groups", group)}
+      </div></td>` : ""}
     </tr>`);
     const action = canManage ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
-    return `${heading(canManage ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
+    return `${heading(canManage ? "Groups & QR posters" : "My groups", canManage
+      ? "Create one permanent QR poster per group. Lecturer scans it to start class; Students scan the same poster to check in."
+      : "Review the groups assigned to you.", action)}
       ${managementToolbar(state.cache.groups || [], "Search groups...")}
-      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["ACTIONS"] : [])], rows, "No groups are assigned to this account.")}`;
+      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["QR STATUS", "ACTIONS"] : [])], rows, "No groups are available for this account.")}`;
   }
 
-  function renderUsers() {
+    function renderUsers() {
     const rows = (state.cache.users || []).map((user) => `<tr data-status="${escapeHtml(user.status)}">
       <td>${personCell(user.fullName, user.email)}</td>
       <td><span class="badge purple">${roleName(user.role)}</span></td>
@@ -403,33 +430,28 @@
   function renderSessions() {
     const sessions = state.cache.sessions || [];
     const rows = sessions.map((session) => {
-      let sessionAction = "";
-      if (state.user.role !== "student" && session.status === "Scheduled") {
-        sessionAction = `<button class="btn btn-primary btn-sm" data-action="start-session" data-id="${session.id}">Start session</button>`;
-      } else if (state.user.role !== "student" && session.status === "Live") {
-        sessionAction = `<button class="btn btn-primary btn-sm" data-action="open-qr" data-id="${session.id}">${icon("qr", 14)} Show QR</button>`;
-      }
-      const rosterAction = state.user.role === "student" ? "" : `<button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>`;
-      const closeAction = state.user.role !== "student" && session.status === "Live"
+      const isAdmin = state.user.role === "admin";
+      const rosterAction = isAdmin ? `<button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>` : "";
+      const closeAction = isAdmin && session.status === "Live"
         ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>`
-        : session.status === "Closed" && !session.finalizedAt && state.user.role !== "student"
+        : isAdmin && session.status === "Closed" && !session.finalizedAt
           ? `<button class="btn btn-ghost btn-sm" data-action="finalize-session" data-id="${session.id}">Finalize</button>`
           : session.finalizedAt ? statusBadge("Finalized") : "";
+      const checkedIn = Number(session.totalCheckedIn ?? (Number(session.present || 0) + Number(session.late || 0)));
       return `<tr>
         <td><strong>${escapeHtml(session.title)}</strong><small class="cell-subtitle">${escapeHtml(session.program || "")}</small></td>
         <td><span class="code-pill">${escapeHtml(session.groupCode)}</span></td>
         <td>${escapeHtml(formatDate(session.startsAt))}</td>
         <td>${statusBadge(session.status)}</td>
-        <td>${escapeHtml(Number(session.present || 0) + Number(session.late || 0))} / ${escapeHtml(session.studentCount)}</td>
-        <td><div class="actions">${sessionAction}${rosterAction}${closeAction}</div></td>
+        <td>${checkedIn} checked in <small class="cell-subtitle">${Number(session.otherRoleCheckIns || 0)} Academy team check-in(s)</small></td>
+        <td><div class="actions">${rosterAction}${closeAction}</div></td>
       </tr>`;
     });
-    const action = state.user.role === "student" ? "" : `<button class="btn btn-primary" data-action="create-session">${icon("plus", 15)} Create session</button>`;
-    return `${heading(state.user.role === "lecturer" ? "QR Check-in" : "Sessions", "Create a class session for an assigned group, start it, then display the rotating QR code.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions scheduled yet. Select Create session, choose your assigned group, and save the class to make its QR code available.")}`;
+    return `${heading("Sessions", "Sessions start automatically when an assigned Lecturer selects their group and scans its permanent QR poster.")}
+      ${table(["SESSION", "GROUP", "STARTED", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions have been started from a group QR yet.")}`;
   }
 
-
-  function renderAttendance() {
+    function renderAttendance() {
     const sessions = state.cache.sessions || [];
     const rows = sessions.map((session) => `<tr>
       <td><strong>${escapeHtml(session.title)}</strong></td>
@@ -449,273 +471,106 @@
       <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode)}</small></td>
       <td>${escapeHtml(formatDate(record.startsAt))}</td>
       <td>${statusBadge(record.status)}</td>
-      <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
       <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
     </tr>`);
-    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME"], rows, "Your attendance history will appear here after your first session.");
+    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "TIME IN SESSION"], rows, "Your attendance history will appear here after your first session.");
   }
 
-  function renderSession() {
+    function renderSession() {
     const session = state.currentSession?.session;
     const records = state.currentSession?.records || [];
     if (!session) return emptyState("No session selected", "Choose a session from the attendance list.");
-    const rows = records.map((record) => `<tr>
-      <td>${personCell(record.studentName, record.email, record.studentCode)}</td>
-      <td>${statusBadge(record.status)}<small class="cell-subtitle">${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Not checked in")}</small></td>
-      <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
-      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
-      <td><button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button></td>
-    </tr>`);
-    const actions = state.user.role === "student" ? "" : `<button class="btn btn-ghost" data-page="attendance">Back to attendance</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">${icon("qr", 15)} Show live QR</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}`;
+    const rows = records.map((record) => {
+      const isStudent = !record.role || record.role === "student";
+      const participant = `${personCell(record.studentName, record.email, record.studentCode)}${!isStudent ? `<small class="cell-subtitle">${escapeHtml(roleName(record.role))}</small>` : ""}`;
+      return `<tr>
+        <td>${participant}</td>
+        <td>${statusBadge(record.status)}<small class="cell-subtitle">${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Not checked in")}</small></td>
+        <td>${statusBadge(record.checkedInAt ? "Checked in" : "Not checked-in")}</td>
+        <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
+        <td>${isStudent ? `<button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button>` : "—"}</td>
+      </tr>`;
+    });
+    const isAdmin = state.user.role === "admin";
+    const actions = isAdmin ? `<button class="btn btn-ghost" data-page="sessions">Back to sessions</button>${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}` : "";
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
       <div class="grid stats-grid session-summary">
-        ${statCard("Students", records.length, "users", "Active group roster")}
+        ${statCard("Participants", records.length, "users", "Student roster + Academy team")}
         ${statCard("Present", records.filter((x) => x.status === "Present").length, "check", "Checked in")}
         ${statCard("Late", records.filter((x) => x.status === "Late").length, "clock", "Late arrivals", "warning")}
-        ${statCard("Not checked in", records.filter((x) => x.status === "Not checked-in").length, "alert", "Awaiting check-in")}
+        ${statCard("Not checked in", records.filter((x) => (x.role || "student") === "student" && x.status === "Not checked-in").length, "alert", "Students awaiting check-in")}
       </div>
-      <div class="section-head"><div><h2 class="h2">Student roster</h2><p class="muted small">Last refreshed from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
-      ${table(["STUDENT", "ATTENDANCE", "PRESENCE", "TIME IN CLASS", "BREAK TIME", "ACTIONS"], rows, "This group has no active students.")}`;
+      <div class="section-head"><div><h2 class="h2">Session participants</h2><p class="muted small">Student roster and other Academy role check-ins from PostgreSQL.</p></div>${statusBadge(session.status)}</div>
+      ${table(["PARTICIPANT", "ATTENDANCE", "PRESENCE", "TIME IN SESSION", "ACTIONS"], rows, "No participants or active Students are recorded for this session.")}`;
   }
 
 
-
-  function renderQrSession() {
-    const session = state.currentSession?.session || state.currentQr?.session;
-    const records = state.currentSession?.records || [];
-    if (!session) return emptyState("No active session", "Start a scheduled session to generate its rotating QR code.");
-    const checked = records.filter((item) => ["Present", "Late"].includes(item.status)).length;
-    const waiting = records.filter((item) => item.status === "Not checked-in").length;
-    const rows = records.map((record) => `<div class="qr-attendee-row">
-      <div class="qr-attendee-person"><span class="avatar">${escapeHtml(initials(record.studentName))}</span><div><strong>${escapeHtml(record.studentName)}</strong><small>${escapeHtml(record.studentCode || "")}</small></div></div>
-      <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in class · ${escapeHtml(formatDuration(record.totalBreakSeconds))} break</small></div>
-    </div>`).join("");
-    const actions = `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`;
-    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. QR rotates automatically and the roster updates as attendance changes.", actions)}
-      <div class="qr-session-grid">
-        <section class="card qr-stage-card">
-          <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">STUDENT CHECK-IN CODE</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
-          <div class="qr-code-surface"><div id="session-qr-code" aria-label="Rotating attendance QR code"></div></div>
-          <div class="qr-stage-copy"><h2 class="h2">Scan for attendance and break events</h2><p class="muted small">Students scan once to check in, again when leaving for a break, and again when returning to resume counted class time.</p></div>
-          <div class="qr-security-line">${icon("shield", 16)} Signed token · Check-in and break events · Expires automatically</div>
-        </section>
-        <section class="qr-roster-column">
-          <div class="grid qr-metrics">
-            ${statCard("Checked in", checked, "check", "Present + late", "success")}
-            ${statCard("On break", records.filter((item) => item.presenceState === "On break").length, "clock", "Currently outside", "warning")}
-            ${statCard("Awaiting", waiting, "clock", "Not checked in", "warning")}
-          </div>
-          <section class="card qr-roster-card"><div class="card-title-row"><div><h2 class="h2">Live attendance</h2><p class="muted tiny">Roster refreshes automatically</p></div><span class="badge success">LIVE</span></div>
-            <div class="qr-attendee-list">${rows || emptyState("No students in this group", "Add active students to the group to take attendance.")}</div>
-          </section>
-        </section>
-      </div>`;
-  }
 
   function renderCheckin() {
     const result = state.checkinResult;
     const attendance = result?.attendance;
-    const activeSessions = (state.cache.sessions || []).filter((item) => item.status === "Live");
-    const actionTitle = result?.action === "break_start"
-      ? "You are on a break"
-      : result?.action === "break_end"
-        ? "Welcome back to class"
-        : "Attendance recorded";
-    const nextScanHint = result?.action === "break_start"
-      ? "Scan the classroom QR again when you return."
-      : "Scan the classroom QR again when you leave for a break.";
-    return `${heading("Scan QR", "Use the lecturer’s live classroom QR to check in, start a break or return to class.")}
+    const isLecturer = state.user.role === "lecturer";
+    const groups = state.cache.scanGroups || [];
+    const groupOptions = groups.map((group) =>
+      `<option value="${escapeHtml(group.id)}" ${String(group.id) === String(state.selectedScanGroupId) ? "selected" : ""}>${escapeHtml(group.groupId)} · ${escapeHtml(group.program)}</option>`
+    ).join("");
+    const lecturerControls = isLecturer
+      ? `<div class="scanner-group-controls">
+          <label class="field-label" for="scan-group-select">Select your assigned group</label>
+          <select class="select" id="scan-group-select">
+            <option value="">Choose a group…</option>${groupOptions}
+          </select>
+          <label class="field-label" for="scan-duration-select">Session duration</label>
+          <select class="select" id="scan-duration-select">
+            <option value="60" ${state.scanDurationMinutes === 60 ? "selected" : ""}>60 minutes</option>
+            <option value="90" ${state.scanDurationMinutes === 90 ? "selected" : ""}>90 minutes</option>
+            <option value="120" ${state.scanDurationMinutes === 120 ? "selected" : ""}>120 minutes</option>
+            <option value="180" ${state.scanDurationMinutes === 180 ? "selected" : ""}>180 minutes</option>
+            <option value="240" ${state.scanDurationMinutes === 240 ? "selected" : ""}>240 minutes</option>
+          </select>
+          <p class="muted tiny">Select the group before scanning. The scan starts the session automatically.</p>
+        </div>`
+      : `<p class="muted tiny checkin-camera-help">Scan the permanent QR poster for your group. Your Lecturer must scan it first to start the class.</p>`;
+    const session = result?.session;
+    return `${heading("Scan group QR", isLecturer
+      ? "Choose the group you are teaching, then scan its permanent QR poster to start the session."
+      : "Scan the permanent QR poster for your group to record attendance in the live session.")}
       ${result ? `<section class="card checkin-success-card">
         <div class="checkin-success-icon">${icon("check", 26)}</div>
-        <div class="checkin-result-copy"><div class="eyebrow">QR EVENT RECORDED</div><h2 class="h2">${escapeHtml(actionTitle)}</h2>
-          <p class="muted small">${escapeHtml(attendance.sessionTitle)} · ${escapeHtml(attendance.groupCode)}</p>
-          <p class="muted tiny">${escapeHtml(result.message)}</p>
-          ${statusBadge(attendance.presenceState || "In class")}
+        <div class="checkin-result-copy">
+          <div class="eyebrow">${result.sessionStarted ? "SESSION STARTED" : "ATTENDANCE RECORDED"}</div>
+          <h2 class="h2">${escapeHtml(result.message || "Attendance recorded.")}</h2>
+          <p class="muted small">${escapeHtml(session?.groupCode || attendance?.groupCode || "Academy group")}</p>
+          <p class="muted tiny">${escapeHtml(formatDate(attendance?.checkedInAt || session?.startsAt))}</p>
+          ${attendance?.status ? statusBadge(attendance.status) : ""}
         </div>
-        <button class="btn btn-secondary" data-page="attendance">View attendance history</button>
-      </section>
-      <section class="card break-summary-card">
-        <div class="card-title-row"><div><div class="eyebrow">LIVE TIME SUMMARY</div><h2 class="h2">Your class time</h2></div>${statusBadge(attendance.presenceState || "In class")}</div>
-        <div class="break-summary-grid">
-          <div><span class="muted tiny">Counted time in class</span><strong>${escapeHtml(formatDuration(attendance.presentSeconds))}</strong></div>
-          <div><span class="muted tiny">Total break time</span><strong>${escapeHtml(formatDuration(attendance.totalBreakSeconds))}</strong></div>
-          <div><span class="muted tiny">Breaks taken</span><strong>${Number(attendance.breakCount) || 0}</strong></div>
-        </div>
-        <p class="muted tiny">${escapeHtml(nextScanHint)} Only time outside the classroom between paired scans is subtracted from counted class time.</p>
+        <button class="btn btn-secondary" data-page="my-attendance">View my attendance</button>
       </section>` : ""}
       <div class="checkin-page-grid">
         <section class="card checkin-camera-card">
-          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">${result ? "Scan again for the next attendance event" : "Point your camera at the QR code"}</h2></div><span class="badge purple">QR CHECK-IN</span></div>
+          <div class="card-title-row"><div><div class="eyebrow">GROUP QR SCANNER</div><h2 class="h2">Point your camera at the group poster</h2></div><span class="badge purple">ACADEMY CHECK-IN</span></div>
+          ${lecturerControls}
           <div class="scan-camera-frame">
             <video id="checkin-video" autoplay playsinline muted hidden></video>
-            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access to scan the lecturer’s live QR code.</span></div>
+            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access and scan the permanent group QR.</span></div>
             <div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           </div>
           <canvas id="checkin-canvas" hidden></canvas>
           <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap the button to begin.")}</p>
-          <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} ${result ? "Scan QR again" : "Enable camera"}</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
-          <p class="muted tiny checkin-camera-help">After each successful scan the camera stops to prevent duplicate toggles. Start it again for the next scan.</p>
+          <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} Enable camera</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
         </section>
         <aside class="checkin-side-column">
-          <section class="card"><div class="card-title-row"><h2 class="h2">How QR time tracking works</h2>${icon("shield", 19)}</div>
-            <div class="checkin-step"><span>01</span><div><strong>First scan — check in</strong><small>Your class attendance starts.</small></div></div>
-            <div class="checkin-step"><span>02</span><div><strong>Scan when leaving</strong><small>The break timer starts and your state changes to On break.</small></div></div>
-            <div class="checkin-step"><span>03</span><div><strong>Scan when returning</strong><small>The break interval closes and counted class time resumes.</small></div></div>
+          <section class="card"><div class="card-title-row"><h2 class="h2">How check-in works</h2>${icon("shield", 19)}</div>
+            <div class="checkin-step"><span>01</span><div><strong>Admin prepares the group poster</strong><small>One permanent QR code is created for each group.</small></div></div>
+            <div class="checkin-step"><span>02</span><div><strong>Lecturer starts the class</strong><small>Lecturer selects the assigned group and scans its poster.</small></div></div>
+            <div class="checkin-step"><span>03</span><div><strong>Students scan to check in</strong><small>Their account and group membership are verified by the server.</small></div></div>
           </section>
-          <section class="card"><div class="card-title-row"><h2 class="h2">Your live class</h2><span class="badge success">${activeSessions.length ? "LIVE" : "WAITING"}</span></div>
-            ${activeSessions.map((item) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(item.title)}</strong><div class="muted tiny">${escapeHtml(item.groupCode)} · ${escapeHtml(item.lecturerName || "Academy Lecturer")}</div></div>${statusBadge(item.status)}</div>`).join("") || '<p class="muted small">No live session for your group right now. Your lecturer’s QR will appear here when class starts.</p>'}
-          </section>
+          <section class="card"><div class="card-title-row"><h2 class="h2">Privacy & security</h2>${icon("lock", 19)}</div><p class="muted small">The printed QR identifies the group, not the person. Every attendance record is linked to the signed-in Academy account.</p></section>
         </aside>
       </div>`;
   }
 
-  function drawQrCode() {
-    const target = document.getElementById("session-qr-code");
-    if (!target || !state.currentQr?.token) return;
-    target.replaceChildren();
-    if (typeof window.QRCode !== "function") {
-      target.innerHTML = '<p class="qr-library-error">QR renderer did not load. Check your internet connection and reload.</p>';
-      return;
-    }
-    new window.QRCode(target, {
-      text: state.currentQr.token, width: 260, height: 260,
-      colorDark: "#09090d", colorLight: "#ffffff",
-      correctLevel: window.QRCode.CorrectLevel.H,
-    });
-  }
-
-  function updateQrCountdown() {
-    const label = document.getElementById("qr-countdown");
-    if (!label || !state.currentQr?.expiresAt) return;
-    const remaining = Math.max(0, Math.ceil((new Date(state.currentQr.expiresAt).getTime() - Date.now()) / 1000));
-    label.textContent = remaining > 0 ? `New code in ${remaining}s` : "Refreshing code…";
-  }
-
-  function stopQrMonitoring() {
-    clearInterval(state.qrPollTimer);
-    clearInterval(state.qrRosterTimer);
-    clearInterval(state.qrCountdownTimer);
-    if (state.qrEventsSource) {
-      state.qrEventsSource.close();
-      state.qrEventsSource = null;
-    }
-    state.qrPollTimer = state.qrRosterTimer = state.qrCountdownTimer = null;
-  }
-
-  async function refreshQrToken() {
-    const session = state.currentSession?.session;
-    if (!session || state.page !== "qr-session") return;
-    try {
-      const next = await api(`/api/attendance/sessions/${session.id}/qr`);
-      if (next.token !== state.currentQr?.token) {
-        state.currentQr = next;
-        drawQrCode();
-      }
-      updateQrCountdown();
-    } catch (error) {
-      stopQrMonitoring();
-      toast(error.message, true);
-      await navigate("sessions");
-    }
-  }
-
-  async function refreshQrRoster() {
-    const session = state.currentSession?.session;
-    if (!session || state.page !== "qr-session") return;
-    try {
-      state.currentSession = await api(`/api/attendance/sessions/${session.id}/records`);
-      if (state.page === "qr-session") {
-        renderShell(renderQrSession());
-        drawQrCode();
-        updateQrCountdown();
-      }
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  function startQrRosterFallback() {
-    if (!state.qrRosterTimer) {
-      state.qrRosterTimer = setInterval(refreshQrRoster, 6000);
-    }
-  }
-
-  function connectQrEvents(sessionId) {
-    startQrRosterFallback();
-    if (typeof EventSource === "undefined") return;
-
-    const eventSource = new EventSource(`/api/attendance/sessions/${sessionId}/events`);
-    state.qrEventsSource = eventSource;
-
-    eventSource.onopen = () => {
-      if (state.qrEventsSource !== eventSource) return;
-      clearInterval(state.qrRosterTimer);
-      state.qrRosterTimer = null;
-    };
-
-    eventSource.onerror = () => {
-      if (state.qrEventsSource === eventSource && state.page === "qr-session") {
-        startQrRosterFallback();
-      }
-    };
-
-    eventSource.addEventListener("attendance", async (event) => {
-      if (state.qrEventsSource !== eventSource || state.page !== "qr-session") return;
-      let payload;
-      try {
-        payload = JSON.parse(event.data);
-      } catch {
-        return;
-      }
-
-      if (payload.type === "session_closed" || payload.type === "session_finalized") {
-        stopQrMonitoring();
-        toast(payload.type === "session_closed"
-          ? "This session was closed."
-          : "Attendance for this session was finalized.");
-        await navigate("sessions");
-        return;
-      }
-
-      await refreshQrRoster();
-    });
-  }
-
-  async function openQrSession(id) {
-    stopQrMonitoring();
-    stopCamera();
-    try {
-      const [qr, roster] = await Promise.all([
-        api(`/api/attendance/sessions/${id}/qr`),
-        api(`/api/attendance/sessions/${id}/records`),
-      ]);
-      state.currentQr = qr;
-      state.currentSession = roster;
-      state.page = "qr-session";
-      renderShell(renderQrSession());
-      drawQrCode();
-      updateQrCountdown();
-      state.qrPollTimer = setInterval(refreshQrToken, 2000);
-      connectQrEvents(id);
-      state.qrCountdownTimer = setInterval(updateQrCountdown, 1000);
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  async function startSession(id) {
-    try {
-      await api(`/api/attendance/sessions/${id}/start`, { method: "POST" });
-      toast("Session is live. Rotating QR check-in is enabled.");
-      await openQrSession(id);
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  function stopCamera() {
+    function stopCamera() {
     state.scannerRunning = false;
     if (state.scanFrameId) cancelAnimationFrame(state.scanFrameId);
     state.scanFrameId = null;
@@ -733,12 +588,28 @@
     state.scannerBusy = true;
     stopCamera();
     try {
-      const result = await api("/api/attendance/check-in", { method: "POST", body: JSON.stringify({ token }) });
+      if (typeof token !== "string" || !token.startsWith("gqr_")) {
+        throw new Error("This is not a permanent Academy group QR poster.");
+      }
+      const payload = { token };
+      if (state.user.role === "lecturer") {
+        const selectedGroupId = Number(document.getElementById("scan-group-select")?.value || state.selectedScanGroupId);
+        if (!Number.isSafeInteger(selectedGroupId) || selectedGroupId <= 0) {
+          throw new Error("Select your assigned group before scanning its QR poster.");
+        }
+        payload.selectedGroupId = selectedGroupId;
+        payload.durationMinutes = Number(document.getElementById("scan-duration-select")?.value || state.scanDurationMinutes || 90);
+      }
+      const result = await api("/api/group-attendance/scan", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
       state.checkinResult = result;
       state.cameraMessage = "";
       renderShell(renderCheckin());
-      toast(result.message || "Your attendance event has been recorded.");
+      toast(result.message || "Attendance recorded.");
     } catch (error) {
+      state.checkinResult = null;
       state.cameraMessage = error.message;
       renderShell(renderCheckin());
       toast(error.message, true);
@@ -787,6 +658,11 @@
 
   async function startCamera() {
     state.cameraMessage = "";
+    if (state.user.role === "lecturer" && !Number(state.selectedScanGroupId)) {
+      state.cameraMessage = "Select your assigned group before enabling the camera.";
+      renderShell(renderCheckin());
+      return;
+    }
     if (!window.isSecureContext) {
       state.cameraMessage = "Camera access needs HTTPS on mobile. Open the HTTPS app address, or use localhost for desktop testing.";
       renderShell(renderCheckin());
@@ -928,17 +804,21 @@
   function renderProfile() {
     const user = state.cache.profile?.profile || state.user;
     const privilegeNames = {
-      staff: ["Manage Academy users", "Create and update students, lecturers, courses and groups", "Manage academy-wide attendance", "Export group reports", "Review audit history"],
-      lecturer: ["View assigned groups and students", "Create sessions for assigned groups", "Manage attendance for assigned groups", "Correct attendance with a reason"],
-      student: ["View personal timetable", "View personal attendance history", "Use eligible check-in sessions", "Update permitted profile details"],
+      admin: ["Manage Academy groups, Students, Courses and Lecturers", "Generate and print permanent QR posters for groups", "Review and manage attendance sessions"],
+      administration: ["Review attendance for monitored Academy roles", "Review late arrivals and punctuality summaries", "Scan group QR and view your own attendance"],
+      staff: ["Scan the permanent QR poster for a group session", "View your own attendance and punctuality"],
+      lecturer: ["View your assigned groups", "Select a group and scan its QR poster to start a session", "View your own attendance"],
+      mentor: ["Scan the permanent QR poster for a group session", "View your own attendance and punctuality"],
+      intern: ["Scan the permanent QR poster for a group session", "View your own attendance and punctuality"],
+      student: ["Scan the permanent QR poster for your group to check in", "View your own session attendance"],
     };
     const affiliation = user.role === "student"
       ? `<div class="profile-field"><span>Student ID</span><strong>${escapeHtml(user.studentCode || "Not linked")}</strong></div><div class="profile-field"><span>Group</span><strong>${escapeHtml(user.groupCode || "Unassigned")}</strong></div>`
       : user.role === "lecturer"
         ? `<div class="profile-field"><span>Assigned groups</span><strong>${escapeHtml(user.assignedGroups || "Unassigned")}</strong></div>`
-        : `<div class="profile-field"><span>Workspace</span><strong>Academy-wide administration</strong></div>`;
+        : `<div class="profile-field"><span>Workspace</span><strong>${escapeHtml(roleName(user.role))}</strong></div>`;
 
-    return `${heading("My profile", "Your Academy identity, affiliation and access privileges.", `<button class="btn btn-primary" data-action="edit-profile">${icon("edit", 15)} Edit profile</button>`)}
+    return `${heading("My profile", "Your Academy identity and account privileges.", `<button class="btn btn-primary" data-action="edit-profile">${icon("edit", 15)} Edit profile</button>`)}
       <section class="profile-hero">
         <div class="profile-avatar">${user.avatarUrl ? `<img src="${escapeHtml(user.avatarUrl)}" alt="Profile photo" />` : escapeHtml(initials(user.fullName))}</div>
         <div><div class="eyebrow">${roleName(user.role).toUpperCase()} ACCOUNT</div><h2 class="profile-name">${escapeHtml(user.fullName)}</h2><p class="muted">${escapeHtml(user.email)}</p><div class="row">${statusBadge(user.status || "Active")}<span class="badge purple">${roleName(user.role)}</span></div></div>
@@ -952,7 +832,7 @@
           <div class="profile-field"><span>About me</span><p>${escapeHtml(user.bio || "No bio added yet.")}</p></div>
         </section>
         <section class="card"><div class="card-title-row"><h2 class="h2">Your privileges</h2>${icon("shield", 18)}</div>
-          <div class="permission-list">${privilegeNames[user.role].map((item) => `<div class="permission-item">${icon("check", 15)}<span>${item}</span></div>`).join("")}</div>
+          <div class="permission-list">${(privilegeNames[user.role] || []).map((item) => `<div class="permission-item">${icon("check", 15)}<span>${item}</span></div>`).join("")}</div>
           <p class="muted tiny profile-note">Permissions are enforced by the server. Profile editing does not change your role or access level.</p>
         </section>
       </div>
@@ -976,7 +856,6 @@
         </div>
       </section>`;
   }
-
 
   function renderManagement() {
     const resources = [
@@ -1010,71 +889,344 @@
       </section>
       <div class="section-head management-section-heading"><div><h2 class="h2">Management areas</h2><p class="muted small">Choose an area to search and perform the actions available for that record type.</p></div></div>
       <div class="management-grid">${cards}</div>
-      <section class="card management-help"><div class="management-help-icon">${icon("shield", 18)}</div><div><strong>Access control stays active</strong><p class="muted small">These controls are available to Staff. API permissions are still checked by the server for every action.</p></div></section>`;
+      <section class="card management-help"><div class="management-help-icon">${icon("shield", 18)}</div><div><strong>Access control stays active</strong><p class="muted small">These management controls are available only to Admin. API permissions are checked by the server for every action.</p></div></section>`;
   }
 
   function renderOverview() {
-    if (state.user.role === "student") {
-      const records = state.cache.myAttendance || [];
-      const sessions = state.cache.sessions || [];
-      const present = records.filter((record) => record.status === "Present").length;
-      const nextSession = sessions.find((session) => session.status !== "Closed");
-      return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your classes and attendance at a glance.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
-        <div class="grid stats-grid">
-          ${statCard("Recorded sessions", records.length, "calendar", "Your attendance history")}
-          ${statCard("Present", present, "check", "Recorded as present", "success")}
-          ${statCard("Late", records.filter((record) => record.status === "Late").length, "clock", "Late arrivals", "warning")}
-          ${statCard("Group", escapeHtml(state.user.groupCode || "—"), "users", "Your current group")}
-        </div>
-        <div class="section two-col">
-          <section class="card"><div class="card-title-row"><h2 class="h2">Next class session</h2>${nextSession ? statusBadge(nextSession.status) : ""}</div>
-            ${nextSession ? `<h3 class="h3">${escapeHtml(nextSession.title)}</h3><p class="muted small">${escapeHtml(nextSession.groupCode)} · ${escapeHtml(formatDate(nextSession.startsAt))}</p>` : emptyState("No upcoming sessions", "Your lecturer or Academy staff will publish class sessions here.")}
-          </section>
-          <section class="card"><div class="card-title-row"><h2 class="h2">Recent attendance</h2><button class="btn btn-ghost btn-sm" data-page="attendance">View history</button></div>
-            ${records.slice(0,4).map((record) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(record.title)}</strong><div class="muted tiny">${escapeHtml(formatDate(record.startsAt))}</div></div>${statusBadge(record.status)}</div>`).join("") || '<p class="muted small">No attendance records yet.</p>'}
-          </section>
-        </div>`;
-    }
-
-    if (state.user.role === "lecturer") {
+    if (state.user.role === "admin") {
       const groups = state.cache.groups || [];
-      const sessions = state.cache.sessions || [];
-      const liveSession = sessions.find((item) => item.status === "Live");
-      return `${heading("Welcome back, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your assigned groups, sessions and attendance activity.", liveSession ? `<button class="btn btn-primary" data-action="open-qr" data-id="${liveSession.id}">${icon("qr", 15)} Open live QR</button>` : `<button class="btn btn-primary" data-page="sessions">${icon("qr", 15)} Open QR Check-in</button>`)}
+      const activeGroups = groups.filter((group) => group.status === "Active").length;
+      const qrReady = groups.filter((group) => group.qrActive).length;
+      const rows = groups.slice(0, 8).map((group) => `<tr>
+        <td><strong>${escapeHtml(group.groupId)}</strong><small class="cell-subtitle">${escapeHtml(group.program)}</small></td>
+        <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
+        <td>${statusBadge(group.qrActive ? "QR active" : "Not generated")}</td>
+        <td><button class="btn btn-secondary btn-sm" data-action="generate-group-qr" data-id="${group.id}" ${group.status !== "Active" ? "disabled" : ""}>${group.qrActive ? "Reissue / print" : "Generate QR"}</button></td>
+      </tr>`);
+      return `${heading("Group QR management", "Admin creates one permanent QR poster for each group. Lecturers start sessions by scanning; Students scan the same poster to check in.", `<button class="btn btn-secondary" data-page="groups">Manage groups</button>`)}
         <div class="grid stats-grid">
-          ${statCard("Assigned groups", groups.length, "users", "Groups you teach")}
-          ${statCard("Sessions", sessions.length, "calendar", "Recorded class sessions")}
-          ${statCard("Live sessions", sessions.filter((x) => x.status === "Live").length, "clipboard", "Currently open", "success")}
-          ${statCard("Students", groups.reduce((sum, item) => sum + Number(item.studentCount || 0), 0), "graduation", "Across your groups")}
+          ${statCard("Groups", groups.length, "book", "Registered Academy groups")}
+          ${statCard("Active groups", activeGroups, "check", "Available for attendance", "success")}
+          ${statCard("QR posters", qrReady, "qr", "Groups with an active permanent QR")}
+          ${statCard("To prepare", Math.max(0, activeGroups - qrReady), "alert", "Active groups without a QR", "warning")}
         </div>
-        <div class="section-head"><h2 class="h2">My groups</h2><button class="btn btn-ghost btn-sm" data-page="groups">View all</button></div>
-        <div class="grid two-card-grid">${groups.map((group) => `<article class="card"><div class="between">${statusBadge(group.status)}<span class="code-pill">${escapeHtml(group.groupId)}</span></div><h3 class="h3 group-card-title">${escapeHtml(group.program)}</h3><p class="muted small">${escapeHtml(group.studentCount)} students</p></article>`).join("") || emptyState("No assigned groups", "Ask Academy staff to assign a group to your lecturer profile.")}</div>`;
+        <section class="card section">
+          <div class="card-title-row"><div><h2 class="h2">Permanent group QR posters</h2><p class="muted small">Print each poster and place it with its matching group.</p></div><span class="badge purple">ADMIN ONLY</span></div>
+          ${groups.length ? table(["GROUP", "ASSIGNED LECTURER", "QR STATUS", "ACTION"], rows, "No active groups yet.") : emptyState("No groups yet", "Create a group before generating its QR poster.", '<button class="btn btn-primary" data-page="groups">Open Groups</button>')}
+        </section>`;
     }
 
-    const students = state.cache.students || [];
-    const lecturers = state.cache.lecturers || [];
-    const groups = state.cache.groups || [];
-    const sessions = state.cache.sessions || [];
-    return `${heading("Academy overview", "A clear operational view of people, groups and attendance.", `<button class="btn btn-primary" data-page="management">${icon("settings", 15)} Manage Academy</button><button class="btn btn-secondary" data-page="reports">${icon("file", 15)} Group reports</button>`)}
+    if (state.user.role === "administration") {
+      const data = state.cache.performance || { totals: {}, byRole: [], recentCheckIns: [] };
+      const totals = data.totals || {};
+      return `${heading("Academy attendance overview", "Review check-ins and punctuality across Staff, Lecturers, Mentors, Interns and Students.", `<button class="btn btn-primary" data-page="performance">${icon("chart", 15)} Open attendance review</button>`)}
+        <div class="grid stats-grid">
+          ${statCard("Active accounts", totals.activeUsers ?? 0, "users", "Monitored Academy accounts")}
+          ${statCard("Check-ins", totals.checkIns ?? 0, "clipboard", "Last 30 days")}
+          ${statCard("On time", totals.onTimeCheckIns ?? 0, "check", "Recorded check-ins", "success")}
+          ${statCard("Late", totals.lateCheckIns ?? 0, "clock", "Recorded late arrivals", "warning")}
+        </div>
+        <section class="card section">
+          <div class="card-title-row"><div><h2 class="h2">Attendance by role</h2><p class="muted tiny">Last 30 days · Presence records only</p></div><span class="badge purple">READ ONLY</span></div>
+          ${renderRoleSummary(data.byRole || [])}
+        </section>
+        <section class="card section">
+          <div class="card-title-row"><h2 class="h2">Recent check-ins</h2><button class="btn btn-ghost btn-sm" data-page="performance">View all</button></div>
+          ${renderRecentCheckIns(data.recentCheckIns || [])}
+        </section>`;
+    }
+
+    const records = state.cache.mySessionAttendance || [];
+    const onTime = records.filter((record) => record.status === "Present").length;
+    const late = records.filter((record) => record.status === "Late").length;
+    const latest = records[0];
+    return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your group session attendance at a glance.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan group QR</button>`)}
       <div class="grid stats-grid">
-        ${statCard("Students", students.length, "users", "Student records")}
-        ${statCard("Lecturers", lecturers.length, "graduation", "Teaching staff")}
-        ${statCard("Groups", groups.length, "book", "Active cohorts")}
-        ${statCard("Sessions", sessions.length, "calendar", "Attendance sessions")}
+        ${statCard("Sessions", records.length, "calendar", "Your attendance history")}
+        ${statCard("Present", onTime, "check", "Recorded on time", "success")}
+        ${statCard("Late", late, "clock", "Late arrivals", "warning")}
+        ${statCard("Punctuality", records.length ? Math.round((onTime / records.length) * 100) + "%" : "—", "chart", "On-time check-ins")}
       </div>
       <div class="section two-col">
-        <section class="card"><div class="card-title-row"><h2 class="h2">Academy operations</h2><span class="badge purple">Staff view</span></div>
-          <div class="quick-links">
-            <button class="quick-card" data-page="students">${icon("users", 22)}<strong>Manage students</strong><span>Create, edit and remove student records.</span></button>
-            <button class="quick-card" data-page="lecturers">${icon("graduation", 22)}<strong>Manage lecturers</strong><span>Maintain lecturer details and assignments.</span></button>
-            <button class="quick-card" data-page="groups">${icon("book", 22)}<strong>Manage groups</strong><span>Review cohorts and group information.</span></button>
-            <button class="quick-card" data-page="attendance">${icon("clipboard", 22)}<strong>Attendance</strong><span>Review and correct session attendance.</span></button>
-          </div>
+        <section class="card"><div class="card-title-row"><h2 class="h2">Latest session</h2>${latest ? statusBadge(latest.status) : ""}</div>
+          ${latest ? `<h3 class="h3">${escapeHtml(latest.groupCode)} · ${escapeHtml(latest.title)}</h3><p class="muted small">${escapeHtml(formatDate(latest.checkedInAt))}</p>` : emptyState("No sessions yet", state.user.role === "lecturer" ? "Select your assigned group and scan its permanent QR poster to start class." : "Your Lecturer starts the class by scanning the group's QR poster. Then scan the same poster to record attendance.")}
         </section>
-        <section class="card"><div class="card-title-row"><h2 class="h2">Upcoming sessions</h2><button class="btn btn-ghost btn-sm" data-page="sessions">All sessions</button></div>
-          ${sessions.filter((x) => x.status !== "Closed").slice(0,5).map((session) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(session.title)}</strong><div class="muted tiny">${escapeHtml(session.groupCode)} · ${escapeHtml(formatDate(session.startsAt))}</div></div>${statusBadge(session.status)}</div>`).join("") || '<p class="muted small">No upcoming sessions.</p>'}
+        <section class="card"><div class="card-title-row"><h2 class="h2">Recent attendance</h2><button class="btn btn-ghost btn-sm" data-page="my-attendance">View history</button></div>
+          ${records.slice(0,4).map((record) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(record.groupCode)} · ${escapeHtml(record.title)}</strong><div class="muted tiny">${escapeHtml(formatDate(record.checkedInAt))}</div></div>${statusBadge(record.status)}</div>`).join("") || '<p class="muted small">Your attendance history will appear here.</p>'}
         </section>
       </div>`;
+  }
+
+    function renderMyAttendance() {
+    const records = state.cache.mySessionAttendance || [];
+    const rows = records.map((record) => `<tr>
+      <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode || "Academy group")}</small></td>
+      <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
+    </tr>`);
+    const scanAction = state.user.role === "admin" ? "" : `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan group QR</button>`;
+    return `${heading("My attendance", "Your personal attendance in Academy group sessions.", scanAction)}
+      ${table(["GROUP / SESSION", "CHECKED IN", "STATUS", "TIME IN SESSION"], rows, "No group-session check-ins have been recorded for your account yet.")}`;
+  }
+
+    function renderRooms() {
+    const rooms = state.cache.rooms || [];
+    const rows = rooms.map((room) => `<tr data-status="${escapeHtml(room.status)}">
+      <td><strong>${escapeHtml(room.name)}</strong><small class="cell-subtitle">${escapeHtml(room.roomCode)}</small></td>
+      <td>${escapeHtml(room.location || "—")}</td>
+      <td>${escapeHtml(room.expectedStartTime)}</td>
+      <td>${statusBadge(room.status)}</td>
+      <td>
+        <div class="actions">
+          <button class="icon-btn table-action" data-action="edit-room" data-id="${room.id}" title="Edit classroom" aria-label="Edit classroom">${icon("edit", 15)}</button>
+          <button class="icon-btn table-action danger-action" data-action="delete-room" data-id="${room.id}" title="Delete classroom" aria-label="Delete classroom">${icon("trash", 15)}</button>
+        </div>
+      </td>
+    </tr>`);
+    return `${heading("Classroom management", "Manage Academy classroom records. Attendance QR posters are generated for groups, not rooms.", `<button class="btn btn-primary" data-action="create-room">${icon("plus", 15)} Add classroom</button>`)}
+      <section class="card room-qr-notice"><strong>Classroom directory</strong><p class="muted small">This CRUD maintains classroom information. Admin generates permanent attendance QR posters from the Groups workspace.</p></section>
+      ${managementToolbar(rooms, "Search classrooms...")}
+      ${table(["CLASSROOM", "LOCATION", "EXPECTED ARRIVAL", "ROOM STATUS", "ACTIONS"], rows, "No classrooms yet.")}`;
+  }
+
+    function renderTeamAccounts() {
+    const accounts = state.cache.teamAccounts || [];
+    const rows = accounts.map((account) => `<tr data-status="${escapeHtml(account.status)}">
+      <td>${personCell(account.fullName, account.email)}</td>
+      <td><span class="badge purple">${roleName(account.role)}</span></td>
+      <td>${statusBadge(account.status)}</td>
+      <td>
+        <div class="actions">
+          <button class="icon-btn table-action" data-action="edit-team-account" data-id="${account.id}" title="Edit account" aria-label="Edit account">${icon("edit", 15)}</button>
+          <button class="icon-btn table-action danger-action" data-action="delete-team-account" data-id="${account.id}" title="Delete account" aria-label="Delete account" ${Number(account.id) === Number(state.user.id) ? "disabled" : ""}>${icon("trash", 15)}</button>
+        </div>
+      </td>
+    </tr>`);
+    return `${heading("Team accounts", "Create and manage Admin, Administration and Staff login accounts.", `<button class="btn btn-primary" data-action="create-team-account">${icon("plus", 15)} Add account</button>`)}
+      <section class="card room-qr-notice"><strong>Restricted account directory</strong><p class="muted small">This CRUD includes only Admin, Administration and Staff. Student, Intern, Lecturer and Mentor accounts are intentionally excluded. The last active Admin cannot be removed or deactivated.</p></section>
+      ${managementToolbar(accounts, "Search team accounts...")}
+      ${table(["TEAM MEMBER", "ROLE", "STATUS", "ACTIONS"], rows, "No team accounts yet.")}`;
+  }
+
+  function renderRoleSummary(items) {
+    const names = { staff: "Staff", lecturer: "Lecturer", mentor: "Mentor", intern: "Intern", student: "Student" };
+    const rows = items.map((item) => `<tr>
+      <td><strong>${names[item.role] || escapeHtml(item.role)}</strong></td>
+      <td>${escapeHtml(item.activeUsers)}</td>
+      <td>${escapeHtml(item.checkIns)}</td>
+      <td>${escapeHtml(item.lateCheckIns)}</td>
+      <td>${escapeHtml(item.averageMinutesLate)} min</td>
+      <td>${Number(item.checkIns) ? Math.round(((Number(item.checkIns) - Number(item.lateCheckIns)) / Number(item.checkIns)) * 100) + "%" : "—"}</td>
+    </tr>`);
+    return table(["ROLE", "ACTIVE ACCOUNTS", "CHECK-INS", "LATE", "AVG. LATE", "ON-TIME RATE"], rows, "No attendance information for the selected period.");
+  }
+
+  function renderRecentCheckIns(records) {
+    const rows = records.map((record) => `<tr>
+      <td>${personCell(record.fullName, record.email)}</td>
+      <td><span class="badge purple">${roleName(record.role)}</span></td>
+      <td>${escapeHtml(record.roomName)} · ${escapeHtml(record.roomCode)}</td>
+      <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min` : "—"}</td>
+    </tr>`);
+    return table(["PERSON", "ROLE", "CLASSROOM", "CHECKED IN", "STATUS", "LATE BY"], rows, "No recent check-ins.");
+  }
+
+  function renderPerformance() {
+    const data = state.cache.performance || { totals: {}, byRole: [], recentCheckIns: [] };
+    const totals = data.totals || {};
+    return `${heading("Attendance review", "Read-only attendance and punctuality review across Staff, Lecturers, Mentors, Interns and Students.")}
+      <div class="grid stats-grid">
+        ${statCard("Active accounts", totals.activeUsers ?? 0, "users", "Monitored roles")}
+        ${statCard("Check-ins", totals.checkIns ?? 0, "clipboard", "Last 30 days")}
+        ${statCard("On time", totals.onTimeCheckIns ?? 0, "check", "Recorded on time", "success")}
+        ${statCard("Late", totals.lateCheckIns ?? 0, "clock", "Recorded late", "warning")}
+      </div>
+      <section class="card section"><div class="card-title-row"><div><h2 class="h2">Performance by role</h2><p class="muted tiny">Last 30 days · Based on recorded check-ins</p></div><span class="badge purple">READ ONLY</span></div>${renderRoleSummary(data.byRole || [])}</section>
+      <section class="card section"><div class="card-title-row"><h2 class="h2">Recent attendance</h2><span class="muted tiny">Latest 250 records</span></div>${renderRecentCheckIns(data.recentCheckIns || [])}</section>`;
+  }
+
+  function formatClock(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  const DEMO_ATTENDANCE_STORAGE_KEY = "smart-checkin-demo-attendance-v1";
+
+  function demoAttendanceSeed() {
+    return [
+      { id: "demo-1", name: "Mia Harper", email: "mia.harper@student.example.test", role: "student", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:56", status: "Present", minutesLate: 0 },
+      { id: "demo-2", name: "Noah Bennett", email: "noah.bennett@student.example.test", role: "student", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "09:08", status: "Late", minutesLate: 8 },
+      { id: "demo-3", name: "Ava Collins", email: "ava.collins@student.example.test", role: "student", date: "2026-12-03", room: "Studio 2", expected: "09:00", checkedIn: "08:53", status: "Present", minutesLate: 0 },
+      { id: "demo-4", name: "Ethan Brooks", email: "ethan.brooks@student.example.test", role: "student", date: "2026-12-03", room: "Studio 2", expected: "09:00", checkedIn: "09:17", status: "Late", minutesLate: 17 },
+      { id: "demo-5", name: "Olivia Reed", email: "olivia.reed@student.example.test", role: "student", date: "2026-12-02", room: "Design Lab", expected: "09:00", checkedIn: "08:59", status: "Present", minutesLate: 0 },
+      { id: "demo-6", name: "Liam Foster", email: "liam.foster@student.example.test", role: "student", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:04", status: "Late", minutesLate: 4 },
+      { id: "demo-7", name: "Sofia Murphy", email: "sofia.murphy@lecturer.example.test", role: "lecturer", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:48", status: "Present", minutesLate: 0 },
+      { id: "demo-8", name: "James Cooper", email: "james.cooper@lecturer.example.test", role: "lecturer", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:11", status: "Late", minutesLate: 11 },
+      { id: "demo-9", name: "Grace Peterson", email: "grace.peterson@mentor.example.test", role: "mentor", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:52", status: "Present", minutesLate: 0 },
+      { id: "demo-10", name: "Lucas Ward", email: "lucas.ward@mentor.example.test", role: "mentor", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:06", status: "Late", minutesLate: 6 },
+      { id: "demo-11", name: "Chloe Price", email: "chloe.price@intern.example.test", role: "intern", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:57", status: "Present", minutesLate: 0 },
+      { id: "demo-12", name: "Henry Ross", email: "henry.ross@intern.example.test", role: "intern", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:14", status: "Late", minutesLate: 14 },
+      { id: "demo-13", name: "Ella Bailey", email: "ella.bailey@staff.example.test", role: "staff", date: "2026-12-03", room: "Design Lab", expected: "09:00", checkedIn: "08:45", status: "Present", minutesLate: 0 },
+      { id: "demo-14", name: "Jack Turner", email: "jack.turner@staff.example.test", role: "staff", date: "2026-12-02", room: "Studio 2", expected: "09:00", checkedIn: "09:03", status: "Late", minutesLate: 3 },
+      { id: "demo-15", name: "Amelia Hayes", email: "amelia.hayes@student.example.test", role: "student", date: "2026-12-01", room: "Design Lab", expected: "09:00", checkedIn: "08:54", status: "Present", minutesLate: 0 },
+      { id: "demo-16", name: "Benjamin Gray", email: "benjamin.gray@student.example.test", role: "student", date: "2026-12-01", room: "Studio 2", expected: "09:00", checkedIn: "09:12", status: "Late", minutesLate: 12 },
+      { id: "demo-17", name: "Isabella James", email: "isabella.james@lecturer.example.test", role: "lecturer", date: "2026-12-01", room: "Design Lab", expected: "09:00", checkedIn: "08:58", status: "Present", minutesLate: 0 },
+      { id: "demo-18", name: "Daniel Scott", email: "daniel.scott@mentor.example.test", role: "mentor", date: "2026-12-01", room: "Studio 2", expected: "09:00", checkedIn: "09:09", status: "Late", minutesLate: 9 },
+      { id: "demo-19", name: "Lily Morgan", email: "lily.morgan@intern.example.test", role: "intern", date: "2026-12-01", room: "Design Lab", expected: "09:00", checkedIn: "08:51", status: "Present", minutesLate: 0 },
+      { id: "demo-20", name: "Alexander Bell", email: "alexander.bell@staff.example.test", role: "staff", date: "2026-12-01", room: "Studio 2", expected: "09:00", checkedIn: "09:07", status: "Late", minutesLate: 7 },
+    ];
+  }
+
+  function readDemoAttendance() {
+    try {
+      const saved = window.localStorage.getItem(DEMO_ATTENDANCE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Fall back to the original sample records when browser storage is unavailable.
+    }
+    const seed = demoAttendanceSeed();
+    persistDemoAttendance(seed);
+    return seed;
+  }
+
+  function persistDemoAttendance(records) {
+    state.cache.demoAttendanceRecords = records;
+    try {
+      window.localStorage.setItem(DEMO_ATTENDANCE_STORAGE_KEY, JSON.stringify(records));
+    } catch {
+      toast("Demo changes are available only until this page is closed because browser storage is unavailable.", true);
+    }
+  }
+
+  function attendanceModeSwitch(mode) {
+    return `<div class="attendance-mode-switch" role="group" aria-label="Attendance history mode">
+      <button type="button" class="btn ${mode === "live" ? "btn-primary" : "btn-secondary"}" data-action="set-attendance-mode" data-mode="live">Live records</button>
+      <button type="button" class="btn ${mode === "demo" ? "btn-primary" : "btn-secondary"}" data-action="set-attendance-mode" data-mode="demo">Demo records</button>
+    </div>`;
+  }
+
+  function renderAttendanceHistory() {
+    const mode = state.cache.attendanceMode || "live";
+    if (mode === "demo") return renderDemoAttendanceHistory();
+
+    const records = state.cache.attendanceRecords || [];
+    const liveError = state.cache.attendanceLoadError || "";
+    const presentCount = records.filter((record) => record.status === "Present").length;
+    const lateCount = records.filter((record) => record.status === "Late").length;
+    const uniquePeople = new Set(records.map((record) => record.userId)).size;
+    const rows = records.map((record) => `<tr data-attendance-row data-role="${escapeHtml(record.role)}" data-status="${escapeHtml(record.status.toLowerCase())}">
+      <td>${formatCalendarDate(record.attendanceDate)}</td>
+      <td>${personCell(record.fullName, record.email)}</td>
+      <td><span class="badge purple">${roleName(record.role)}</span></td>
+      <td>${escapeHtml(record.roomName)} <small class="cell-subtitle">${escapeHtml(record.roomCode)}</small></td>
+      <td>${formatClock(record.expectedAt)}</td>
+      <td><strong>${formatClock(record.checkedInAt)}</strong></td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min` : "—"}</td>
+      <td><span class="badge ${record.source === "Manual" ? "warning" : "neutral"}">${escapeHtml(record.source)}</span></td>
+      <td><div class="actions">
+        <button class="icon-btn table-action" data-action="edit-attendance" data-id="${record.id}" title="Correct attendance" aria-label="Correct attendance">${icon("edit", 15)}</button>
+        <button class="icon-btn table-action danger-action" data-action="delete-attendance" data-id="${record.id}" title="Delete attendance" aria-label="Delete attendance">${icon("trash", 15)}</button>
+      </div></td>
+    </tr>`);
+
+    return `${heading("Attendance History", "Real PostgreSQL check-ins. Use this view to correct actual attendance records.", `<button class="btn btn-primary" data-action="create-attendance">${icon("plus", 15)} Add attendance</button>`)}
+      ${attendanceModeSwitch(mode)}
+      ${liveError ? "<section class=\"card demo-attendance-banner\"><div><strong>LIVE RECORDS COULD NOT BE LOADED</strong><p>" + escapeHtml(liveError) + " You can still use Demo Records. Check the database connection and server logs before editing live attendance.</p></div><span class=\"badge warning\">DATABASE</span></section>" : ""}
+      <section class="card demo-attendance-banner">
+        <div><strong>LIVE ATTENDANCE RECORDS</strong><p>These entries are stored in PostgreSQL. Manual changes require a reason and are recorded in the immutable Audit Log.</p></div>
+        <span class="badge success">REAL DATA</span>
+      </section>
+      <div class="grid stats-grid">
+        ${statCard("Visits recorded", records.length, "clipboard", "Loaded records · max 1,000")}
+        ${statCard("Unique people", uniquePeople, "users", "Across five Academy roles")}
+        ${statCard("Present", presentCount, "check", "On-time attendance", "success")}
+        ${statCard("Late arrivals", lateCount, "clock", "Late attendance", "warning")}
+      </div>
+      <div class="demo-attendance-toolbar">
+        <div class="search-wrap">${icon("search", 16)}<input class="field" id="attendance-search" type="search" placeholder="Search name, email or classroom..." autocomplete="off" /></div>
+        <select class="select" id="attendance-role-filter" aria-label="Filter by role">
+          <option value="all">All roles</option><option value="student">Students</option><option value="lecturer">Lecturers</option><option value="mentor">Mentors</option><option value="intern">Interns</option><option value="staff">Staff</option>
+        </select>
+        <select class="select" id="attendance-status-filter" aria-label="Filter by attendance status">
+          <option value="all">All statuses</option><option value="present">Present</option><option value="late">Late</option>
+        </select>
+        <div class="demo-attendance-count"><strong>${records.length}</strong> records · <span data-attendance-visible-count>${records.length} shown</span></div>
+      </div>
+      ${table(["DATE", "PERSON", "ROLE", "CLASSROOM", "EXPECTED", "CHECK-IN", "STATUS", "LATE BY", "SOURCE", "ACTIONS"], rows, "No real check-ins yet. Use Add attendance to record a verified missed check-in.")}`;
+  }
+
+  function renderDemoAttendanceHistory() {
+    const records = state.cache.demoAttendanceRecords || [];
+    const presentCount = records.filter((record) => record.status === "Present").length;
+    const lateCount = records.filter((record) => record.status === "Late").length;
+    const uniquePeople = new Set(records.map((record) => record.email)).size;
+    const rows = records.map((record) => `<tr data-attendance-row data-role="${escapeHtml(record.role)}" data-status="${escapeHtml(record.status.toLowerCase())}">
+      <td>${formatCalendarDate(record.date)}</td>
+      <td>${personCell(record.name, record.email)}</td>
+      <td><span class="badge purple">${roleName(record.role)}</span></td>
+      <td>${escapeHtml(record.room)}</td>
+      <td>${escapeHtml(record.expected)}</td>
+      <td><strong>${escapeHtml(record.checkedIn)}</strong></td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min` : "—"}</td>
+      <td><span class="badge warning">DEMO</span></td>
+      <td><div class="actions">
+        <button class="icon-btn table-action" data-action="edit-demo-attendance" data-id="${escapeHtml(record.id)}" title="Edit demo attendance" aria-label="Edit demo attendance">${icon("edit", 15)}</button>
+        <button class="icon-btn table-action danger-action" data-action="delete-demo-attendance" data-id="${escapeHtml(record.id)}" title="Delete demo attendance" aria-label="Delete demo attendance">${icon("trash", 15)}</button>
+      </div></td>
+    </tr>`);
+
+    return `${heading("Attendance History · Demo", "Fictional sample people for UI demonstrations and CRUD testing. Changes stay in this browser and never touch PostgreSQL.", `<button class="btn btn-secondary" data-action="reset-demo-attendance">${icon("refresh", 15)} Reset samples</button><button class="btn btn-primary" data-action="create-demo-attendance">${icon("plus", 15)} Add demo visit</button>`)}
+      ${attendanceModeSwitch("demo")}
+      <section class="card demo-attendance-banner">
+        <div><strong>DEMO DATA · FICTIONAL PEOPLE</strong><p>These sample Students, Lecturers, Mentors, Interns and Staff are not real Academy accounts. Create, edit and delete their attendance freely to test the interface.</p></div>
+        <span class="badge warning">MOCK ONLY</span>
+      </section>
+      <div class="grid stats-grid">
+        ${statCard("Visits recorded", records.length, "clipboard", "Browser demo records")}
+        ${statCard("Unique people", uniquePeople, "users", "Across five roles")}
+        ${statCard("Present", presentCount, "check", "Sample on-time records", "success")}
+        ${statCard("Late arrivals", lateCount, "clock", "Sample late records", "warning")}
+      </div>
+      <div class="demo-attendance-toolbar">
+        <div class="search-wrap">${icon("search", 16)}<input class="field" id="attendance-search" type="search" placeholder="Search fake name, email or classroom..." autocomplete="off" /></div>
+        <select class="select" id="attendance-role-filter" aria-label="Filter by role">
+          <option value="all">All roles</option><option value="student">Students</option><option value="lecturer">Lecturers</option><option value="mentor">Mentors</option><option value="intern">Interns</option><option value="staff">Staff</option>
+        </select>
+        <select class="select" id="attendance-status-filter" aria-label="Filter by attendance status">
+          <option value="all">All statuses</option><option value="present">Present</option><option value="late">Late</option>
+        </select>
+        <div class="demo-attendance-count"><strong>${records.length}</strong> records · <span data-attendance-visible-count>${records.length} shown</span></div>
+      </div>
+      ${table(["DATE", "PERSON", "ROLE", "CLASSROOM", "EXPECTED", "CHECK-IN", "STATUS", "LATE BY", "SOURCE", "ACTIONS"], rows, "No demo attendance yet. Add a demo visit to test CRUD.")}`;
+  }
+
+  function filterAttendanceHistory() {
+    const search = (document.getElementById("attendance-search")?.value || "").trim().toLowerCase();
+    const role = document.getElementById("attendance-role-filter")?.value || "all";
+    const status = document.getElementById("attendance-status-filter")?.value || "all";
+    const rows = [...document.querySelectorAll("[data-attendance-row]")];
+    let visible = 0;
+
+    rows.forEach((row) => {
+      const matchesSearch = row.textContent.toLowerCase().includes(search);
+      const matchesRole = role === "all" || row.dataset.role === role;
+      const matchesStatus = status === "all" || row.dataset.status === status;
+      row.hidden = !(matchesSearch && matchesRole && matchesStatus);
+      if (!row.hidden) visible += 1;
+    });
+
+    const counter = document.querySelector("[data-attendance-visible-count]");
+    if (counter) counter.textContent = `${visible} shown`;
   }
 
   function renderPage() {
@@ -1082,8 +1234,21 @@
       return `${heading(labels[state.page]?.[0] || "Workspace", "Loading Academy data…")}<div class="loading-line"><span></span></div>`;
     }
 
+    if (state.pageError) {
+      return `${heading(labels[state.page]?.[0] || "Workspace", "This page could not load its latest data.")}${emptyState(
+        "Unable to load data",
+        escapeHtml(state.pageError),
+        '<button class="btn btn-primary" type="button" data-action="refresh-page">Try again</button>'
+      )}`;
+    }
+
     switch (state.page) {
       case "overview": return renderOverview();
+      case "rooms": return renderRooms();
+      case "team-accounts": return renderTeamAccounts();
+      case "performance": return renderPerformance();
+      case "my-attendance": return renderMyAttendance();
+      case "attendance-history": return renderAttendanceHistory();
       case "management": return renderManagement();
       case "students": return renderStudents();
       case "lecturers": return renderLecturers();
@@ -1092,7 +1257,6 @@
       case "sessions": return renderSessions();
       case "attendance": return renderAttendance();
       case "session": return renderSession();
-      case "qr-session": return renderQrSession();
       case "checkin": return renderCheckin();
       case "reports": return renderReports();
       case "report": return renderReport();
@@ -1102,6 +1266,19 @@
       case "profile": return renderProfile();
       default: return renderOverview();
     }
+  }
+
+  function formatCalendarDate(value) {
+    if (!value) return "—";
+    const raw = String(value).slice(0, 10);
+    const parts = raw.split("-").map(Number);
+    if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part))) return escapeHtml(value);
+    const [year, month, day] = parts;
+    return new Date(year, month - 1, day).toLocaleDateString([], {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
   }
 
   function formatDate(value) {
@@ -1123,65 +1300,107 @@
 
   async function loadPageData(page) {
     const user = state.user;
-    const load = async (key, endpoint) => { state.cache[key] = await api(endpoint); };
-
     if (page === "overview") {
-      if (user.role === "staff") {
-        await Promise.all([
-          load("students", "/api/students"),
-          load("lecturers", "/api/lecturers"),
-          load("groups", "/api/groups"),
-          load("sessions", "/api/attendance/sessions"),
-        ]);
-      } else if (user.role === "lecturer") {
-        await Promise.all([load("groups", "/api/groups"), load("sessions", "/api/attendance/sessions")]);
+      if (user.role === "admin") {
+        const groups = await api("/api/groups");
+        state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+      } else if (user.role === "administration") {
+        state.cache.performance = await api("/api/performance/overview");
       } else {
-        await Promise.all([load("myAttendance", "/api/attendance/mine"), load("sessions", "/api/attendance/sessions")]);
+        const records = await api("/api/attendance/mine");
+        state.cache.mySessionAttendance = Array.isArray(records) ? records : records.records || [];
       }
       return;
     }
-
-    if (page === "management") {
-      await Promise.all([
-        load("students", "/api/students"),
-        load("lecturers", "/api/lecturers"),
-        load("groups", "/api/groups"),
-        load("courses", "/api/courses"),
-        load("users", "/api/users"),
-      ]);
+    if (page === "rooms") {
+      const data = await api("/api/rooms");
+      state.cache.rooms = data.rooms || [];
     }
-    if (page === "students") await Promise.all([load("students", "/api/students"), load("groups", "/api/groups")]);
-    if (page === "lecturers") await Promise.all([load("lecturers", "/api/lecturers"), load("groups", "/api/groups")]);
-    if (page === "courses") await load("courses", "/api/courses");
+    if (page === "checkin" && user.role === "lecturer") {
+      const groups = await api("/api/groups");
+      state.cache.scanGroups = Array.isArray(groups) ? groups : groups.groups || [];
+    }
+    if (page === "students") {
+      const [students, groups] = await Promise.all([api("/api/students"), api("/api/groups")]);
+      state.cache.students = Array.isArray(students) ? students : students.students || [];
+      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+    }
     if (page === "groups") {
-      if (user.role === "staff") {
-        await Promise.all([
-          load("groups", "/api/groups"),
-          load("courses", "/api/courses"),
-          load("lecturers", "/api/lecturers"),
-        ]);
+      if (user.role === "lecturer") {
+        const groups = await api("/api/groups");
+        state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
       } else {
-        await load("groups", "/api/groups");
+        const [groups, courses, lecturers] = await Promise.all([
+          api("/api/groups"), api("/api/courses"), api("/api/lecturers"),
+        ]);
+        state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+        state.cache.courses = Array.isArray(courses) ? courses : courses.courses || [];
+        state.cache.lecturers = Array.isArray(lecturers) ? lecturers : lecturers.lecturers || [];
       }
     }
-    if (page === "sessions" || page === "attendance" || page === "checkin") {
-      if (page === "checkin") state.cache.checkin = true;
-      const requests = [load("sessions", "/api/attendance/sessions")];
-      if (page === "sessions" && user.role !== "student") requests.push(load("groups", "/api/groups"));
-      if (user.role === "student") requests.push(load("myAttendance", "/api/attendance/mine"));
-      await Promise.all(requests);
+    if (page === "courses") {
+      const courses = await api("/api/courses");
+      state.cache.courses = Array.isArray(courses) ? courses : courses.courses || [];
     }
-    if (page === "reports") await load("groups", "/api/groups");
+    if (page === "lecturers") {
+      const lecturers = await api("/api/lecturers");
+      state.cache.lecturers = Array.isArray(lecturers) ? lecturers : lecturers.lecturers || [];
+    }
     if (page === "users") {
-      const [users, students, lecturers] = await Promise.all([
-        api("/api/users"), api("/api/students"), api("/api/lecturers"),
-      ]);
-      state.cache.users = users;
-      state.cache.students = students;
-      state.cache.lecturers = lecturers;
+      const users = await api("/api/users");
+      state.cache.users = Array.isArray(users) ? users : users.users || [];
     }
-    if (page === "analytics") await load("analytics", "/api/analytics/overview");
-    if (page === "audit") await load("audit", "/api/audit");
+    if (page === "sessions") {
+      const [sessions, groups] = await Promise.all([
+        api("/api/attendance/sessions"), api("/api/groups"),
+      ]);
+      state.cache.sessions = Array.isArray(sessions) ? sessions : sessions.sessions || [];
+      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+    }
+    if (page === "team-accounts") {
+      const data = await api("/api/admin/accounts");
+      state.cache.teamAccounts = data.accounts || [];
+    }
+    if (page === "attendance-history") {
+      // Prepare fictional records before any database request so Demo mode always works.
+      if (!state.cache.demoAttendanceRecords) {
+        state.cache.demoAttendanceRecords = readDemoAttendance();
+      }
+      if (!state.cache.attendanceMode) state.cache.attendanceMode = "demo";
+
+      state.cache.attendanceRecords = state.cache.attendanceRecords || [];
+      state.cache.attendanceOptions = state.cache.attendanceOptions || { people: [], rooms: [] };
+
+      // A failed live endpoint must not block the Attendance page or Demo Records.
+      const [historyResult, optionsResult] = await Promise.allSettled([
+        api("/api/admin/attendance"),
+        api("/api/admin/attendance/options"),
+      ]);
+      const liveErrors = [];
+
+      if (historyResult.status === "fulfilled") {
+        state.cache.attendanceRecords = historyResult.value.records || [];
+      } else {
+        state.cache.attendanceRecords = [];
+        liveErrors.push(historyResult.reason?.message || "Could not load live attendance records.");
+      }
+
+      if (optionsResult.status === "fulfilled") {
+        state.cache.attendanceOptions = optionsResult.value || { people: [], rooms: [] };
+      } else {
+        state.cache.attendanceOptions = { people: [], rooms: [] };
+        liveErrors.push(optionsResult.reason?.message || "Could not load attendance form options.");
+      }
+
+      state.cache.attendanceLoadError = liveErrors.join(" ");
+    }
+    if (page === "performance") {
+      state.cache.performance = await api("/api/performance/overview");
+    }
+    if (page === "my-attendance") {
+      const sessionData = await api("/api/attendance/mine");
+      state.cache.mySessionAttendance = Array.isArray(sessionData) ? sessionData : sessionData.records || [];
+    }
     if (page === "profile") {
       state.cache.profile = await api("/api/profile");
       state.user = state.cache.profile.profile;
@@ -1191,20 +1410,19 @@
 
   async function navigate(page) {
     const allowedPages = navigation().flatMap((section) => section.items.map((item) => item[0]));
-    if (!allowedPages.includes(page) && !["session", "report", "qr-session"].includes(page)) return;
-    if (page !== "qr-session") stopQrMonitoring();
+    if (!allowedPages.includes(page)) return;
     if (page !== "checkin") stopCamera();
     state.page = page;
+    state.pageError = "";
     state.loading = true;
     renderShell(renderPage());
     try {
       await loadPageData(page);
     } catch (error) {
-      toast(error.message, true);
+      state.pageError = error?.message || "An unexpected error occurred while loading this page."; 
     } finally {
       state.loading = false;
       renderShell(renderPage());
-      if (page === "qr-session") drawQrCode();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
@@ -1310,24 +1528,226 @@
     form.dataset.lecturerOptions = JSON.stringify(lecturerOptions);
   }
 
-  function openSessionForm() {
-    const groups = state.cache.groups || [];
-    const groupOptions = groups.map((group) => [group.id, `${group.groupId} · ${group.program}`]);
-    const now = new Date();
-    const start = new Date(now.getTime() + 10 * 60000);
-    const end = new Date(start.getTime() + 90 * 60000);
-    const localValue = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+  function dateTimeLocalValue(value) {
+    const date = value ? new Date(value) : new Date();
+    if (Number.isNaN(date.getTime())) return "";
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  function openAttendanceForm(id = null) {
+    const records = state.cache.attendanceRecords || [];
+    const options = state.cache.attendanceOptions || { people: [], rooms: [] };
+    const record = id ? records.find((item) => Number(item.id) === Number(id)) : null;
+    if (id && !record) {
+      toast("Attendance record was not found. Refresh the history and try again.", true);
+      return;
+    }
+
+    const editing = Boolean(record);
+    const peopleOptions = (options.people || []).map((person) => [
+      person.id,
+      `${person.fullName} · ${roleName(person.role)} · ${person.email}`,
+    ]);
+    const roomList = [...(options.rooms || [])];
+    if (editing && !roomList.some((room) => Number(room.id) === Number(record.roomId))) {
+      roomList.push({ id: record.roomId, name: record.roomName, roomCode: record.roomCode, expectedStartTime: formatClock(record.expectedAt), inactive: true });
+    }
+    const roomOptions = roomList.map((room) => [
+      room.id,
+      `${room.name} · ${room.roomCode}${room.inactive ? " · INACTIVE" : ""}`,
+    ]);
+
+    if (!editing && (!peopleOptions.length || !roomOptions.length)) {
+      toast("An active Academy account and an active classroom are required before adding attendance.", true);
+      return;
+    }
+    if (editing && !roomOptions.length) {
+      toast("No classroom options are available.", true);
+      return;
+    }
 
     showModal(`
-      <form class="modal" data-form="session">
-        <div class="modal-head"><div><div class="eyebrow">CLASS OPERATIONS</div><h2 class="h2">Create session</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
-        ${field("Session title", "title", "", "text", "required maxlength=\"160\"")}
-        ${selectField("Group", "groupId", groupOptions, groupOptions[0]?.[0])}
-        ${field("Starts at", "startsAt", localValue(start), "datetime-local", "required")}
-        ${field("Ends at", "endsAt", localValue(end), "datetime-local", "required")}
-        ${selectField("QR rotation", "qrRotationSeconds", [[30,"30 seconds"],[45,"45 seconds"],[60,"60 seconds"]], "30")}
-        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Create session</button></div>
+      <form class="modal" data-form="attendance-record" ${editing ? `data-id="${record.id}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">ATTENDANCE MANAGEMENT</div><h2 class="h2">${editing ? "Correct attendance" : "Add missed attendance"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${editing
+          ? `<section class="card"><strong>${escapeHtml(record.fullName)}</strong><p class="muted tiny">${escapeHtml(record.email)} · ${roleName(record.role)}</p></section>`
+          : selectField("Academy member", "userId", peopleOptions, peopleOptions[0]?.[0])}
+        ${selectField("Classroom", "roomId", roomOptions, record?.roomId || roomOptions[0]?.[0])}
+        ${field("Check-in date and time · local timezone", "checkedInAt", dateTimeLocalValue(record?.checkedInAt), "datetime-local", "required")}
+        ${selectField("Attendance status", "status", [
+          ["Automatic", "Automatic (based on room arrival time)"],
+          ["Present", "Present"],
+          ["Late", "Late"],
+        ], "Automatic")}
+        <label class="field-label" for="attendance-reason">Reason for ${editing ? "correction" : "manual entry"}</label>
+        <textarea class="field" id="attendance-reason" name="reason" rows="3" minlength="5" maxlength="500" required placeholder="${editing ? "Explain why this attendance record is being corrected..." : "Example: Student attended class but forgot to scan the classroom QR..."}"></textarea>
+        <p class="muted tiny">Use manual entry only after confirming the person attended in person. The record will be marked Manual; your reason and previous values are saved in the immutable Audit Log. Dates are evaluated using Asia/Yerevan.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save correction" : "Create attendance"}</button></div>
       </form>`);
+  }
+
+  async function deleteAttendanceRecord(id) {
+    const record = (state.cache.attendanceRecords || []).find((item) => Number(item.id) === Number(id));
+    if (!record) {
+      toast("Attendance record was not found.", true);
+      return;
+    }
+    if (!window.confirm(`Delete the attendance entry for ${record.fullName} at ${record.roomName}?`)) return;
+    const reason = window.prompt("Required: explain why this attendance record is being deleted (5–500 characters).");
+    if (reason === null) return;
+    if (reason.trim().length < 5 || reason.trim().length > 500) {
+      toast("Enter a deletion reason between 5 and 500 characters.", true);
+      return;
+    }
+
+    try {
+      await api(`/api/admin/attendance/${id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      await navigate("attendance-history");
+      toast("Attendance record deleted and logged.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  function demoTimeToMinutes(value) {
+    const match = /^(?:([01]?[0-9]|2[0-3])):([0-5][0-9])$/.exec(String(value || ""));
+    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  }
+
+  function openDemoAttendanceForm(id = null) {
+    const records = state.cache.demoAttendanceRecords || [];
+    const record = id ? records.find((item) => String(item.id) === String(id)) : null;
+    if (id && !record) {
+      toast("Demo attendance record was not found.", true);
+      return;
+    }
+
+    const people = [...new Map(demoAttendanceSeed().map((item) => [item.email, {
+      name: item.name, email: item.email, role: item.role,
+    }])).values()];
+    const peopleOptions = people.map((person) => [
+      person.email,
+      `${person.name} · ${roleName(person.role)}`,
+    ]);
+    const rooms = [...new Set(demoAttendanceSeed().map((item) => item.room))];
+    const roomOptions = rooms.map((room) => [room, room]);
+
+    showModal(`
+      <form class="modal" data-form="demo-attendance" ${record ? `data-id="${escapeHtml(record.id)}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">DEMO DATA ONLY</div><h2 class="h2">${record ? "Edit demo visit" : "Add demo visit"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${selectField("Fictional person", "email", peopleOptions, record?.email || peopleOptions[0]?.[0])}
+        ${field("Attendance date", "date", record?.date || new Date().toISOString().slice(0, 10), "date", "required")}
+        ${selectField("Classroom", "room", roomOptions, record?.room || roomOptions[0]?.[0])}
+        ${field("Expected arrival", "expected", record?.expected || "09:00", "time", "required")}
+        ${field("Check-in time", "checkedIn", record?.checkedIn || "09:00", "time", "required")}
+        ${selectField("Status", "status", [["Automatic", "Automatic (calculate from time)"], ["Present", "Present"], ["Late", "Late"]], "Automatic")}
+        <p class="muted tiny">These are fictional sample profiles. Demo changes are saved in this browser only and never create or update PostgreSQL records.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${record ? "Save demo changes" : "Add demo visit"}</button></div>
+      </form>`);
+  }
+
+  function isHtmlForm(candidate) {
+    return Boolean(
+      candidate &&
+      candidate.nodeType === 1 &&
+      candidate.tagName === "FORM" &&
+      candidate.namespaceURI === "http://www.w3.org/1999/xhtml" &&
+      candidate.ownerDocument === document
+    );
+  }
+
+  function getFormValues(form) {
+    if (!isHtmlForm(form)) {
+      const received = form?.tagName || form?.constructor?.name || typeof form;
+      throw new TypeError(`Form submission handler expected an HTMLFormElement; received ${received}.`);
+    }
+
+    // FormData is only constructed from the verified native form element.
+    // This preserves standard browser handling for successful form controls.
+    return Object.fromEntries(new FormData(form).entries());
+  }
+
+  function saveDemoAttendanceForm(form) {
+    const data = getFormValues(form);
+    const records = [...(state.cache.demoAttendanceRecords || [])];
+    const person = [...new Map(demoAttendanceSeed().map((item) => [item.email, {
+      name: item.name, email: item.email, role: item.role,
+    }])).values()].find((item) => item.email === data.email);
+    if (!person) {
+      toast("Choose one of the fictional sample people.", true);
+      return false;
+    }
+
+    const expectedMinutes = demoTimeToMinutes(data.expected);
+    const checkedMinutes = demoTimeToMinutes(data.checkedIn);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date) ||
+        expectedMinutes === null || checkedMinutes === null) {
+      toast("Enter a valid date and both times.", true);
+      return false;
+    }
+
+    const duplicate = records.find((item) =>
+      String(item.id) !== String(form.dataset.id || "") &&
+      item.email === person.email && item.room === data.room && item.date === data.date
+    );
+    if (duplicate) {
+      toast("This fictional person already has a demo visit for that room and date.", true);
+      return false;
+    }
+
+    const calculatedLate = Math.max(0, checkedMinutes - expectedMinutes);
+    const status = data.status === "Automatic"
+      ? (calculatedLate > 0 ? "Late" : "Present")
+      : data.status;
+    if (!["Present", "Late"].includes(status)) {
+      toast("Choose Automatic, Present or Late.", true);
+      return false;
+    }
+    const minutesLate = status === "Late" ? Math.max(1, calculatedLate) : 0;
+
+    const updated = {
+      id: form.dataset.id || `demo-${Date.now()}`,
+      ...person,
+      date: data.date,
+      room: data.room,
+      expected: data.expected,
+      checkedIn: data.checkedIn,
+      status,
+      minutesLate,
+    };
+
+    const index = records.findIndex((item) => String(item.id) === String(updated.id));
+    if (index >= 0) records[index] = updated;
+    else records.unshift(updated);
+
+    persistDemoAttendance(records);
+    closeModal();
+    renderShell(renderPage());
+    toast(index >= 0 ? "Demo visit updated." : "Demo visit added.");
+    return true;
+  }
+
+  function resetDemoAttendance() {
+    if (!window.confirm("Restore the original 20 fictional attendance examples? Your current browser-only demo edits will be replaced.")) return;
+    persistDemoAttendance(demoAttendanceSeed());
+    renderShell(renderPage());
+    toast("The original fictional demo records have been restored.");
+  }
+
+  function deleteDemoAttendance(id) {
+    const records = state.cache.demoAttendanceRecords || [];
+    const record = records.find((item) => String(item.id) === String(id));
+    if (!record) {
+      toast("Demo visit was not found.", true);
+      return;
+    }
+    if (!window.confirm(`Delete the fictional visit for ${record.name}?`)) return;
+    persistDemoAttendance(records.filter((item) => String(item.id) !== String(id)));
+    renderShell(renderPage());
+    toast("Demo visit deleted. Live attendance was not changed.");
   }
 
   function openCorrectionForm(record) {
@@ -1358,7 +1778,7 @@
   async function saveEntity(form) {
     const kind = form.dataset.kind;
     const id = form.dataset.id;
-    const data = Object.fromEntries(new FormData(form).entries());
+    const data = getFormValues(form);
     const endpoint = `/api/${kind}`;
     const result = await api(id ? `${endpoint}/${id}` : endpoint, {
       method: id ? "PATCH" : "POST",
@@ -1384,7 +1804,136 @@
     }
   }
 
-  async function openSession(id) {
+  function openRoomForm(id = null) {
+    const room = id
+      ? (state.cache.rooms || []).find((item) => Number(item.id) === Number(id))
+      : null;
+    if (id && !room) {
+      toast("Classroom was not found. Refresh the list and try again.", true);
+      return;
+    }
+
+    const editing = Boolean(room);
+    showModal(`
+      <form class="modal" data-form="room" ${editing ? `data-id="${room.id}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">CLASSROOM SETUP</div><h2 class="h2">${editing ? "Edit classroom" : "Add classroom"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${field("Room code", "roomCode", room?.roomCode || "", "text", 'required maxlength="20" placeholder="ROOM-101"')}
+        ${field("Classroom name", "name", room?.name || "", "text", 'required maxlength="120" placeholder="Room 101"')}
+        ${field("Building / location", "location", room?.location || "", "text", 'maxlength="160" placeholder="Main building, first floor"')}
+        ${field("Expected daily arrival time", "expectedStartTime", room?.expectedStartTime || "09:00", "time", "required")}
+        ${editing ? selectField("Room status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], room.status) : ""}
+        <p class="muted tiny">The expected time determines whether check-ins are marked Present or Late. Inactive rooms cannot receive new QR codes or check-ins.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save changes" : "Create classroom"}</button></div>
+      </form>`);
+  }
+
+  async function removeRoom(id) {
+    const room = (state.cache.rooms || []).find((item) => Number(item.id) === Number(id));
+    const name = room?.name || "this classroom";
+    if (!window.confirm(`Delete ${name}? Rooms with attendance history cannot be deleted.`)) return;
+
+    try {
+      await api(`/api/rooms/${id}`, { method: "DELETE" });
+      await navigate(state.page === "overview" ? "overview" : "rooms");
+      toast("Classroom deleted.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  function openTeamAccountForm(id = null) {
+    const account = id
+      ? (state.cache.teamAccounts || []).find((item) => Number(item.id) === Number(id))
+      : null;
+    if (id && !account) {
+      toast("Team account was not found. Refresh the list and try again.", true);
+      return;
+    }
+
+    const editing = Boolean(account);
+    const roleOptions = [
+      ["admin", "Admin"],
+      ["administration", "Administration"],
+      ["staff", "Staff"],
+    ];
+    showModal(`
+      <form class="modal" data-form="team-account" ${editing ? `data-id="${account.id}"` : ""}>
+        <div class="modal-head"><div><div class="eyebrow">TEAM ACCESS</div><h2 class="h2">${editing ? "Edit team account" : "Create team account"}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        ${field("Full name", "fullName", account?.fullName || "", "text", 'required maxlength="120"')}
+        ${field("Email address", "email", account?.email || "", "email", "required maxlength=\"254\"")}
+        ${selectField("Account role", "role", roleOptions, account?.role || "staff")}
+        ${editing ? selectField("Account status", "status", [["Active", "Active"], ["Inactive", "Inactive"]], account.status) : ""}
+        ${field(editing ? "New password (optional)" : "Initial password", "password", "", "password", `${editing ? "" : "required"} minlength="12" autocomplete="new-password" placeholder="${editing ? "Leave blank to keep the current password" : "At least 12 characters"}"`)}
+        <p class="muted tiny">Only Admin, Administration and Staff accounts can be managed here. Student, Intern, Lecturer and Mentor are not available in this form.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${editing ? "Save changes" : "Create account"}</button></div>
+      </form>`);
+  }
+
+  async function removeTeamAccount(id) {
+    const account = (state.cache.teamAccounts || []).find((item) => Number(item.id) === Number(id));
+    if (Number(id) === Number(state.user.id)) {
+      toast("You cannot delete your own account.", true);
+      return;
+    }
+    const name = account?.fullName || "this team account";
+    if (!window.confirm(`Delete ${name}? Accounts with attendance history must be deactivated instead.`)) return;
+
+    try {
+      await api(`/api/admin/accounts/${id}`, { method: "DELETE" });
+      await navigate("team-accounts");
+      toast("Team account deleted.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  async function openGroupQr(id) {
+    try {
+      const result = await api(`/api/groups/${id}/qr`, { method: "POST" });
+      state.currentGroupQr = result;
+      const groups = await api("/api/groups");
+      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+      showModal(`
+        <div class="modal room-qr-modal">
+          <div class="modal-head"><div><div class="eyebrow">PERMANENT GROUP QR</div><h2 class="h2">${escapeHtml(result.group.groupId)}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+          <div class="room-qr-print">
+            <div class="room-qr-brand">PICSART ACADEMY · SMART CHECK-IN</div>
+            <h1>${escapeHtml(result.group.groupId)}</h1>
+            <p>${escapeHtml(result.group.program)} · Lecturer: ${escapeHtml(result.group.lecturer || "Unassigned")}</p>
+            <div id="group-qr-code" class="room-qr-code"></div>
+            <h2>SCAN TO CHECK IN</h2>
+            <p>Lecturer selects this group and scans to start class. Students scan the same poster to record attendance.</p>
+          </div>
+          <p class="muted tiny room-qr-instructions">Print and place this poster with its matching group. Reissuing the code invalidates the previous poster.</p>
+          <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button><button class="btn btn-primary" type="button" data-action="print-group-qr">${icon("download", 15)} Print group QR</button></div>
+        </div>`);
+      const target = document.getElementById("group-qr-code");
+      if (target && typeof window.QRCode === "function") {
+        new window.QRCode(target, {
+          text: result.qr.token,
+          width: 280,
+          height: 280,
+          colorDark: "#09090d",
+          colorLight: "#ffffff",
+          correctLevel: window.QRCode.CorrectLevel?.H,
+        });
+      } else if (target) {
+        target.textContent = "QR generator could not load. Check your internet connection and try again.";
+      }
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
+
+  function printGroupQr() {
+    if (!state.currentGroupQr || !document.getElementById("group-qr-code")?.childElementCount) {
+      toast("The group QR code is not ready to print.", true);
+      return;
+    }
+    window.print();
+  }
+
+    async function openSession(id) {
     try {
       state.currentSession = await api(`/api/attendance/sessions/${id}/records`);
       state.page = "session";
@@ -1426,13 +1975,16 @@
   }
 
   async function handleFormSubmit(event) {
-    const form = event.target.closest("form[data-form]");
-    if (!form) return;
+    // The submit event target is the form itself. Do not search composedPath():
+    // that path may contain non-form wrappers and can select the wrong element
+    // when dynamically-created modal content is involved.
+    const form = event.target;
+    if (!isHtmlForm(form) || !form.hasAttribute("data-form")) return;
     event.preventDefault();
 
     try {
       if (form.dataset.form === "login") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify(data) });
         state.user = result.user;
         applyTheme(state.user.theme);
@@ -1442,13 +1994,69 @@
         return;
       }
 
+      if (form.dataset.form === "room") {
+        const data = getFormValues(form);
+        const roomId = form.dataset.id;
+        await api(roomId ? `/api/rooms/${roomId}` : "/api/rooms", {
+          method: roomId ? "PATCH" : "POST",
+          body: JSON.stringify(data),
+        });
+        closeModal();
+        await navigate(state.page === "overview" ? "overview" : "rooms");
+        toast(roomId ? "Classroom updated." : "Classroom created. Generate its QR code and print the poster.");
+        return;
+      }
+
+      if (form.dataset.form === "demo-attendance") {
+        saveDemoAttendanceForm(form);
+        return;
+      }
+
+      if (form.dataset.form === "attendance-record") {
+        const data = getFormValues(form);
+        const recordId = form.dataset.id;
+        data.roomId = Number(data.roomId);
+        if (!recordId) data.userId = Number(data.userId);
+        const localDateTime = data.checkedInAt;
+        const parsedDateTime = new Date(localDateTime);
+        if (!localDateTime || Number.isNaN(parsedDateTime.getTime())) {
+          toast("Choose a valid attendance date and time.", true);
+          return;
+        }
+        data.checkedInAt = parsedDateTime.toISOString();
+        if (!data.status) delete data.status;
+
+        await api(recordId ? `/api/admin/attendance/${recordId}` : "/api/admin/attendance", {
+          method: recordId ? "PATCH" : "POST",
+          body: JSON.stringify(data),
+        });
+        closeModal();
+        await navigate("attendance-history");
+        toast(recordId ? "Attendance corrected and added to the Audit Log." : "Manual attendance created and added to the Audit Log.");
+        return;
+      }
+
+      if (form.dataset.form === "team-account") {
+        const data = getFormValues(form);
+        if (!data.password) delete data.password;
+        const accountId = form.dataset.id;
+        await api(accountId ? `/api/admin/accounts/${accountId}` : "/api/admin/accounts", {
+          method: accountId ? "PATCH" : "POST",
+          body: JSON.stringify(data),
+        });
+        closeModal();
+        await navigate("team-accounts");
+        toast(accountId ? "Team account updated." : "Team account created.");
+        return;
+      }
+
       if (form.dataset.form === "entity") {
         await saveEntity(form);
         return;
       }
 
       if (form.dataset.form === "account") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const payload = {
           role: data.role,
           password: data.password,
@@ -1461,19 +2069,8 @@
         return;
       }
 
-      if (form.dataset.form === "session") {
-        const data = Object.fromEntries(new FormData(form).entries());
-        data.groupId = Number(data.groupId);
-        data.qrRotationSeconds = Number(data.qrRotationSeconds);
-        await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
-        closeModal();
-        await navigate("sessions");
-        toast("Attendance session created.");
-        return;
-      }
-
       if (form.dataset.form === "correction") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         await api(`/api/attendance/records/${form.dataset.id}`, { method: "PATCH", body: JSON.stringify(data) });
         closeModal();
         await openSession(state.currentSession.session.id);
@@ -1482,7 +2079,7 @@
       }
 
       if (form.dataset.form === "finalize") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const result = await api(`/api/attendance/sessions/${form.dataset.id}/finalize`, { method: "POST", body: JSON.stringify(data) });
         closeModal();
         toast(`Attendance finalized. ${result.markedAbsent} students marked absent.`);
@@ -1490,7 +2087,7 @@
         return;
       }
       if (form.dataset.form === "profile") {
-        const data = Object.fromEntries(new FormData(form).entries());
+        const data = getFormValues(form);
         const result = await api("/api/profile", { method: "PATCH", body: JSON.stringify(data) });
         state.user = { ...state.user, ...result.profile };
         closeModal();
@@ -1576,11 +2173,11 @@
 
   async function logout() {
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* local sign-out still follows */ }
-    stopQrMonitoring();
     stopCamera();
     state.user = null;
     state.cache = {};
-    state.currentQr = null;
+    state.pageError = "";
+    state.currentGroupQr = null;
     state.checkinResult = null;
     state.page = "overview";
     renderLogin("You have signed out.");
@@ -1603,23 +2200,35 @@
     if (action === "logout") await logout();
     if (action === "set-theme") await saveThemePreference(actionButton.dataset.theme);
     if (action === "create") openEntityForm(kind);
+    if (action === "create-room") openRoomForm();
+    if (action === "create-team-account") openTeamAccountForm();
+    if (action === "edit-team-account") openTeamAccountForm(id);
+    if (action === "delete-team-account") await removeTeamAccount(id);
+    if (action === "edit-room") openRoomForm(id);
+    if (action === "delete-room") await removeRoom(id);
+    if (action === "set-attendance-mode") {
+      if (["live", "demo"].includes(actionButton.dataset.mode)) {
+        state.cache.attendanceMode = actionButton.dataset.mode;
+        renderShell(renderPage());
+      }
+    }
+    if (action === "create-demo-attendance") openDemoAttendanceForm();
+    if (action === "edit-demo-attendance") openDemoAttendanceForm(id);
+    if (action === "delete-demo-attendance") deleteDemoAttendance(id);
+    if (action === "reset-demo-attendance") resetDemoAttendance();
+    if (action === "create-attendance") openAttendanceForm();
+    if (action === "edit-attendance") openAttendanceForm(id);
+    if (action === "delete-attendance") await deleteAttendanceRecord(id);
+    if (action === "generate-group-qr") await openGroupQr(id);
+    if (action === "print-group-qr") printGroupQr();
     if (action === "edit") openEntityForm(kind, id);
     if (action === "delete") await removeEntity(kind, id);
     if (action === "create-account") openAccountForm();
-    if (action === "create-session") openSessionForm();
-    if (action === "start-session") await startSession(id);
-    if (action === "open-qr") await openQrSession(id);
     if (action === "start-camera") await startCamera();
     if (action === "stop-camera") stopCamera();
-    if (action === "toggle-fullscreen") {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is unavailable in this browser.", true));
-      } else {
-        document.exitFullscreen?.();
-      }
-    }
     if (action === "open-session") await openSession(id);
     if (action === "close-session") await closeSession(id);
+    if (action === "refresh-page") await navigate(state.page);
     if (action === "finalize-session") openFinalizeForm(id);
     if (action === "correct-attendance") {
       const record = state.currentSession?.records.find((item) => Number(item.id) === Number(id));
@@ -1638,6 +2247,7 @@
 
   document.addEventListener("input", (event) => {
     if (event.target.matches("#table-search")) filterManagementTable();
+    if (event.target.matches("#attendance-search")) filterAttendanceHistory();
   });
 
   document.addEventListener("change", async (event) => {
@@ -1646,7 +2256,13 @@
       return;
     }
 
+    if (event.target.id === "scan-group-select") {
+      state.selectedScanGroupId = event.target.value;
+      state.cameraMessage = "";
+    }
+    if (event.target.id === "scan-duration-select") state.scanDurationMinutes = Number(event.target.value) || 90;
     if (event.target.matches("#table-status-filter")) filterManagementTable();
+    if (event.target.matches("#attendance-role-filter, #attendance-status-filter")) filterAttendanceHistory();
 
     const accountForm = event.target.closest('form[data-form="account"]');
     if (accountForm && event.target.name === "role") {

@@ -393,7 +393,15 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
   padding: 32px clamp(22px,5vw,70px);
   background: radial-gradient(ellipse at 60% 48%,rgba(124,58,237,.055),transparent 56%),#0b0a10;
 }
-.login-card { width: min(100%,410px); }
+.login-card {
+  width: min(100%, 430px);
+  padding: clamp(24px, 3.2vw, 38px);
+  border: 1px solid rgba(177,154,214,.16);
+  border-radius: 22px;
+  background: rgba(21,19,28,.88);
+  box-shadow: 0 24px 70px rgba(0,0,0,.20);
+  backdrop-filter: blur(18px);
+}
 .login-card h2 { margin: 10px 0 5px; font-size: 30px; letter-spacing: -.05em; }
 .login-card > .muted { margin: 0 0 28px; font-size: 12px; }
 .login-card .field { width: 100%; min-height: 46px; margin-bottom: 8px; }
@@ -830,4 +838,117 @@ tbody tr:hover { background: rgba(139,92,246,.055); }
 .qr-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 620px) {
   .qr-metrics { grid-template-columns: 1fr; }
+}
+
+/* Admin-only demo attendance history */
+.demo-attendance-banner {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; margin-bottom: 18px; padding: 17px 20px;
+  border: 1px solid rgba(245, 188, 92, .24);
+  background: linear-gradient(115deg, rgba(245, 178, 72, .09), rgba(255,255,255,.018));
+}
+.demo-attendance-banner strong { color: #f1c47b; font-size: 11px; letter-spacing: .1em; }
+.demo-attendance-banner p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.demo-attendance-toolbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 11px;
+  margin: 16px 0 12px; padding: 12px;
+  border: 1px solid rgba(173,151,209,.12); border-radius: 12px;
+  background: rgba(17,16,24,.72);
+}
+.demo-attendance-toolbar .search-wrap { flex: 1 1 250px; min-width: 190px; }
+.demo-attendance-toolbar .select { width: 155px; min-width: 140px; }
+.demo-attendance-count { margin-left: auto; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.demo-attendance-count strong { color: var(--text); }
+.demo-attendance-toolbar + .table-wrap { margin-top: 0; }
+@media (max-width: 760px) {
+  .demo-attendance-banner { align-items: flex-start; flex-direction: column; }
+  .demo-attendance-toolbar { align-items: stretch; }
+  .demo-attendance-toolbar .search-wrap, .demo-attendance-toolbar .select { width: 100%; }
+  .demo-attendance-count { width: 100%; margin-left: 0; }
+}
+
+/* Room QR management */
+.room-qr-notice { margin-bottom: 18px; padding: 18px 20px; }
+.room-qr-notice > strong { display: block; margin-bottom: 5px; font-size: 13px; }
+.room-qr-notice p { margin: 0; line-height: 1.6; }
+.room-qr-modal { width: min(100%, 520px); }
+.room-qr-print {
+  display: grid; justify-items: center; text-align: center;
+  padding: 26px 22px; margin: 8px auto 15px;
+  border: 1px solid var(--border); border-radius: 15px;
+  background: #fff; color: #191622; max-width: 420px;
+}
+.room-qr-brand { font-size: 9px; font-weight: 850; letter-spacing: .17em; color: #6e50d6; }
+.room-qr-print h1 { margin: 12px 0 4px; color: #211d2c; font-size: 27px; letter-spacing: -.04em; }
+.room-qr-print p { margin: 0; color: #686477; font-size: 12px; }
+.room-qr-code { display: grid; place-items: center; width: 300px; min-height: 300px; margin: 17px 0; }
+.room-qr-code img, .room-qr-code canvas { display: block; max-width: 100%; height: auto; }
+.room-qr-print h2 { margin: 0 0 7px; color: #2a2440; font-size: 15px; letter-spacing: .1em; }
+.room-qr-print > p:last-child { max-width: 260px; line-height: 1.5; }
+.room-qr-instructions { text-align: center; line-height: 1.6; }
+@media print {
+  body * { visibility: hidden !important; }
+  .modal-backdrop, .modal-backdrop.open { visibility: visible !important; position: static !important; display: block !important; background: transparent !important; }
+  .room-qr-print, .room-qr-print * { visibility: visible !important; }
+  .room-qr-print {
+    display: grid !important; position: fixed !important; inset: 0 !important;
+    width: 100vw !important; max-width: none !important; min-height: 100vh;
+    margin: 0 !important; padding: 30mm 15mm !important; border: 0 !important;
+    border-radius: 0 !important; box-shadow: none !important;
+  }
+  .room-qr-modal > :not(.room-qr-print) { display: none !important; }
+}
+
+/* Switch between genuine Academy records and browser-only fictional sample data. */
+.attendance-mode-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.attendance-mode-switch .btn { min-width: 132px; }
+ 
+/* Student notifications and role-scoped break oversight */
+.notification-list {
+  display: grid;
+  gap: 10px;
+}
+.notification-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.notification-card.is-unread {
+  border-color: rgba(143, 112, 238, .46);
+  background: linear-gradient(115deg, rgba(124, 94, 219, .10), var(--surface) 64%);
+}
+.notification-card-copy { min-width: 0; flex: 1; }
+.notification-card-copy > strong { display: block; margin-top: 6px; color: var(--text); font-size: 13px; }
+.notification-card-copy p { margin: 5px 0 6px; line-height: 1.55; }
+.notification-card-meta { display: flex; align-items: center; gap: 8px; }
+.active-break-card { margin-bottom: 18px; }
+.active-break-deadline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 14px 0 8px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface2);
+}
+.active-break-deadline span { color: var(--muted); font-size: 11px; }
+.active-break-deadline strong { color: var(--text); font-size: 13px; text-align: right; }
+@media (max-width: 620px) {
+  .notification-card { align-items: stretch; flex-direction: column; }
+  .notification-card > .btn { align-self: flex-start; }
+  .active-break-deadline { align-items: flex-start; flex-direction: column; }
+  .active-break-deadline strong { text-align: left; }
 }

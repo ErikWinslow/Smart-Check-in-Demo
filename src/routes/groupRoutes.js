@@ -4,6 +4,7 @@ const { handleDatabaseError } = require("../utils/databaseErrors");
 
 const { requirePermission } = require("../middleware/auth");
 const { writeAudit } = require("../utils/writeAudit");
+const { createGroupQrToken } = require("../utils/groupQrTokens");
 
 const router = express.Router();
 
@@ -36,7 +37,9 @@ async function getGroupById(id) {
        groups.program,
        COUNT(students.id)::int AS "studentCount",
        COALESCE(lecturers.full_name, 'Unassigned') AS lecturer,
-       groups.status
+       groups.status,
+       EXISTS (SELECT 1 FROM group_qr_codes WHERE group_qr_codes.group_id = groups.id AND group_qr_codes.is_active = TRUE) AS "qrActive",
+       (SELECT MAX(group_qr_codes.created_at) FROM group_qr_codes WHERE group_qr_codes.group_id = groups.id) AS "qrCreatedAt"
      FROM groups
      LEFT JOIN students ON students.group_id = groups.id
      LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
@@ -61,7 +64,9 @@ router.get("/", requirePermission("groups:read", "groups:read:assigned"), async 
          groups.program,
          COUNT(students.id)::int AS "studentCount",
          COALESCE(lecturers.full_name, 'Unassigned') AS lecturer,
-         groups.status
+         groups.status,
+         EXISTS (SELECT 1 FROM group_qr_codes WHERE group_qr_codes.group_id = groups.id AND group_qr_codes.is_active = TRUE) AS "qrActive",
+         (SELECT MAX(group_qr_codes.created_at) FROM group_qr_codes WHERE group_qr_codes.group_id = groups.id) AS "qrCreatedAt"
        FROM groups
        LEFT JOIN students ON students.group_id = groups.id
        LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
@@ -135,7 +140,7 @@ router.post("/", requirePermission("groups:write"), async (req, res) => {
     );
 
     const newGroup = await getGroupById(result.rows[0].id);
-    await writeAudit(req.user.id, "group", newGroup.id, "group.created", null, newGroup, "Staff created a group.");
+    await writeAudit(req.user.id, "group", newGroup.id, "group.created", null, newGroup, "Admin created a group.");
     res.status(201).json(newGroup);
   } catch (error) {
     handleDatabaseError(res, error);
@@ -226,7 +231,7 @@ router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
     }
 
     const updatedGroup = await getGroupById(id);
-    await writeAudit(req.user.id, "group", id, "group.updated", currentGroup, updatedGroup, "Staff updated a group.");
+    await writeAudit(req.user.id, "group", id, "group.updated", currentGroup, updatedGroup, "Admin updated a group.");
     res.status(200).json(updatedGroup);
   } catch (error) {
     handleDatabaseError(res, error);
@@ -255,7 +260,7 @@ router.delete("/:id", requirePermission("groups:write"), async (req, res) => {
     }
 
     await pool.query("DELETE FROM groups WHERE id = $1", [id]);
-    await writeAudit(req.user.id, "group", id, "group.deleted", group, null, "Staff deleted a group.");
+    await writeAudit(req.user.id, "group", id, "group.deleted", group, null, "Admin deleted a group.");
 
     res.status(200).json({
       message: "Group deleted successfully.",
@@ -263,6 +268,74 @@ router.delete("/:id", requirePermission("groups:write"), async (req, res) => {
     });
   } catch (error) {
     handleDatabaseError(res, error);
+  }
+});
+
+
+/**
+ * Admin-only: create or reissue the permanent QR poster for one group.
+ * The raw token is returned only at generation time; only its hash is stored.
+ */
+router.post("/:id/qr", requirePermission("groups:write"), async (req, res) => {
+  const groupId = Number(req.params.id);
+  if (!Number.isSafeInteger(groupId) || groupId <= 0) {
+    return res.status(400).json({ message: "Group ID must be a positive number." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const groupResult = await client.query(
+      `SELECT groups.id::int AS id, groups.group_code AS "groupId",
+              groups.program, groups.status,
+              COALESCE(lecturers.full_name, 'Unassigned') AS lecturer
+       FROM groups
+       LEFT JOIN lecturers ON lecturers.id = groups.lecturer_id
+       WHERE groups.id = $1
+       FOR UPDATE OF groups`,
+      [groupId]
+    );
+
+    if (groupResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Group not found." });
+    }
+
+    const group = groupResult.rows[0];
+    if (group.status !== "Active") {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "Activate the group before generating its QR code." });
+    }
+
+    const { token, tokenHash } = createGroupQrToken();
+    await client.query(
+      "UPDATE group_qr_codes SET is_active = FALSE, revoked_at = NOW() WHERE group_id = $1 AND is_active = TRUE",
+      [groupId]
+    );
+    await client.query(
+      "INSERT INTO group_qr_codes (group_id, token_hash, created_by) VALUES ($1, $2, $3)",
+      [groupId, tokenHash, req.user.id]
+    );
+    await client.query(
+      `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
+       VALUES ($1, 'group', $2, 'group.qr_generated', $3::jsonb,
+               'Admin generated or reissued the permanent group QR poster.')`,
+      [req.user.id, groupId, JSON.stringify({ groupCode: group.groupId, qrReissued: true })]
+    );
+    await client.query("COMMIT");
+
+    res.set("Cache-Control", "no-store, private");
+    res.status(201).json({
+      message: "Permanent group QR generated. Print the poster and place it with the matching group.",
+      group,
+      qr: { token, generatedAt: new Date().toISOString() },
+    });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    console.error("Group QR generation failed:", error.message);
+    res.status(500).json({ message: "Could not generate the group QR code." });
+  } finally {
+    client.release();
   }
 });
 

@@ -184,7 +184,7 @@ router.post("/", requirePermission("lecturers:write"), async (req, res) => {
     await client.query("COMMIT");
 
     const newLecturer = await getLecturerById(lecturerId);
-    await writeAudit(req.user.id, "lecturer", lecturerId, "lecturer.created", null, newLecturer, "Staff created a lecturer record.");
+    await writeAudit(req.user.id, "lecturer", lecturerId, "lecturer.created", null, newLecturer, "Admin created a lecturer record.");
     res.status(201).json(newLecturer);
   } catch (error) {
     await client.query("ROLLBACK");
@@ -293,7 +293,7 @@ router.patch("/:id", requirePermission("lecturers:write"), async (req, res) => {
     await client.query("COMMIT");
 
     const updatedLecturer = await getLecturerById(id);
-    await writeAudit(req.user.id, "lecturer", id, "lecturer.updated", beforeLecturer, updatedLecturer, "Staff updated a lecturer record.");
+    await writeAudit(req.user.id, "lecturer", id, "lecturer.updated", beforeLecturer, updatedLecturer, "Admin updated a lecturer record.");
     res.status(200).json(updatedLecturer);
   } catch (error) {
     await client.query("ROLLBACK");
@@ -320,7 +320,7 @@ router.delete("/:id", requirePermission("lecturers:write"), async (req, res) => 
     }
 
     await pool.query("DELETE FROM lecturers WHERE id = $1", [id]);
-    await writeAudit(req.user.id, "lecturer", id, "lecturer.deleted", lecturer, null, "Staff deleted a lecturer record.");
+    await writeAudit(req.user.id, "lecturer", id, "lecturer.deleted", lecturer, null, "Admin deleted a lecturer record.");
 
     res.status(200).json({
       message: "Lecturer deleted successfully.",
