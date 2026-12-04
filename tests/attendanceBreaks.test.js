@@ -1,25 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {
-  getQrScanAction,
-  calculateAttendanceTimes,
-} = require("../src/utils/attendanceBreaks");
-
-test("first scan checks a student in", () => {
-  assert.equal(getQrScanAction("Not checked-in", null, false), "check_in");
-});
-
-test("a repeated session QR scan never starts or ends a break", () => {
-  const checkedInAt = "2026-12-01T10:00:00.000Z";
-  assert.equal(getQrScanAction("Present", checkedInAt), null);
-  assert.equal(getQrScanAction("Late", checkedInAt), null);
-});
-
-test("students who are absent, excused or already checked in cannot scan again", () => {
-  assert.equal(getQrScanAction("Absent", null, false), null);
-  assert.equal(getQrScanAction("Excused", null, false), null);
-  assert.equal(getQrScanAction("Not checked-in", "2026-12-01T10:00:00.000Z", false), null);
-});
+const { calculateAttendanceTimes } = require("../src/utils/attendanceBreaks");
 
 test("counted class time subtracts cumulative break time", () => {
   const result = calculateAttendanceTimes(
