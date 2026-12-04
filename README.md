@@ -183,23 +183,24 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 
 | Capability | Admin | Administration | Staff | Lecturer | Mentor | Intern | Student |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| CRUD classrooms and permanent room QR | Yes | No | No | No | No | No | No |
+| CRUD classrooms | Yes | No | No | No | No | No | No |
 | CRUD Students, Groups, Courses and Lecturers | Yes | No | No | No | No | No | No |
 | Manage Admin / Administration / Staff accounts | Yes | No | No | No | No | No | No |
 | Provision Student / Lecturer login accounts | Yes | No | No | No | No | No | No |
-| Generate QR (creates and starts session), close and review attendance sessions |
-| Generate / display a rotating session QR | Yes | No | No | No | No | No | No |
-| Scan a permanent room QR | No | Yes | Yes | Yes | Yes | Yes | Yes |
-| Scan an active rotating session QR | No | Yes | Yes | Yes | Yes | Yes | Yes |
+| Generate or replace permanent group QR posters | Yes | No | No | No | No | No | No |
+| Select an assigned group and start a session by scanning its QR | No | No | No | Yes | No | No | No |
+| Scan the permanent group QR to check into an active session | No | Yes | Yes | Yes | Yes | Yes | Yes |
+| Close / review / finalize attendance sessions | Yes | No | No | No | No | No | No |
 | View own attendance history | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| View all room-attendance records | Yes | Yes (latest 250) | No | No | No | No | No |
+| Manually manage legacy attendance records | Yes | No | No | No | No | No | No |
 | Review punctuality analytics by role | No | Yes | No | No | No | No | No |
-| Manually create / correct / delete attendance records | Yes | No | No | No | No | No | No |
 | Edit own profile and appearance | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 
-The room QR token is a random secret. Only its SHA-256 hash is stored in PostgreSQL. Reissuing a room's QR invalidates the previous printed code. The scanner uses the signed-in account to identify the person; the QR itself identifies only the room.
+A permanent QR token is generated for each active group. Only its SHA-256 hash is stored in PostgreSQL; the raw token is returned only when Admin generates or reissues the code. Reissuing a group's QR invalidates the old poster. The QR identifies the group, while the signed-in Academy account identifies the person.
 
-**Session QR flow:** From the Admin Sessions page, `Generate session QR` collects the group, title and session times, creates the attendance session, starts it and immediately displays its short-lived rotating QR. Existing scheduled sessions can be started with `Start & show QR`. Scanning never creates a session; it records attendance in an already-live session. Student QR attendance is a single check-in per session; repeated scans return `409` and do not toggle a break. Administration, Staff, Lecturer, Mentor, Intern and Student check-ins are recorded separately from the Admin workspace. `POST /api/attendance/check-in` is available to the six non-Admin roles; Admin has no room/session check-in permissions. `GET /api/attendance/mine` returns each account's own session history.
+**Group QR workflow:** Admin opens **Groups**, generates one permanent QR poster per group, and prints it for placement with that group. When class begins, the Lecturer selects one of their assigned groups in **Scan group QR** and scans that group's poster. The server verifies that the selected group matches the QR and belongs to the Lecturer, then creates and starts a session (90 minutes by default; the Lecturer can choose 60, 90, 120, 180 or 240 minutes) and records the Lecturer's check-in. Students scan the same poster after the session is live; the server verifies their linked Student profile and group membership, then records one check-in per Student per session. A scan before the Lecturer starts the session returns `409`. Other non-Admin Academy roles can scan the same group QR to record their own check-in during the live session.
+
+`POST /api/groups/:id/qr` is Admin-only. `POST /api/group-attendance/scan` is available to the six non-Admin roles. Admin has no group, room or session check-in permission. Admin manages and closes sessions from **Sessions**; the session does not have a second rotating QR code.
 
 ## API outline
 
