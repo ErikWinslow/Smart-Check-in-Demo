@@ -297,8 +297,7 @@
     const styles = {
       Active: "success", Present: "success", Closed: "neutral", Finalized: "success", Scheduled: "warning",
       Live: "success", Late: "warning", Absent: "danger", Excused: "info",
-      "In class": "success", "On break": "warning", "Return due": "warning",
-      Overdue: "danger", "Return unconfirmed": "danger",
+      "In class": "success",
       Inactive: "danger", "Not checked-in": "neutral", "QR active": "success", "Not generated": "neutral",
     };
     return `<span class="badge ${styles[status] || "purple"}">${escapeHtml(status || "—")}</span>`;
