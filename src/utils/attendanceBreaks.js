@@ -1,8 +1,3 @@
-function getQrScanAction(status, checkedInAt) {
-  // The live product supports one check-in per Student per session.
-  // Break & Return remains a future UI Sketch concept, not a QR action.
-  return status === "Not checked-in" && !checkedInAt ? "check_in" : null;
-}
 function calculateAttendanceTimes(checkedInAt, totalBreakSeconds, nowMs = Date.now(), sessionEndsAt = null) {
   if (checkedInAt === null || checkedInAt === undefined || checkedInAt === "") return { elapsedSeconds: 0, totalBreakSeconds: 0, presentSeconds: 0 };
   const startMs = new Date(checkedInAt).getTime();
@@ -44,4 +39,4 @@ function calculateAttendancePercentage({
   const creditedSeconds = Math.max(0, elapsedSeconds - missedBeforeCheckIn - breakPenaltySeconds);
   return Math.round((creditedSeconds / elapsedSeconds) * 1000) / 10;
 }
-module.exports = { getQrScanAction, calculateAttendanceTimes, calculateAttendancePercentage };
+module.exports = { calculateAttendanceTimes, calculateAttendancePercentage };
