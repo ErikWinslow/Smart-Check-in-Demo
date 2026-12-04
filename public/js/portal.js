@@ -589,13 +589,26 @@
     state.scannerBusy = true;
     stopCamera();
     try {
-      const isSessionQr = typeof token === "string" && token.split(".").length === 2;
-      const endpoint = isSessionQr ? "/api/attendance/check-in" : "/api/room-attendance/check-in";
-      const result = await api(endpoint, { method: "POST", body: JSON.stringify({ token }) });
+      if (typeof token !== "string" || !token.startsWith("gqr_")) {
+        throw new Error("This is not a permanent Academy group QR poster.");
+      }
+      const payload = { token };
+      if (state.user.role === "lecturer") {
+        const selectedGroupId = Number(document.getElementById("scan-group-select")?.value || state.selectedScanGroupId);
+        if (!Number.isSafeInteger(selectedGroupId) || selectedGroupId <= 0) {
+          throw new Error("Select your assigned group before scanning its QR poster.");
+        }
+        payload.selectedGroupId = selectedGroupId;
+        payload.durationMinutes = Number(document.getElementById("scan-duration-select")?.value || state.scanDurationMinutes || 90);
+      }
+      const result = await api("/api/group-attendance/scan", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
       state.checkinResult = result;
       state.cameraMessage = "";
       renderShell(renderCheckin());
-      toast(result.message || "Your attendance event has been recorded.");
+      toast(result.message || "Attendance recorded.");
     } catch (error) {
       state.checkinResult = null;
       state.cameraMessage = error.message;
@@ -646,6 +659,11 @@
 
   async function startCamera() {
     state.cameraMessage = "";
+    if (state.user.role === "lecturer" && !Number(state.selectedScanGroupId)) {
+      state.cameraMessage = "Select your assigned group before enabling the camera.";
+      renderShell(renderCheckin());
+      return;
+    }
     if (!window.isSecureContext) {
       state.cameraMessage = "Camera access needs HTTPS on mobile. Open the HTTPS app address, or use localhost for desktop testing.";
       renderShell(renderCheckin());
