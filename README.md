@@ -295,11 +295,11 @@ The same Admin page has a separate **Demo Records** mode containing 20 fictional
 
 ### Live sessions
 
-Admin opens **Sessions**, selects **Generate session QR**, chooses the group and session details, and confirms. The application creates the attendance session, starts it and displays the rotating QR in one workflow. Admin manages and closes the session from the QR display; Admin does not scan.
+A session is started only by a Lecturer scanning the permanent QR poster for one of their assigned groups after selecting that group in the scanner. The server creates the session and Student roster, records the Lecturer check-in, and marks the session Live. Students then scan the same printed poster; they do not need a second, rotating session QR.
 
-Administration, Staff, Lecturer, Mentor, Intern and Student scan the active session QR to record their own check-in. Students receive one roster check-in per session; repeated scans return `409` and do not create break records. The other five non-Admin roles are recorded in `attendance_session_checkins`.
+Admin does not scan QR codes and does not start sessions. Admin can review the attendance roster, close a live session, and explicitly finalize unresolved Student records from the **Sessions** workspace.
 
-**Break & Return is a future UI Sketch concept only.** Break Monitor, Student Notifications, break QR toggling, the break API and the background notification scheduler are not part of the active application. Legacy schema, migrations and historical records are retained for compatibility; the routes are unmounted and no new break activity is recorded.
+**Break Monitor and Student Notifications are removed from the active product.** There is no Break Monitor page, Student break workflow, break countdown, notification center, break QR toggle, or active break-notification scheduler. Historical schema and records are retained only for compatibility; the break routes are unmounted.
 
 ## Project structure
 
