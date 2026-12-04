@@ -137,7 +137,7 @@ async function installMockApi(page, role, options = {}) {
         lecturer: "Test Lecturer",
         lecturerId: 17,
         status: "Active",
-        qrActive: true,
+        qrActive: false,
       }]);
     }
 
