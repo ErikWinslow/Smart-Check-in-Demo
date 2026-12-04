@@ -264,36 +264,34 @@ This API is Admin-only. Manual creation requires an active account belonging to 
 
 The server derives the Academy date and expected arrival using `Asia/Yerevan`. Attendance status is calculated automatically from the room's expected arrival time unless Admin deliberately selects a Present/Late override. A person can have only one record per classroom per Academy date; duplicate manual creation is rejected and the existing record can be corrected instead.
 
-### Room QR attendance and performance
+### Group QR attendance and performance
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/rooms` | Admin: list registered classrooms and QR status |
-| POST | `/api/rooms` | Admin: create a classroom and expected arrival time |
-| PATCH | `/api/rooms/:id` | Admin: update room code, name, location, expected time or status |
-| DELETE | `/api/rooms/:id` | Admin: delete a classroom only when it has no attendance history |
-| POST | `/api/rooms/:id/qr` | Admin: generate or replace the permanent QR token |
-| POST | `/api/room-attendance/check-in` | Signed-in user: record a room check-in from the scanned QR |
-| GET | `/api/room-attendance/mine` | Read the current user's personal attendance history |
-| GET | `/api/performance/overview` | Administration: read role-based attendance and lateness totals |
+| GET | `/api/groups` | Admin: list groups; Lecturer: list assigned groups |
+| POST | `/api/groups/:id/qr` | Admin: generate or replace the permanent group QR token |
+| POST | `/api/group-attendance/scan` | Signed-in non-Admin user: Lecturer starts a session, or participant checks in |
+| GET | `/api/attendance/mine` | Read the current user's personal session attendance history |
+| GET | `/api/attendance/sessions` | Admin: list attendance sessions |
+| GET | `/api/attendance/sessions/:id/records` | Admin: review a session roster |
+| POST | `/api/attendance/sessions/:id/close` | Admin: close a live session |
+| GET | `/api/performance/overview` | Administration: read attendance and punctuality totals |
 
-Admin's classroom CRUD manages room records. The separate Team Accounts CRUD manages only Admin, Administration and Staff accounts; Student, Intern, Lecturer and Mentor remain outside Admin account management. The Attendance History CRUD manages their check-in records only, not their identity/profile data. A room with check-in records cannot be hard-deleted because that would compromise attendance history; mark it Inactive instead. All room changes are recorded in the append-only audit log.
+Each active group can have one current permanent QR code. The token is stored as a hash; the raw token is returned only when Admin generates a new poster. Replacing the QR deactivates the previous token, so the old poster must be removed.
 
-A classroom has one active printable QR code. The QR token is stored as a hash; the raw token is returned only when a new QR is generated. Replacing the code deactivates the previous token, so the old poster must be removed.
+The Lecturer scanner loads only the Lecturer's assigned groups. The selected group ID is sent alongside the scanned token; the server verifies the QR's group ID, the selected group ID, and the Lecturer's linked profile assignment. Only a Lecturer can create and start a session through this scan action. A Student cannot start a session: the scan returns `409` until the Lecturer has started that group's session. Students can check in only when their active Student profile belongs to the QR's group. Each Student has one check-in per session; repeat scans return `409` and do not change attendance.
 
-The room attendance record is unique per user, room and Academy calendar day. A second scan for the same room and day returns a duplicate-check-in response rather than changing the existing check-in. The server calculates the local attendance date and expected arrival in the `Asia/Yerevan` time zone. Each room has an expected daily arrival time, defaulting to 09:00 and configurable when the room is created. Check-ins after that time are marked Late and include the number of minutes late.
+The default session duration is 90 minutes. Lecturer can choose 60, 90, 120, 180 or 240 minutes in the scanner. The server validates a 30–240 minute range, creates roster rows from active Students assigned to the group, starts the session immediately, and records the Lecturer's check-in. Other non-Admin Academy roles can scan the permanent poster to check in while the session remains live.
 
-The server continues to enforce `CHECKIN_ALLOWED_CIDRS`. In production, configure it with the Academy's trusted public IPv4 address or CIDR ranges before enabling check-in. The browser cannot read a Wi-Fi SSID; the server can only validate the request IP against the allowlist. A printed static QR is a room identifier, not cryptographic proof of physical presence, so the network restriction and operational controls remain important.
+The server enforces `CHECKIN_ALLOWED_CIDRS`. In production, configure it with the Academy's trusted public IPv4 address or CIDR ranges before enabling check-in. The browser cannot read a Wi-Fi SSID; the server validates the request IP against the allowlist. A printed static QR identifies a group but does not prove physical presence, so the network allowlist and normal classroom controls remain important.
 
-The Administration dashboard reports check-ins and punctuality for the last 30 days, grouped by Staff, Lecturer, Mentor, Intern and Student. The current room-based model has no class timetable or daily roster, so it can report recorded check-ins and late arrivals but cannot reliably infer absences for people who were expected but never scanned.
+Classroom records remain available in the separate **Classrooms** CRUD. The previous daily room QR check-in endpoint is no longer mounted; the separate legacy room-attendance history and Admin's audited manual attendance tools are retained for existing records and compatibility. New check-ins use group sessions.
 
-The Admin workspace also includes a **Team Accounts** CRUD with a strict Admin / Administration / Staff role allowlist. It supports create, read, update and delete operations, password hashing, append-only audit events and protection for the last active Admin. Accounts with attendance history cannot be hard-deleted; they must be deactivated instead.
+The Admin workspace also includes **Team Accounts** CRUD with a strict Admin / Administration / Staff role allowlist. It supports create, read, update and delete operations, password hashing, append-only audit events and protection for the last active Admin. Accounts with attendance history cannot be hard-deleted; they must be deactivated instead.
 
-The Admin workspace includes a live **Attendance History** screen backed by `room_attendance`. Admin can review the latest 1,000 real check-ins, search and filter by role/status, create a manual record when in-person attendance is verified but a QR scan was missed, correct the check-in time/status/room, and delete an erroneous or suspicious check-in. Every manual operation requires a reason and is written to the immutable Audit Log. The history covers Student, Lecturer, Mentor, Intern and Staff attendance; it does not provide CRUD for those people's profiles or accounts.
+The Admin workspace includes an **Attendance History** screen for legacy room-attendance records and audited manual entries. Manual creation, correction and deletion require a reason and are written to the immutable Audit Log. This legacy history is separate from the new group-session roster workflow.
 
 The same Admin page has a separate **Demo Records** mode containing 20 fictional people across Student, Lecturer, Mentor, Intern and Staff roles. Demo attendance supports create, read, update and delete for UI testing. Its changes persist in the current browser's localStorage only, can be reset to the original sample set, and never create or alter PostgreSQL rows. The Live Records and Demo Records modes are deliberately separated and clearly labelled.
-
-The existing Academy network allowlist blocks check-ins from IP addresses outside configured Academy ranges. A static QR code alone cannot prove physical presence, and this application does not infer a person's physical location from a scan. Admin should verify attendance with the responsible instructor before adding a manual record or removing a questionable one.
 
 ### Live sessions
 
