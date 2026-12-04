@@ -191,7 +191,7 @@
       ];
     }
 
-    const workspaceItems = [["overview", "Overview", "dashboard"], ["checkin", "Scan QR", "scan"], ["my-attendance", "My attendance", "clipboard"]];
+    const workspaceItems = [["overview", "Overview", "dashboard"], ...(state.user.role === "lecturer" ? [["groups", "My groups", "book"]] : []), ["checkin", "Scan group QR", "scan"], ["my-attendance", "My attendance", "clipboard"]];
     return [
       { label: "MY WORKSPACE", items: workspaceItems },
       { label: "ACCOUNT", items: account },
@@ -472,15 +472,12 @@
       <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode)}</small></td>
       <td>${escapeHtml(formatDate(record.startsAt))}</td>
       <td>${statusBadge(record.status)}</td>
-      <td>${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}</td>
       <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-      <td>${escapeHtml(formatDuration(record.totalBreakSeconds))}<small class="cell-subtitle">${Number(record.breakCount) || 0} break(s)</small></td>
-      <td>${record.attendancePercent == null ? "—" : `${Number(record.attendancePercent).toFixed(1)}%`}</td>
     </tr>`);
-    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "PRESENCE", "TIME IN SESSION"], rows, "Your attendance history will appear here after your first session.");
+    return table(["CLASS SESSION", "DATE", "ATTENDANCE", "TIME IN SESSION"], rows, "Your attendance history will appear here after your first session.");
   }
 
-  function renderSession() {
+    function renderSession() {
     const session = state.currentSession?.session;
     const records = state.currentSession?.records || [];
     if (!session) return emptyState("No session selected", "Choose a session from the attendance list.");
@@ -880,19 +877,25 @@
 
   function renderOverview() {
     if (state.user.role === "admin") {
-      const rooms = state.cache.rooms || [];
-      const activeRooms = rooms.filter((room) => room.status === "Active").length;
-      const codedRooms = rooms.filter((room) => room.qrActive).length;
-      return `${heading("Classroom QR management", "Create a permanent code for each classroom, then print and place it at the room entrance.", `<button class="btn btn-primary" data-action="create-room">${icon("plus", 15)} Add classroom</button><button class="btn btn-secondary" data-page="rooms">Manage QR codes</button>`)}
+      const groups = state.cache.groups || [];
+      const activeGroups = groups.filter((group) => group.status === "Active").length;
+      const qrReady = groups.filter((group) => group.qrActive).length;
+      const rows = groups.slice(0, 8).map((group) => `<tr>
+        <td><strong>${escapeHtml(group.groupId)}</strong><small class="cell-subtitle">${escapeHtml(group.program)}</small></td>
+        <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
+        <td>${statusBadge(group.qrActive ? "QR active" : "Not generated")}</td>
+        <td><button class="btn btn-secondary btn-sm" data-action="generate-group-qr" data-id="${group.id}" ${group.status !== "Active" ? "disabled" : ""}>${group.qrActive ? "Reissue / print" : "Generate QR"}</button></td>
+      </tr>`);
+      return `${heading("Group QR management", "Admin creates one permanent QR poster for each group. Lecturers start sessions by scanning; Students scan the same poster to check in.", `<button class="btn btn-secondary" data-page="groups">Manage groups</button>`)}
         <div class="grid stats-grid">
-          ${statCard("Classrooms", rooms.length, "book", "Registered rooms")}
-          ${statCard("Active rooms", activeRooms, "check", "Available for check-in", "success")}
-          ${statCard("QR codes", codedRooms, "qr", "Rooms with an active printed code")}
-          ${statCard("To prepare", Math.max(0, activeRooms - codedRooms), "alert", "Active rooms without a QR", "warning")}
+          ${statCard("Groups", groups.length, "book", "Registered Academy groups")}
+          ${statCard("Active groups", activeGroups, "check", "Available for attendance", "success")}
+          ${statCard("QR posters", qrReady, "qr", "Groups with an active permanent QR")}
+          ${statCard("To prepare", Math.max(0, activeGroups - qrReady), "alert", "Active groups without a QR", "warning")}
         </div>
         <section class="card section">
-          <div class="card-title-row"><div><h2 class="h2">Room QR setup</h2><p class="muted small">Admin creates and prints codes. Other Academy roles scan them to record their own attendance.</p></div><span class="badge purple">ADMIN ONLY</span></div>
-          ${rooms.length ? table(["ROOM", "LOCATION", "EXPECTED ARRIVAL", "QR STATUS", "ACTION"], rooms.slice(0,6).map((room) => `<tr><td><strong>${escapeHtml(room.name)}</strong><small class="cell-subtitle">${escapeHtml(room.roomCode)}</small></td><td>${escapeHtml(room.location || "—")}</td><td>${escapeHtml(room.expectedStartTime)}</td><td>${statusBadge(room.qrActive ? "QR active" : "Not generated")}</td><td><button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}">${room.qrActive ? "Reissue / print" : "Generate QR"}</button></td></tr>`), "No classrooms have been added yet.") : emptyState("No classrooms yet", "Add a classroom to generate its permanent QR code.", '<button class="btn btn-primary" data-action="create-room">Add classroom</button>')}
+          <div class="card-title-row"><div><h2 class="h2">Permanent group QR posters</h2><p class="muted small">Print each poster and place it with its matching group.</p></div><span class="badge purple">ADMIN ONLY</span></div>
+          ${groups.length ? table(["GROUP", "ASSIGNED LECTURER", "QR STATUS", "ACTION"], rows, "No active groups yet.") : emptyState("No groups yet", "Create a group before generating its QR poster.", '<button class="btn btn-primary" data-page="groups">Open Groups</button>')}
         </section>`;
     }
 
@@ -907,7 +910,7 @@
           ${statCard("Late", totals.lateCheckIns ?? 0, "clock", "Recorded late arrivals", "warning")}
         </div>
         <section class="card section">
-          <div class="card-title-row"><div><h2 class="h2">Attendance by role</h2><p class="muted small">Last 30 days · Presence records only</p></div><span class="badge purple">READ ONLY</span></div>
+          <div class="card-title-row"><div><h2 class="h2">Attendance by role</h2><p class="muted tiny">Last 30 days · Presence records only</p></div><span class="badge purple">READ ONLY</span></div>
           ${renderRoleSummary(data.byRole || [])}
         </section>
         <section class="card section">
@@ -916,82 +919,61 @@
         </section>`;
     }
 
-    const records = state.cache.myAttendance || [];
+    const records = state.cache.mySessionAttendance || [];
     const onTime = records.filter((record) => record.status === "Present").length;
     const late = records.filter((record) => record.status === "Late").length;
     const latest = records[0];
-    return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your own classroom check-ins and punctuality at a glance.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`)}
+    return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your group session attendance at a glance.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan group QR</button>`)}
       <div class="grid stats-grid">
-        ${statCard("Check-ins", records.length, "calendar", "Your recent attendance")}
-        ${statCard("On time", onTime, "check", "Recorded on time", "success")}
+        ${statCard("Sessions", records.length, "calendar", "Your attendance history")}
+        ${statCard("Present", onTime, "check", "Recorded on time", "success")}
         ${statCard("Late", late, "clock", "Late arrivals", "warning")}
         ${statCard("Punctuality", records.length ? Math.round((onTime / records.length) * 100) + "%" : "—", "chart", "On-time check-ins")}
       </div>
       <div class="section two-col">
-        <section class="card"><div class="card-title-row"><h2 class="h2">Latest check-in</h2>${latest ? statusBadge(latest.status) : ""}</div>
-          ${latest ? `<h3 class="h3">${escapeHtml(latest.roomName)} · ${escapeHtml(latest.roomCode)}</h3><p class="muted small">${escapeHtml(formatDate(latest.checkedInAt))}</p><p class="muted tiny">${latest.status === "Late" ? `${escapeHtml(latest.minutesLate)} minute(s) late` : "You checked in on time."}</p>` : emptyState("No check-ins yet", "Scan the permanent QR code displayed in your classroom.")}
+        <section class="card"><div class="card-title-row"><h2 class="h2">Latest session</h2>${latest ? statusBadge(latest.status) : ""}</div>
+          ${latest ? `<h3 class="h3">${escapeHtml(latest.groupCode)} · ${escapeHtml(latest.title)}</h3><p class="muted small">${escapeHtml(formatDate(latest.checkedInAt))}</p>` : emptyState("No sessions yet", state.user.role === "lecturer" ? "Select your assigned group and scan its permanent QR poster to start class." : "Your Lecturer starts the class by scanning the group's QR poster. Then scan the same poster to record attendance.")}
         </section>
         <section class="card"><div class="card-title-row"><h2 class="h2">Recent attendance</h2><button class="btn btn-ghost btn-sm" data-page="my-attendance">View history</button></div>
-          ${records.slice(0,4).map((record) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(record.roomName)} · ${escapeHtml(record.roomCode)}</strong><div class="muted tiny">${escapeHtml(formatDate(record.checkedInAt))}</div></div>${statusBadge(record.status)}</div>`).join("") || '<p class="muted small">Your check-in history will appear here.</p>'}
+          ${records.slice(0,4).map((record) => `<div class="list-row"><div style="flex:1"><strong class="small">${escapeHtml(record.groupCode)} · ${escapeHtml(record.title)}</strong><div class="muted tiny">${escapeHtml(formatDate(record.checkedInAt))}</div></div>${statusBadge(record.status)}</div>`).join("") || '<p class="muted small">Your attendance history will appear here.</p>'}
         </section>
       </div>`;
   }
 
-  function renderMyAttendance() {
-    const roomRecords = state.cache.myAttendance || [];
-    const sessionRecords = state.cache.mySessionAttendance || [];
-    const entries = [
-      ...sessionRecords.map((record) => ({
-        sortAt: record.checkedInAt,
-        html: `<tr>
-          <td><span class="badge purple">SESSION</span></td>
-          <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode || "Academy session")}</small></td>
-          <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
-          <td>${statusBadge(record.status)}</td>
-          <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
-
-        </tr>`,
-      })),
-      ...roomRecords.map((record) => ({
-        sortAt: record.checkedInAt,
-        html: `<tr>
-          <td><span class="badge neutral">ROOM</span></td>
-          <td><strong>${escapeHtml(record.roomName)}</strong><small class="cell-subtitle">${escapeHtml(record.roomCode)} · ${escapeHtml(record.location || "")}</small></td>
-          <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
-          <td>${statusBadge(record.status)}</td>
-          <td>${record.minutesLate ? `${escapeHtml(record.minutesLate)} min late` : "On time"}</td>
-          <td>${escapeHtml(formatDate(record.expectedAt))}</td>
-        </tr>`,
-      })),
-    ].sort((left, right) => new Date(right.sortAt || 0).getTime() - new Date(left.sortAt || 0).getTime());
-    const scanAction = state.user.role === "admin" ? "" : `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan QR</button>`;
-    return `${heading("My attendance", "Your personal attendance across permanent classroom QR and live session QR check-ins.", scanAction)}
-      ${table(["TYPE", "CLASSROOM / SESSION", "CHECKED IN", "STATUS", "TIME IN CLASS / LATENESS", "EXPECTED ARRIVAL"], entries.map((entry) => entry.html), "No classroom or live-session check-ins have been recorded for your account yet.")}`;
+    function renderMyAttendance() {
+    const records = state.cache.mySessionAttendance || [];
+    const rows = records.map((record) => `<tr>
+      <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode || "Academy group")}</small></td>
+      <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+      <td>${statusBadge(record.status)}</td>
+      <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
+    </tr>`);
+    const scanAction = state.user.role === "admin" ? "" : `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan group QR</button>`;
+    return `${heading("My attendance", "Your personal attendance in Academy group sessions.", scanAction)}
+      ${table(["GROUP / SESSION", "CHECKED IN", "STATUS", "TIME IN SESSION"], rows, "No group-session check-ins have been recorded for your account yet.")}`;
   }
 
-  function renderRooms() {
+    function renderRooms() {
     const rooms = state.cache.rooms || [];
     const rows = rooms.map((room) => `<tr data-status="${escapeHtml(room.status)}">
       <td><strong>${escapeHtml(room.name)}</strong><small class="cell-subtitle">${escapeHtml(room.roomCode)}</small></td>
       <td>${escapeHtml(room.location || "—")}</td>
       <td>${escapeHtml(room.expectedStartTime)}</td>
       <td>${statusBadge(room.status)}</td>
-      <td>${statusBadge(room.qrActive ? "QR active" : "Not generated")}</td>
       <td>
         <div class="actions">
           <button class="icon-btn table-action" data-action="edit-room" data-id="${room.id}" title="Edit classroom" aria-label="Edit classroom">${icon("edit", 15)}</button>
           <button class="icon-btn table-action danger-action" data-action="delete-room" data-id="${room.id}" title="Delete classroom" aria-label="Delete classroom">${icon("trash", 15)}</button>
-          <button class="btn btn-secondary btn-sm" data-action="generate-room-qr" data-id="${room.id}" ${room.status !== "Active" ? "disabled" : ""}>${room.qrActive ? "Replace / print QR" : "Generate / print QR"}</button>
         </div>
       </td>
     </tr>`);
-    return `${heading("Classroom management", "Create, review, edit and remove classrooms. QR codes can be issued separately for active rooms.", `<button class="btn btn-primary" data-action="create-room">${icon("plus", 15)} Add classroom</button>`)}
-      <section class="card room-qr-notice"><strong>Admin responsibility</strong><p class="muted small">This CRUD manages classroom records only. It does not manage Student, Intern, Lecturer or Mentor accounts. Rooms with attendance history cannot be permanently deleted; set them to Inactive instead.</p></section>
+    return `${heading("Classroom management", "Manage Academy classroom records. Attendance QR posters are generated for groups, not rooms.", `<button class="btn btn-primary" data-action="create-room">${icon("plus", 15)} Add classroom</button>`)}
+      <section class="card room-qr-notice"><strong>Classroom directory</strong><p class="muted small">This CRUD maintains classroom information. Admin generates permanent attendance QR posters from the Groups workspace.</p></section>
       ${managementToolbar(rooms, "Search classrooms...")}
-      ${table(["CLASSROOM", "LOCATION", "EXPECTED ARRIVAL", "ROOM STATUS", "QR STATUS", "ACTIONS"], rows, "No classrooms yet. Add the first classroom to generate its QR code.")}`;
+      ${table(["CLASSROOM", "LOCATION", "EXPECTED ARRIVAL", "ROOM STATUS", "ACTIONS"], rows, "No classrooms yet.")}`;
   }
 
-  function renderTeamAccounts() {
+    function renderTeamAccounts() {
     const accounts = state.cache.teamAccounts || [];
     const rows = accounts.map((account) => `<tr data-status="${escapeHtml(account.status)}">
       <td>${personCell(account.fullName, account.email)}</td>
