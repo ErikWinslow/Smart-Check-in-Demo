@@ -273,7 +273,7 @@
           <header class="topbar">
             <div class="topbar-left">
               <button class="icon-btn mobile-menu" data-action="toggle-menu" aria-label="Open navigation">${icon("menu")}</button>
-              <div><div class="crumb">PICSART ACADEMY <span>/</span> ${escapeHtml(pageLabel.toUpperCase())}</div><div class="topbar-caption">${roleName()} workspace</div></div>
+              <div><div class="crumb">PICSART ACADEMY <span>/</span> ${escapeHtml(roleName().toUpperCase())} <span>/</span> ${escapeHtml(pageLabel.toUpperCase())}</div></div>
             </div>
             <div class="top-actions">
               <button class="profile-top-button" data-page="profile">${avatar(user)}<span><strong>${escapeHtml(user.fullName)}</strong><small>${roleName()}</small></span></button>
@@ -506,6 +506,19 @@
 
 
 
+  function updateScanSteps() {
+    const steps = document.querySelectorAll(".scan-step");
+    if (!steps.length) return;
+    const groupChosen = Boolean(state.selectedScanGroupId);
+    steps.forEach((step, index) => {
+      const done = index < 2 && groupChosen;
+      const current = index === (groupChosen ? 2 : 0);
+      step.classList.toggle("done", done);
+      step.classList.toggle("current", current);
+      step.querySelector(".scan-step-num").innerHTML = done ? icon("check", 14) : String(index + 1);
+    });
+  }
+
   function renderCheckin() {
     const result = state.checkinResult;
     const attendance = result?.attendance;
@@ -516,10 +529,22 @@
     ).join("");
     const lecturerControls = isLecturer
       ? `<div class="scanner-group-controls">
-          <label class="field-label" for="scan-group-select">Select your assigned group</label>
+          <ol class="scan-steps" aria-label="Session start steps">
+            ${[["Select group", state.selectedScanGroupId], ["Duration", state.selectedScanGroupId], ["Camera", false], ["Scan QR", false]]
+              .map(([label, done], index, steps) => {
+                const firstOpen = steps.findIndex(([, isDone]) => !isDone);
+                const stateClass = done ? "done" : index === firstOpen ? "current" : "";
+                return `<li class="scan-step ${stateClass}"><span class="scan-step-num">${done ? icon("check", 14) : index + 1}</span>${label}</li>`;
+              }).join("")}
+          </ol>
+          <div class="scan-fields">
+          <div>
+          <label class="field-label" for="scan-group-select">Assigned group</label>
           <select class="select" id="scan-group-select">
             <option value="">Choose a group…</option>${groupOptions}
           </select>
+          </div>
+          <div>
           <label class="field-label" for="scan-duration-select">Session duration</label>
           <select class="select" id="scan-duration-select">
             <option value="60" ${state.scanDurationMinutes === 60 ? "selected" : ""}>60 minutes</option>
@@ -528,6 +553,8 @@
             <option value="180" ${state.scanDurationMinutes === 180 ? "selected" : ""}>180 minutes</option>
             <option value="240" ${state.scanDurationMinutes === 240 ? "selected" : ""}>240 minutes</option>
           </select>
+          </div>
+          </div>
           <p class="muted tiny">Select the group before scanning. The scan starts the session automatically.</p>
         </div>`
       : `<p class="muted tiny checkin-camera-help">Scan the permanent QR poster for your group. Your Lecturer must scan it first to start the class.</p>`;
@@ -548,7 +575,7 @@
       </section>` : ""}
       <div class="checkin-page-grid">
         <section class="card checkin-camera-card">
-          <div class="card-title-row"><div><div class="eyebrow">GROUP QR SCANNER</div><h2 class="h2">Point your camera at the group poster</h2></div><span class="badge purple">ACADEMY CHECK-IN</span></div>
+          <div class="card-title-row"><div><h2 class="h2">${isLecturer ? "Start a session" : "Check in"}</h2>${isLecturer ? `<p class="muted small">Select your group, set the duration, then scan the group QR.</p>` : ""}</div></div>
           ${lecturerControls}
           <div class="scan-camera-frame">
             <video id="checkin-video" autoplay playsinline muted hidden></video>
@@ -2259,6 +2286,7 @@
     if (event.target.id === "scan-group-select") {
       state.selectedScanGroupId = event.target.value;
       state.cameraMessage = "";
+      updateScanSteps();
     }
     if (event.target.id === "scan-duration-select") state.scanDurationMinutes = Number(event.target.value) || 90;
     if (event.target.matches("#table-status-filter")) filterManagementTable();

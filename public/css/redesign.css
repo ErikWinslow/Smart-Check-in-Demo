@@ -1,0 +1,311 @@
+/* Smart Check-In — product design alignment (Lunacy "Smart Check-In — Product Design").
+   Loaded last. Every rule is scoped with html[data-theme] so it wins over the light-theme
+   overrides in themes.css; colours come from the tokens below, so both themes share one ruleset. */
+
+html[data-theme] {
+  --ds-bg: #08090d;
+  --ds-sidebar: #101116;
+  --ds-card: #171922;
+  --ds-card2: #1d2029;
+  --ds-hover: #262a36;
+  --ds-border: #292b36;
+  --ds-border-strong: #3a3e4d;
+  --ds-text: #f5f5f7;
+  --ds-muted: #9295a3;
+  --ds-primary: #8b5cf6;
+  --ds-primary-2: #7343e2;
+  --ds-accent: #a78bfa;
+  --ds-success: #22c55e;
+  --ds-warning: #f59e0b;
+  --ds-error: #ef4444;
+  --ds-shadow: 0 1px 0 rgba(255, 255, 255, .02), 0 12px 32px rgba(0, 0, 0, .28);
+  --ds-radius: 16px;
+  --ds-radius-sm: 12px;
+}
+
+html[data-theme="light"] {
+  --ds-bg: #f4f5f9;
+  --ds-sidebar: #ffffff;
+  --ds-card: #ffffff;
+  --ds-card2: #f0f1f6;
+  --ds-hover: #eceef3;
+  --ds-border: #e2e4eb;
+  --ds-border-strong: #d3d6df;
+  --ds-text: #15161d;
+  --ds-muted: #5e6272;
+  --ds-accent: #7c4deb;
+  --ds-success: #16a34a;
+  --ds-warning: #c27c0a;
+  --ds-error: #dc2626;
+  --ds-shadow: 0 1px 2px rgba(21, 22, 29, .04), 0 10px 28px rgba(21, 22, 29, .06);
+}
+
+/* ---------- base ---------- */
+html[data-theme],
+html[data-theme] body {
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-feature-settings: normal;
+}
+html[data-theme] .app-shell,
+html[data-theme] .main,
+html[data-theme] .page-content { background: transparent; }
+html[data-theme] .muted,
+html[data-theme] .subtitle,
+html[data-theme] .cell-subtitle,
+html[data-theme] .small,
+html[data-theme] .tiny { color: var(--ds-muted); }
+
+/* ---------- sidebar ---------- */
+html[data-theme] .sidebar {
+  background: var(--ds-sidebar);
+  border-right: 1px solid var(--ds-border);
+  box-shadow: none;
+  padding: 24px 16px 16px;
+}
+html[data-theme] .brand-mark {
+  width: 38px; height: 38px; border-radius: 12px;
+  background: linear-gradient(135deg, #a78bfa, #5b2cc9);
+  box-shadow: 0 6px 16px rgba(139, 92, 246, .35);
+}
+html[data-theme] .brand-name { color: var(--ds-text); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+html[data-theme] .brand-sub { color: var(--ds-muted); font-size: 9px; letter-spacing: .14em; }
+html[data-theme] .sidebar-role {
+  margin: 18px 4px 20px;
+  padding: 0 14px;
+  min-height: 34px;
+  display: flex; align-items: center; gap: 8px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ds-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--ds-primary) 10%, transparent);
+  color: var(--ds-accent);
+  font-size: 12.5px; font-weight: 500;
+  letter-spacing: 0; text-transform: none;
+}
+html[data-theme] .role-indicator { width: 6px; height: 6px; border-radius: 50%; background: var(--ds-success); box-shadow: none; }
+html[data-theme] .nav-label { color: var(--ds-muted); font-size: 10px; font-weight: 600; letter-spacing: .16em; padding: 0 12px 10px; }
+html[data-theme] .nav-item {
+  min-height: 44px; border-radius: 12px; padding: 0 14px; gap: 12px;
+  color: var(--ds-muted); font-size: 14px; font-weight: 500;
+  border: 1px solid transparent; background: transparent; box-shadow: none;
+}
+html[data-theme] .nav-item:hover { background: var(--ds-hover); color: var(--ds-text); }
+html[data-theme] .nav-item.active {
+  color: var(--ds-text); font-weight: 600;
+  background: color-mix(in srgb, var(--ds-primary) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ds-primary) 30%, transparent);
+  box-shadow: none;
+}
+html[data-theme] .nav-item.active .ico { color: var(--ds-accent); }
+html[data-theme] .sidebar-bottom { border-top: 0; }
+html[data-theme] .sidebar-profile {
+  border: 1px solid var(--ds-border); border-radius: 14px;
+  background: var(--ds-card); padding: 12px; color: var(--ds-text);
+}
+html[data-theme] .sidebar-profile small { color: var(--ds-muted); }
+
+/* ---------- topbar ---------- */
+html[data-theme] .topbar {
+  min-height: 72px; height: 72px;
+  background: color-mix(in srgb, var(--ds-bg) 86%, transparent);
+  border-bottom: 1px solid var(--ds-border);
+  backdrop-filter: blur(12px);
+}
+html[data-theme] .crumb { color: var(--ds-muted); font-size: 11px; font-weight: 500; letter-spacing: .12em; }
+html[data-theme] .crumb span { color: var(--ds-muted); opacity: .7; margin: 0 4px; }
+html[data-theme] .topbar-caption { display: none; }
+html[data-theme] .profile-top-button {
+  border: 1px solid var(--ds-border); border-radius: 14px;
+  background: var(--ds-card); padding: 6px 14px 6px 6px; min-height: 44px;
+  color: var(--ds-text);
+}
+html[data-theme] .profile-top-button small { color: var(--ds-muted); }
+html[data-theme] .icon-btn {
+  width: 40px; height: 40px; border-radius: 12px;
+  border: 1px solid var(--ds-border); background: var(--ds-card); color: var(--ds-text);
+}
+html[data-theme] .icon-btn:hover { background: var(--ds-hover); }
+html[data-theme] .avatar {
+  background: color-mix(in srgb, var(--ds-primary) 22%, var(--ds-card));
+  color: var(--ds-accent);
+  border: 1px solid color-mix(in srgb, var(--ds-primary) 35%, transparent);
+}
+
+/* ---------- page heading ---------- */
+html[data-theme] .page-heading { align-items: flex-start; margin-bottom: 24px; }
+html[data-theme] .eyebrow { color: var(--ds-accent); font-size: 11px; font-weight: 600; letter-spacing: .16em; }
+html[data-theme] .h1 {
+  color: var(--ds-text);
+  font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -.02em;
+  margin: 6px 0 6px;
+}
+html[data-theme] .h2 { color: var(--ds-text); font-weight: 600; letter-spacing: -.01em; }
+html[data-theme] .subtitle { font-size: 14.5px; line-height: 22px; max-width: 640px; }
+html[data-theme] .heading-actions { gap: 12px; }
+
+/* ---------- cards ---------- */
+html[data-theme] .card,
+html[data-theme] .stat-card,
+html[data-theme] .analytics-stat {
+  background: var(--ds-card);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius);
+  box-shadow: var(--ds-shadow);
+}
+html[data-theme] .card:hover,
+html[data-theme] .stat-card:hover { transform: none; border-color: var(--ds-border-strong); }
+html[data-theme] .stat-card { padding: 20px 22px; }
+html[data-theme] .stat-top span:first-child { color: var(--ds-muted); font-size: 13px; }
+html[data-theme] .stat-value { color: var(--ds-text); font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
+html[data-theme] .stat-note { color: var(--ds-success); font-size: 12px; }
+html[data-theme] .stat-icon {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: color-mix(in srgb, var(--ds-primary) 16%, transparent);
+  border: 0; color: var(--ds-accent);
+}
+html[data-theme] .stat-card:hover .stat-icon { transform: none; background: color-mix(in srgb, var(--ds-primary) 22%, transparent); }
+
+/* ---------- buttons ---------- */
+html[data-theme] .btn {
+  min-height: 40px; border-radius: var(--ds-radius-sm);
+  padding: 0 18px; gap: 8px;
+  font-size: 14px; font-weight: 600; letter-spacing: 0;
+}
+html[data-theme] .btn::after { display: none; }
+html[data-theme] .btn-sm { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
+html[data-theme] .btn-primary {
+  color: #fff; border: 0;
+  background: linear-gradient(135deg, var(--ds-primary), var(--ds-primary-2));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ds-primary) 30%, transparent);
+}
+html[data-theme] .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #9d75f8, #7c4deb); transform: none; }
+html[data-theme] .btn-secondary,
+html[data-theme] .btn-ghost {
+  color: var(--ds-text);
+  background: var(--ds-card2);
+  border: 1px solid var(--ds-border);
+}
+html[data-theme] .btn-secondary:hover:not(:disabled),
+html[data-theme] .btn-ghost:hover:not(:disabled) { background: var(--ds-hover); border-color: var(--ds-border-strong); transform: none; }
+html[data-theme] .btn-danger,
+html[data-theme] .danger-action {
+  color: var(--ds-error);
+  background: color-mix(in srgb, var(--ds-error) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-error) 35%, transparent);
+}
+html[data-theme] .btn:disabled { opacity: .45; box-shadow: none; }
+html[data-theme] .table-action {
+  width: 30px; height: 30px; border-radius: 8px;
+  background: var(--ds-card2); border: 1px solid var(--ds-border); color: var(--ds-muted);
+}
+html[data-theme] .table-action:hover { color: var(--ds-text); background: var(--ds-hover); }
+
+/* ---------- badges ---------- */
+html[data-theme] .badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none;
+  border: 1px solid transparent;
+}
+html[data-theme] .badge::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none;
+}
+html[data-theme] .badge .dot { display: none; }
+html[data-theme] .badge.success { color: var(--ds-success); background: color-mix(in srgb, var(--ds-success) 12%, transparent); border-color: color-mix(in srgb, var(--ds-success) 30%, transparent); }
+html[data-theme] .badge.warning { color: var(--ds-warning); background: color-mix(in srgb, var(--ds-warning) 12%, transparent); border-color: color-mix(in srgb, var(--ds-warning) 30%, transparent); }
+html[data-theme] .badge.danger { color: var(--ds-error); background: color-mix(in srgb, var(--ds-error) 12%, transparent); border-color: color-mix(in srgb, var(--ds-error) 30%, transparent); }
+html[data-theme] .badge.purple,
+html[data-theme] .badge.info { color: var(--ds-accent); background: color-mix(in srgb, var(--ds-primary) 14%, transparent); border-color: color-mix(in srgb, var(--ds-primary) 32%, transparent); }
+html[data-theme] .badge.neutral { color: var(--ds-muted); background: var(--ds-card2); border-color: var(--ds-border); }
+
+/* ---------- tables ---------- */
+html[data-theme] .table-wrap {
+  background: var(--ds-card); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius); box-shadow: var(--ds-shadow);
+}
+html[data-theme] .card .table-wrap { box-shadow: none; }
+html[data-theme] th {
+  background: transparent; color: var(--ds-muted);
+  font-size: 11px; font-weight: 600; letter-spacing: .12em;
+  padding: 16px 20px; border-bottom: 1px solid var(--ds-border);
+}
+html[data-theme] td {
+  color: var(--ds-text); font-size: 14px;
+  padding: 14px 20px; border-bottom: 1px solid var(--ds-border);
+}
+html[data-theme] tbody tr:last-child td { border-bottom: 0; }
+html[data-theme] tbody tr:hover td { background: color-mix(in srgb, var(--ds-primary) 5%, transparent); }
+html[data-theme] .code-pill {
+  background: transparent; border: 0; padding: 0;
+  color: var(--ds-text); font-weight: 600; font-size: 14px; letter-spacing: 0;
+}
+
+/* ---------- form fields ---------- */
+html[data-theme] .field,
+html[data-theme] .select,
+html[data-theme] select.field,
+html[data-theme] .search-wrap input {
+  min-height: 44px; border-radius: var(--ds-radius-sm);
+  background: var(--ds-card2); border: 1px solid var(--ds-border);
+  color: var(--ds-text); font-size: 14px;
+}
+html[data-theme] .field:focus,
+html[data-theme] .select:focus,
+html[data-theme] .search-wrap input:focus {
+  border-color: var(--ds-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-primary) 22%, transparent);
+  outline: none;
+}
+html[data-theme] .field-label { color: var(--ds-muted); font-size: 13px; font-weight: 500; }
+
+/* ---------- modal & toast ---------- */
+html[data-theme] .modal {
+  background: var(--ds-card); border: 1px solid var(--ds-border);
+  border-radius: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+}
+html[data-theme="light"] .modal { box-shadow: 0 24px 60px rgba(21, 22, 29, .18); }
+html[data-theme] .toast { background: var(--ds-card); border: 1px solid var(--ds-border); color: var(--ds-text); border-radius: 14px; }
+
+/* ---------- empty state ---------- */
+html[data-theme] .empty-state strong { color: var(--ds-text); }
+html[data-theme] .empty-icon {
+  background: color-mix(in srgb, var(--ds-primary) 14%, transparent);
+  color: var(--ds-accent); border: 0;
+}
+
+/* ---------- lecturer scanner stepper ---------- */
+html[data-theme] .scan-steps {
+  display: flex; flex-wrap: wrap; gap: 8px 28px;
+  margin: 4px 0 20px; padding: 0; list-style: none;
+}
+html[data-theme] .scan-step { display: flex; align-items: center; gap: 10px; color: var(--ds-muted); font-size: 14px; font-weight: 500; }
+html[data-theme] .scan-step-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: var(--ds-card2); border: 1px solid var(--ds-border); color: var(--ds-muted);
+}
+html[data-theme] .scan-step.done { color: var(--ds-text); }
+html[data-theme] .scan-step.done .scan-step-num { background: var(--ds-success); border-color: var(--ds-success); color: #fff; }
+html[data-theme] .scan-step.current { color: var(--ds-text); }
+html[data-theme] .scan-step.current .scan-step-num {
+  background: color-mix(in srgb, var(--ds-primary) 18%, transparent);
+  border-color: var(--ds-primary); color: var(--ds-accent);
+}
+html[data-theme] .scan-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+html[data-theme] .scan-fields .select { width: 100%; }
+html[data-theme] * { font-feature-settings: normal; }
+@media (max-width: 720px) { html[data-theme] .scan-fields { grid-template-columns: 1fr; } }
+
+/* ---------- overview greeting ---------- */
+html[data-theme] .overview-greeting .h1 { font-size: 28px; }
+
+/* ---------- small alignment fixes ---------- */
+html[data-theme] .brand-mark,
+html[data-theme] .brand-mark .ico { color: #fff; opacity: 1; }
+html[data-theme] .code-pill { background: transparent !important; border: 0 !important; color: var(--ds-text) !important; }
+html[data-theme] thead th,
+html[data-theme] thead tr { background: transparent; }
+html[data-theme] .nav-item.active::before { display: none; }
+html[data-theme] .search-wrap,
+html[data-theme] .table-toolbar { background: var(--ds-card); border-color: var(--ds-border); }
