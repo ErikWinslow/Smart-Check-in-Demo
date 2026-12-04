@@ -493,7 +493,7 @@
       </tr>`;
     });
     const isAdmin = state.user.role === "admin";
-    const actions = isAdmin ? `<button class="btn btn-ghost" data-page="sessions">Back to sessions</button>${session.status === "Live" ? `<button class="btn btn-primary" data-action="open-qr" data-id="${session.id}">${icon("qr", 15)} Show live QR</button>` : ""}${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}` : "";
+    const actions = isAdmin ? `<button class="btn btn-ghost" data-page="sessions">Back to sessions</button>${session.status === "Closed" && !session.finalizedAt ? `<button class="btn btn-primary" data-action="finalize-session" data-id="${session.id}">Finalize attendance</button>` : ""}` : "";
     return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Attendance roster. Every manual change requires a reason.", actions)}
       <div class="grid stats-grid session-summary">
         ${statCard("Participants", records.length, "users", "Student roster + Academy team")}
@@ -1240,7 +1240,6 @@
       case "sessions": return renderSessions();
       case "attendance": return renderAttendance();
       case "session": return renderSession();
-      case "qr-session": return renderQrSession();
       case "checkin": return renderCheckin();
       case "reports": return renderReports();
       case "report": return renderReport();
@@ -1286,19 +1285,23 @@
     const user = state.user;
     if (page === "overview") {
       if (user.role === "admin") {
-        const data = await api("/api/rooms");
-        state.cache.rooms = data.rooms || [];
+        const groups = await api("/api/groups");
+        state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
       } else if (user.role === "administration") {
         state.cache.performance = await api("/api/performance/overview");
       } else {
-        const data = await api("/api/room-attendance/mine");
-        state.cache.myAttendance = data.records || [];
+        const records = await api("/api/attendance/mine");
+        state.cache.mySessionAttendance = Array.isArray(records) ? records : records.records || [];
       }
       return;
     }
     if (page === "rooms") {
       const data = await api("/api/rooms");
       state.cache.rooms = data.rooms || [];
+    }
+    if (page === "checkin" && user.role === "lecturer") {
+      const groups = await api("/api/groups");
+      state.cache.scanGroups = Array.isArray(groups) ? groups : groups.groups || [];
     }
     if (page === "students") {
       const [students, groups] = await Promise.all([api("/api/students"), api("/api/groups")]);
@@ -1373,11 +1376,7 @@
       state.cache.performance = await api("/api/performance/overview");
     }
     if (page === "my-attendance") {
-      const [roomData, sessionData] = await Promise.all([
-        api("/api/room-attendance/mine"),
-        api("/api/attendance/mine"),
-      ]);
-      state.cache.myAttendance = roomData.records || [];
+      const sessionData = await api("/api/attendance/mine");
       state.cache.mySessionAttendance = Array.isArray(sessionData) ? sessionData : sessionData.records || [];
     }
     if (page === "profile") {
@@ -1390,7 +1389,6 @@
   async function navigate(page) {
     const allowedPages = navigation().flatMap((section) => section.items.map((item) => item[0]));
     if (!allowedPages.includes(page)) return;
-    if (page !== "qr-session") stopQrMonitoring();
     if (page !== "checkin") stopCamera();
     state.page = page;
     state.pageError = "";
@@ -1403,7 +1401,6 @@
     } finally {
       state.loading = false;
       renderShell(renderPage());
-      if (page === "qr-session") drawQrCode();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
@@ -1424,10 +1421,6 @@
   function closeModal() {
     modal.classList.remove("open");
     modal.innerHTML = "";
-    if (state.refreshRoomsAfterQrModal) {
-      state.refreshRoomsAfterQrModal = false;
-      void navigate(state.page);
-    }
   }
 
   const field = (label, name, value = "", type = "text", attrs = "") => `
@@ -1735,26 +1728,6 @@
     toast("Demo visit deleted. Live attendance was not changed.");
   }
 
-  function openSessionForm() {
-    const groups = state.cache.groups || [];
-    const groupOptions = groups.map((group) => [group.id, `${group.groupId} · ${group.program}`]);
-    const now = new Date();
-    const start = new Date(now.getTime() + 10 * 60000);
-    const end = new Date(start.getTime() + 90 * 60000);
-    const localValue = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
-
-    showModal(`
-      <form class="modal" data-form="session">
-        <div class="modal-head"><div><div class="eyebrow">CLASS OPERATIONS</div><h2 class="h2">Generate live session QR</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
-        ${field("Session title", "title", "", "text", "required maxlength=\"160\"")}
-        ${selectField("Group", "groupId", groupOptions, groupOptions[0]?.[0])}
-        ${field("Starts at", "startsAt", localValue(start), "datetime-local", "required")}
-        ${field("Ends at", "endsAt", localValue(end), "datetime-local", "required")}
-        ${selectField("QR rotation", "qrRotationSeconds", [[30,"30 seconds"],[45,"45 seconds"],[60,"60 seconds"]], "30")}
-        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Generate QR &amp; start session</button></div>
-      </form>`);
-  }
-
   function openCorrectionForm(record) {
     showModal(`
       <form class="modal" data-form="correction" data-id="${record.id}">
@@ -1892,52 +1865,53 @@
     }
   }
 
-  async function openRoomQr(id) {
+  async function openGroupQr(id) {
     try {
-      const result = await api(`/api/rooms/${id}/qr`, { method: "POST" });
-      state.currentRoomQr = result;
+      const result = await api(`/api/groups/${id}/qr`, { method: "POST" });
+      state.currentGroupQr = result;
+      const groups = await api("/api/groups");
+      state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
       showModal(`
         <div class="modal room-qr-modal">
-          <div class="modal-head"><div><div class="eyebrow">PERMANENT CLASSROOM QR</div><h2 class="h2">${escapeHtml(result.room.name)}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+          <div class="modal-head"><div><div class="eyebrow">PERMANENT GROUP QR</div><h2 class="h2">${escapeHtml(result.group.groupId)}</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
           <div class="room-qr-print">
             <div class="room-qr-brand">PICSART ACADEMY · SMART CHECK-IN</div>
-            <h1>${escapeHtml(result.room.name)}</h1>
-            <p>${escapeHtml(result.room.roomCode)} · ${escapeHtml(result.room.location || "Academy")}</p>
-            <div id="room-qr-code" class="room-qr-code"></div>
+            <h1>${escapeHtml(result.group.groupId)}</h1>
+            <p>${escapeHtml(result.group.program)} · Lecturer: ${escapeHtml(result.group.lecturer || "Unassigned")}</p>
+            <div id="group-qr-code" class="room-qr-code"></div>
             <h2>SCAN TO CHECK IN</h2>
-            <p>Open Smart Check-In and scan this code with your Academy account.</p>
+            <p>Lecturer selects this group and scans to start class. Students scan the same poster to record attendance.</p>
           </div>
-          <p class="muted tiny room-qr-instructions">Print this poster and place it in the matching classroom. Reissuing the code makes the previous printed QR invalid.</p>
-          <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button><button class="btn btn-primary" type="button" data-action="print-room-qr">${icon("download", 15)} Print QR poster</button></div>
+          <p class="muted tiny room-qr-instructions">Print and place this poster with its matching group. Reissuing the code invalidates the previous poster.</p>
+          <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button><button class="btn btn-primary" type="button" data-action="print-group-qr">${icon("download", 15)} Print group QR</button></div>
         </div>`);
-      const target = document.getElementById("room-qr-code");
+      const target = document.getElementById("group-qr-code");
       if (target && typeof window.QRCode === "function") {
         new window.QRCode(target, {
           text: result.qr.token,
           width: 280,
           height: 280,
-          correctLevel: window.QRCode.CorrectLevel?.M,
+          colorDark: "#09090d",
+          colorLight: "#ffffff",
+          correctLevel: window.QRCode.CorrectLevel?.H,
         });
       } else if (target) {
         target.textContent = "QR generator could not load. Check your internet connection and try again.";
       }
-      const roomsData = await api("/api/rooms");
-      state.cache.rooms = roomsData.rooms || [];
-      state.refreshRoomsAfterQrModal = true;
     } catch (error) {
       toast(error.message, true);
     }
   }
 
-  function printRoomQr() {
-    if (!state.currentRoomQr || !document.getElementById("room-qr-code")?.childElementCount) {
-      toast("The QR code is not ready to print.", true);
+  function printGroupQr() {
+    if (!state.currentGroupQr || !document.getElementById("group-qr-code")?.childElementCount) {
+      toast("The group QR code is not ready to print.", true);
       return;
     }
     window.print();
   }
 
-  async function openSession(id) {
+    async function openSession(id) {
     try {
       state.currentSession = await api(`/api/attendance/sessions/${id}/records`);
       state.page = "session";
@@ -2073,16 +2047,6 @@
         return;
       }
 
-      if (form.dataset.form === "session") {
-        const data = getFormValues(form);
-        data.groupId = Number(data.groupId);
-        data.qrRotationSeconds = Number(data.qrRotationSeconds);
-        const created = await api("/api/attendance/sessions", { method: "POST", body: JSON.stringify(data) });
-        closeModal();
-        await startSession(created.session.id);
-        return;
-      }
-
       if (form.dataset.form === "correction") {
         const data = getFormValues(form);
         await api(`/api/attendance/records/${form.dataset.id}`, { method: "PATCH", body: JSON.stringify(data) });
@@ -2187,13 +2151,11 @@
 
   async function logout() {
     try { await api("/api/auth/logout", { method: "POST" }); } catch { /* local sign-out still follows */ }
-    stopQrMonitoring();
     stopCamera();
     state.user = null;
     state.cache = {};
     state.pageError = "";
-    state.currentQr = null;
-    state.currentRoomQr = null;
+    state.currentGroupQr = null;
     state.checkinResult = null;
     state.page = "overview";
     renderLogin("You have signed out.");
@@ -2235,23 +2197,13 @@
     if (action === "create-attendance") openAttendanceForm();
     if (action === "edit-attendance") openAttendanceForm(id);
     if (action === "delete-attendance") await deleteAttendanceRecord(id);
-    if (action === "generate-room-qr") await openRoomQr(id);
-    if (action === "print-room-qr") printRoomQr();
+    if (action === "generate-group-qr") await openGroupQr(id);
+    if (action === "print-group-qr") printGroupQr();
     if (action === "edit") openEntityForm(kind, id);
     if (action === "delete") await removeEntity(kind, id);
     if (action === "create-account") openAccountForm();
-    if (action === "create-session") openSessionForm();
-    if (action === "start-session") await startSession(id);
-    if (action === "open-qr") await openQrSession(id);
     if (action === "start-camera") await startCamera();
     if (action === "stop-camera") stopCamera();
-    if (action === "toggle-fullscreen") {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => toast("Fullscreen is unavailable in this browser.", true));
-      } else {
-        document.exitFullscreen?.();
-      }
-    }
     if (action === "open-session") await openSession(id);
     if (action === "close-session") await closeSession(id);
     if (action === "refresh-page") await navigate(state.page);
@@ -2282,6 +2234,11 @@
       return;
     }
 
+    if (event.target.id === "scan-group-select") {
+      state.selectedScanGroupId = event.target.value;
+      state.cameraMessage = "";
+    }
+    if (event.target.id === "scan-duration-select") state.scanDurationMinutes = Number(event.target.value) || 90;
     if (event.target.matches("#table-status-filter")) filterManagementTable();
     if (event.target.matches("#attendance-role-filter, #attendance-status-filter")) filterAttendanceHistory();
 
