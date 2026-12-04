@@ -805,13 +805,13 @@
   function renderProfile() {
     const user = state.cache.profile?.profile || state.user;
     const privilegeNames = {
-      admin: ["Manage classrooms, Students, Groups, Courses and Lecturers", "Manage team accounts and session attendance", "Create and display classroom and live-session QR codes"],
-      administration: ["Review attendance for all monitored Academy roles", "Review late arrivals and punctuality summaries", "Scan QR and view your own attendance"],
-      staff: ["Scan room and live-session QR codes", "View your own attendance and punctuality"],
-      lecturer: ["Scan room and live-session QR codes", "View your own attendance", "Review active breaks in assigned groups"],
-      mentor: ["Scan room and live-session QR codes", "View your own attendance and punctuality"],
-      intern: ["Scan room and live-session QR codes", "View your own attendance and punctuality"],
-      student: ["Scan room and live-session QR codes", "View your own attendance and break history", "Receive personal break reminders"],
+      admin: ["Manage Academy groups, Students, Courses and Lecturers", "Generate and print permanent QR posters for groups", "Review and manage attendance sessions"],
+      administration: ["Review attendance for monitored Academy roles", "Review late arrivals and punctuality summaries", "Scan group QR and view your own attendance"],
+      staff: ["Scan the permanent QR poster for a group session", "View your own attendance and punctuality"],
+      lecturer: ["View your assigned groups", "Select a group and scan its QR poster to start a session", "View your own attendance"],
+      mentor: ["Scan the permanent QR poster for a group session", "View your own attendance and punctuality"],
+      intern: ["Scan the permanent QR poster for a group session", "View your own attendance and punctuality"],
+      student: ["Scan the permanent QR poster for your group to check in", "View your own session attendance"],
     };
     const affiliation = user.role === "student"
       ? `<div class="profile-field"><span>Student ID</span><strong>${escapeHtml(user.studentCode || "Not linked")}</strong></div><div class="profile-field"><span>Group</span><strong>${escapeHtml(user.groupCode || "Unassigned")}</strong></div>`
