@@ -1,6 +1,6 @@
 # Smart Check-In — Picsart Academy
 
-Smart Check-In is an Academy attendance workspace with server-enforced RBAC. It supports permanent classroom QR check-ins and rotating session QR check-ins. Admin generates a session QR to create and start the live session in one flow. The six non-Admin roles scan QR codes; Admin manages QR codes and sessions but does not scan.
+Smart Check-In is an Academy attendance workspace with server-enforced RBAC. Admin creates one permanent QR poster for each Academy group. The assigned Lecturer selects that group and scans its poster to create and start the live attendance session. Students then scan the same poster to record attendance. Admin generates and prints group QR posters but never scans QR codes.
 
 > Active implementation branch: `feature/timed-break-notifications`. Review this branch before merging it into `main`.
 
@@ -8,15 +8,15 @@ Smart Check-In is an Academy attendance workspace with server-enforced RBAC. It 
 
 | Workspace | Main capabilities |
 |---|---|
-| Admin | Full CRUD for classrooms, Students, Groups, Courses and Lecturers; team-account CRUD; Student / Lecturer login provisioning; all-record attendance management; and permanent room QR plus live session QR generation/control. Admin does not scan QR codes. |
-| Administration | Read-only attendance and punctuality overview across Staff, Lecturers, Mentors, Interns and Students. Can scan room and live-session QR codes and view own attendance. |
-| Staff | Scan room and live-session QR codes and view own attendance. No group, participant or session management. |
-| Lecturer | Scan room and live-session QR codes and view own attendance. No session or QR creation. |
-| Mentor | Scan room and live-session QR codes and view own attendance. |
-| Intern | Scan room and live-session QR codes and view own attendance. |
-| Student | Scan room and live-session QR codes and view own attendance. Each session allows one check-in. |
+| Admin | Full CRUD for classrooms, Students, Groups, Courses and Lecturers; team-account CRUD; Student / Lecturer login provisioning; attendance history management; permanent group QR generation and printing; session review, close and finalization. Admin does not scan QR codes. |
+| Administration | Read-only attendance and punctuality overview. Can scan a group's permanent QR during an active session and view own attendance. |
+| Staff | Scan a group's permanent QR during an active session and view own attendance. |
+| Lecturer | View assigned groups, select the group being taught, and scan its permanent QR to create and start the session; scan records Lecturer attendance. |
+| Mentor | Scan a group's permanent QR during an active session and view own attendance. |
+| Intern | Scan a group's permanent QR during an active session and view own attendance. |
+| Student | Scan the same group QR after the Lecturer starts the session to record one attendance check-in for that session. |
 
-Admin is the only role with write access to Academy records and attendance sessions. Administration retains read-only oversight. The six non-Admin roles can scan permanent room and live-session QR codes; Admin alone generates and controls these QR codes.
+Admin is the only role that can create or replace permanent group QR posters. Lecturer is the only role that can create and start an attendance session by scanning a poster. All six non-Admin roles can check in by scanning the active group's permanent QR; Admin has no QR scanning permission.
 
 ## Technology
 
@@ -27,7 +27,7 @@ Admin is the only role with write access to Academy records and attendance sessi
 - File uploads with `multer`
 - Rate limiting for sign-in requests
 - Plain JavaScript, HTML and CSS for the frontend
-- Permanent classroom QR posters and in-browser camera scanning (QR renderer and decoder loaded from version-pinned CDN assets)
+- Permanent group QR posters and in-browser camera scanning (QR renderer and decoder loaded from version-pinned CDN assets)
 
 ## Run locally on Ubuntu
 
