@@ -59,7 +59,9 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
   try {
     await client.query("BEGIN");
 
-    const groupLock = isLecturer ? "FOR UPDATE OF groups" : "FOR SHARE OF group_qr_codes, groups";
+    const groupLock = isLecturer
+      ? "FOR UPDATE OF group_qr_codes, groups"
+      : "FOR SHARE OF group_qr_codes, groups";
     const groupResult = await client.query(
       `SELECT groups.id::int AS id, groups.group_code AS "groupCode",
               groups.program, groups.lecturer_id::int AS "lecturerId", groups.status
@@ -83,7 +85,7 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
         await client.query("ROLLBACK");
         return res.status(403).json({ message: "The scanned QR does not match the group selected in your account." });
       }
-      if (Number(group.lecturerId) !== Number(req.user.lecturerId)) {
+      if (!group.lecturerId || !req.user.lecturerId || Number(group.lecturerId) !== Number(req.user.lecturerId)) {
         await client.query("ROLLBACK");
         return res.status(403).json({ message: "You can start a session only for your assigned group." });
       }
