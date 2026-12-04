@@ -329,12 +329,11 @@ Admin does not scan QR codes and does not start sessions. Admin can review the a
 │   ├── routes/
 │   └── utils/
 │       ├── databaseErrors.js
-│       ├── qrTokens.js
-│       ├── roomQrTokens.js
+│       ├── groupQrTokens.js
 │       └── networkAccess.js
 ├── tests/
 │   ├── rbac.test.js
-│   ├── qrTokens.test.js
+│   ├── groupQrTokens.test.js
 │   └── networkAccess.test.js
 ├── server.js
 └── package.json
