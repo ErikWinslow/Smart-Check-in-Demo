@@ -22,13 +22,9 @@
     cache: {},
     currentSession: null,
     currentReport: null,
-    currentQr: null,
-    currentRoomQr: null,
-    refreshRoomsAfterQrModal: false,
-    qrPollTimer: null,
-    qrRosterTimer: null,
-    qrEventsSource: null,
-    qrCountdownTimer: null,
+    currentGroupQr: null,
+    selectedScanGroupId: "",
+    scanDurationMinutes: 90,
     scannerStream: null,
     scanFrameId: null,
     scanLastAt: 0,
@@ -141,7 +137,7 @@
     overview: ["Overview", "Your Academy attendance workspace."],
     rooms: ["Classrooms", "Manage classroom records and their permanent QR codes."],
     performance: ["Attendance review", "Administration overview of staff and learner punctuality."],
-    checkin: ["Scan Academy QR", "Scan a permanent classroom code or an active session QR."],
+    checkin: ["Scan group QR", "Scan the permanent QR poster for your Academy group."],
     "my-attendance": ["My attendance", "Your personal classroom check-in and punctuality history."],
     "attendance-history": ["Attendance History", "Review and correct real classroom attendance records."],
     "team-accounts": ["Team Accounts", "Manage Admin, Administration and Staff accounts."],
@@ -149,7 +145,7 @@
     groups: ["Groups", "Manage Academy groups, courses and lecturer assignments."],
     courses: ["Courses", "Manage the Academy course catalog."],
     lecturers: ["Lecturers", "Manage lecturer profiles and assigned groups."],
-    sessions: ["Sessions", "Create and control live attendance sessions."],
+    sessions: ["Sessions", "Review sessions started when a Lecturer scans a group QR."],
     profile: ["My profile", "Your Academy identity and account privileges."],
   };
 
@@ -405,15 +401,21 @@
       <td>${escapeHtml(group.studentCount ?? 0)}</td>
       <td>${escapeHtml(group.lecturer || "Unassigned")}</td>
       <td>${statusBadge(group.status)}</td>
-      ${canManage ? `<td>${entityActions("groups", group)}</td>` : ""}
+      ${canManage ? `<td>${statusBadge(group.qrActive ? "QR active" : "Not generated")}</td>
+      <td><div class="actions">
+        <button class="btn btn-secondary btn-sm" data-action="generate-group-qr" data-id="${group.id}" ${group.status !== "Active" ? "disabled" : ""}>${group.qrActive ? "Reissue / print QR" : "Generate QR"}</button>
+        ${entityActions("groups", group)}
+      </div></td>` : ""}
     </tr>`);
     const action = canManage ? `<button class="btn btn-primary" data-action="create" data-kind="groups">${icon("plus", 15)} Add group</button>` : "";
-    return `${heading(canManage ? "Groups" : "My groups", "Review course cohorts, assigned lecturers and student totals.", action)}
+    return `${heading(canManage ? "Groups & QR posters" : "My groups", canManage
+      ? "Create one permanent QR poster per group. Lecturer scans it to start class; Students scan the same poster to check in."
+      : "Review the groups assigned to you.", action)}
       ${managementToolbar(state.cache.groups || [], "Search groups...")}
-      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["ACTIONS"] : [])], rows, "No groups are assigned to this account.")}`;
+      ${table(["GROUP", "COURSE / PROGRAM", "STUDENTS", "LECTURER", "STATUS", ...(canManage ? ["QR STATUS", "ACTIONS"] : [])], rows, "No groups are available for this account.")}`;
   }
 
-  function renderUsers() {
+    function renderUsers() {
     const rows = (state.cache.users || []).map((user) => `<tr data-status="${escapeHtml(user.status)}">
       <td>${personCell(user.fullName, user.email)}</td>
       <td><span class="badge purple">${roleName(user.role)}</span></td>
@@ -430,12 +432,6 @@
     const sessions = state.cache.sessions || [];
     const rows = sessions.map((session) => {
       const isAdmin = state.user.role === "admin";
-      let sessionAction = "";
-      if (isAdmin && session.status === "Scheduled") {
-        sessionAction = `<button class="btn btn-primary btn-sm" data-action="start-session" data-id="${session.id}">Start &amp; show QR</button>`;
-      } else if (isAdmin && session.status === "Live") {
-        sessionAction = `<button class="btn btn-primary btn-sm" data-action="open-qr" data-id="${session.id}">${icon("qr", 14)} Show QR</button>`;
-      }
       const rosterAction = isAdmin ? `<button class="btn btn-secondary btn-sm" data-action="open-session" data-id="${session.id}">View roster</button>` : "";
       const closeAction = isAdmin && session.status === "Live"
         ? `<button class="btn btn-ghost btn-sm" data-action="close-session" data-id="${session.id}">Close</button>`
@@ -448,16 +444,15 @@
         <td><span class="code-pill">${escapeHtml(session.groupCode)}</span></td>
         <td>${escapeHtml(formatDate(session.startsAt))}</td>
         <td>${statusBadge(session.status)}</td>
-        <td>${checkedIn} checked in <small class="cell-subtitle">${Number(session.otherRoleCheckIns || 0)} team check-in(s)</small></td>
-        <td><div class="actions">${sessionAction}${rosterAction}${closeAction}</div></td>
+        <td>${checkedIn} checked in <small class="cell-subtitle">${Number(session.otherRoleCheckIns || 0)} Academy team check-in(s)</small></td>
+        <td><div class="actions">${rosterAction}${closeAction}</div></td>
       </tr>`;
     });
-    const action = state.user.role === "admin" ? `<button class="btn btn-primary" data-action="create-session">${icon("qr", 15)} Generate session QR</button>` : "";
-    return `${heading("Sessions", "Generate a live QR for a group. The session is created and started as part of QR generation; participants scan it to check in.", action)}\n      ${table(["SESSION", "GROUP", "STARTS", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions yet. Generate a session QR for an active group.")}`;
+    return `${heading("Sessions", "Sessions start automatically when an assigned Lecturer selects their group and scans its permanent QR poster.")}
+      ${table(["SESSION", "GROUP", "STARTED", "STATUS", "CHECKED IN", "ACTIONS"], rows, "No sessions have been started from a group QR yet.")}`;
   }
 
-
-  function renderAttendance() {
+    function renderAttendance() {
     const sessions = state.cache.sessions || [];
     const rows = sessions.map((session) => `<tr>
       <td><strong>${escapeHtml(session.title)}</strong></td>
@@ -515,228 +510,71 @@
 
 
 
-  function renderQrSession() {
-    const session = state.currentSession?.session || state.currentQr?.session;
-    const records = state.currentSession?.records || [];
-    if (!session) return emptyState("No active session", "Start a scheduled session to generate its rotating QR code.");
-    const checked = records.filter((item) => ["Present", "Late"].includes(item.status)).length;
-    const waiting = records.filter((item) => item.status === "Not checked-in").length;
-    const rows = records.map((record) => {
-      const participantRole = record.role && record.role !== "student" ? roleName(record.role) : "Student";
-      return `<div class="qr-attendee-row">
-        <div class="qr-attendee-person"><span class="avatar">${escapeHtml(initials(record.studentName))}</span><div><strong>${escapeHtml(record.studentName)}</strong><small>${escapeHtml(participantRole)} · ${escapeHtml(record.studentCode || record.email || "")}</small></div></div>
-        <div class="qr-attendee-status">${statusBadge(record.presenceState || (record.checkedInAt ? "In class" : "Not checked-in"))}<small>${escapeHtml(formatDuration(record.presentSeconds))} in session</small></div>
-      </div>`;
-    }).join("");
-    const actions = state.user.role === "admin"
-      ? `<button class="btn btn-secondary" data-page="sessions">Back to sessions</button><button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button><button class="btn btn-danger" data-action="close-session" data-id="${session.id}">Close session</button>`
-      : `<button class="btn btn-ghost" data-action="toggle-fullscreen">Fullscreen</button>`;
-    return `${heading(escapeHtml(session.groupCode) + " · " + escapeHtml(session.title), "Live check-in. QR rotates automatically and the roster updates as attendance changes.", actions)}
-      <div class="qr-session-grid">
-        <section class="card qr-stage-card">
-          <div class="qr-stage-top"><div><span class="live-pill"><i></i> SESSION LIVE</span><p class="muted tiny">ROTATING SESSION QR</p></div><span class="qr-rotation-label" id="qr-countdown">Preparing code…</span></div>
-          <div class="qr-code-surface"><div id="session-qr-code" aria-label="Rotating attendance QR code"></div></div>
-          <div class="qr-stage-copy"><h2 class="h2">Scan to join this live session</h2><p class="muted small">All Academy roles scan once to record attendance. Students can scan again to start a break and scan on return to resume counted class time.</p></div>
-          <div class="qr-security-line">${icon("shield", 16)} Signed token · Check-in and break events · Expires automatically</div>
-        </section>
-        <section class="qr-roster-column">
-          <div class="grid qr-metrics">
-            ${statCard("Checked in", checked, "check", "Present + late", "success")}
-            ${statCard("On break", records.filter((item) => item.presenceState === "On break").length, "clock", "Currently outside", "warning")}
-            ${statCard("Awaiting", waiting, "clock", "Not checked in", "warning")}
-          </div>
-          <section class="card qr-roster-card"><div class="card-title-row"><div><h2 class="h2">Live attendance</h2><p class="muted tiny">Roster refreshes automatically</p></div><span class="badge success">LIVE</span></div>
-            <div class="qr-attendee-list">${rows || emptyState("No students in this group", "Add active students to the group to take attendance.")}</div>
-          </section>
-        </section>
-      </div>`;
-  }
-
   function renderCheckin() {
     const result = state.checkinResult;
     const attendance = result?.attendance;
-    const checkInLocation = attendance?.sessionTitle
-      ? `${attendance.sessionTitle} · ${attendance.groupCode || "Academy session"}`
-      : `${attendance?.roomName || "Classroom"} · ${attendance?.roomCode || ""}`;
-    return `${heading("Scan Academy QR", "Use your camera to scan either the permanent classroom QR or the rotating QR displayed for a live attendance session.")}
+    const isLecturer = state.user.role === "lecturer";
+    const groups = state.cache.scanGroups || [];
+    const groupOptions = groups.map((group) =>
+      `<option value="${escapeHtml(group.id)}" ${String(group.id) === String(state.selectedScanGroupId) ? "selected" : ""}>${escapeHtml(group.groupId)} · ${escapeHtml(group.program)}</option>`
+    ).join("");
+    const lecturerControls = isLecturer
+      ? `<div class="scanner-group-controls">
+          <label class="field-label" for="scan-group-select">Select your assigned group</label>
+          <select class="select" id="scan-group-select">
+            <option value="">Choose a group…</option>${groupOptions}
+          </select>
+          <label class="field-label" for="scan-duration-select">Session duration</label>
+          <select class="select" id="scan-duration-select">
+            <option value="60" ${state.scanDurationMinutes === 60 ? "selected" : ""}>60 minutes</option>
+            <option value="90" ${state.scanDurationMinutes === 90 ? "selected" : ""}>90 minutes</option>
+            <option value="120" ${state.scanDurationMinutes === 120 ? "selected" : ""}>120 minutes</option>
+            <option value="180" ${state.scanDurationMinutes === 180 ? "selected" : ""}>180 minutes</option>
+            <option value="240" ${state.scanDurationMinutes === 240 ? "selected" : ""}>240 minutes</option>
+          </select>
+          <p class="muted tiny">Select the group before scanning. The scan starts the session automatically.</p>
+        </div>`
+      : `<p class="muted tiny checkin-camera-help">Scan the permanent QR poster for your group. Your Lecturer must scan it first to start the class.</p>`;
+    const session = result?.session;
+    return `${heading("Scan group QR", isLecturer
+      ? "Choose the group you are teaching, then scan its permanent QR poster to start the session."
+      : "Scan the permanent QR poster for your group to record attendance in the live session.")}
       ${result ? `<section class="card checkin-success-card">
         <div class="checkin-success-icon">${icon("check", 26)}</div>
-        <div class="checkin-result-copy"><div class="eyebrow">CHECK-IN RECORDED</div><h2 class="h2">${escapeHtml(result.message || "Attendance recorded.")}</h2>
-          <p class="muted small">${escapeHtml(checkInLocation)}</p>
-          <p class="muted tiny">${escapeHtml(formatDate(attendance?.checkedInAt))}</p>
+        <div class="checkin-result-copy">
+          <div class="eyebrow">${result.sessionStarted ? "SESSION STARTED" : "ATTENDANCE RECORDED"}</div>
+          <h2 class="h2">${escapeHtml(result.message || "Attendance recorded.")}</h2>
+          <p class="muted small">${escapeHtml(session?.groupCode || attendance?.groupCode || "Academy group")}</p>
+          <p class="muted tiny">${escapeHtml(formatDate(attendance?.checkedInAt || session?.startsAt))}</p>
           ${attendance?.status ? statusBadge(attendance.status) : ""}
         </div>
         <button class="btn btn-secondary" data-page="my-attendance">View my attendance</button>
       </section>` : ""}
       <div class="checkin-page-grid">
         <section class="card checkin-camera-card">
-          <div class="card-title-row"><div><div class="eyebrow">CAMERA SCANNER</div><h2 class="h2">Point your camera at an Academy QR code</h2></div><span class="badge purple">ACADEMY CHECK-IN</span></div>
+          <div class="card-title-row"><div><div class="eyebrow">GROUP QR SCANNER</div><h2 class="h2">Point your camera at the group poster</h2></div><span class="badge purple">ACADEMY CHECK-IN</span></div>
+          ${lecturerControls}
           <div class="scan-camera-frame">
             <video id="checkin-video" autoplay playsinline muted hidden></video>
-            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access, then scan the room poster or live session QR.</span></div>
+            <div class="scan-camera-placeholder" id="scan-camera-placeholder">${icon("scan", 34)}<strong>Camera is ready</strong><span>Allow camera access and scan the permanent group QR.</span></div>
             <div class="scan-camera-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           </div>
           <canvas id="checkin-canvas" hidden></canvas>
           <p class="scan-camera-status" id="camera-status" role="status">${escapeHtml(state.cameraMessage || "Camera is off. Tap the button to begin.")}</p>
           <div class="checkin-camera-actions"><button class="btn btn-primary" data-action="start-camera">${icon("scan", 15)} Enable camera</button><button class="btn btn-secondary" data-action="stop-camera" disabled>Stop camera</button></div>
-          <p class="muted tiny checkin-camera-help">Room QR records one check-in per room each day. A live session QR records attendance in that session; Students can scan again to start or end a break.</p>
         </section>
         <aside class="checkin-side-column">
           <section class="card"><div class="card-title-row"><h2 class="h2">How check-in works</h2>${icon("shield", 19)}</div>
-            <div class="checkin-step"><span>01</span><div><strong>Open Scan QR</strong><small>Sign in with your own Academy account.</small></div></div>
-            <div class="checkin-step"><span>02</span><div><strong>Scan the room or live-session QR</strong><small>The QR identifies the room or session; your signed-in account identifies you.</small></div></div>
-            <div class="checkin-step"><span>03</span><div><strong>Check your result</strong><small>The server verifies the token, session state, account and role before recording attendance.</small></div></div>
+            <div class="checkin-step"><span>01</span><div><strong>Admin prepares the group poster</strong><small>One permanent QR code is created for each group.</small></div></div>
+            <div class="checkin-step"><span>02</span><div><strong>Lecturer starts the class</strong><small>Lecturer selects the assigned group and scans its poster.</small></div></div>
+            <div class="checkin-step"><span>03</span><div><strong>Students scan to check in</strong><small>Their account and group membership are verified by the server.</small></div></div>
           </section>
-          <section class="card"><div class="card-title-row"><h2 class="h2">Privacy & security</h2>${icon("lock", 19)}</div><p class="muted small">Your scan is linked to your own account. You can view your attendance history, but you cannot edit another person's record.</p></section>
+          <section class="card"><div class="card-title-row"><h2 class="h2">Privacy & security</h2>${icon("lock", 19)}</div><p class="muted small">The printed QR identifies the group, not the person. Every attendance record is linked to the signed-in Academy account.</p></section>
         </aside>
       </div>`;
   }
 
-  function drawQrCode() {
-    const target = document.getElementById("session-qr-code");
-    if (!target || !state.currentQr?.token) return;
-    target.replaceChildren();
-    if (typeof window.QRCode !== "function") {
-      target.innerHTML = '<p class="qr-library-error">QR renderer did not load. Check your internet connection and reload.</p>';
-      return;
-    }
-    new window.QRCode(target, {
-      text: state.currentQr.token, width: 260, height: 260,
-      colorDark: "#09090d", colorLight: "#ffffff",
-      correctLevel: window.QRCode.CorrectLevel.H,
-    });
-  }
-
-  function updateQrCountdown() {
-    const label = document.getElementById("qr-countdown");
-    if (!label || !state.currentQr?.expiresAt) return;
-    const remaining = Math.max(0, Math.ceil((new Date(state.currentQr.expiresAt).getTime() - Date.now()) / 1000));
-    label.textContent = remaining > 0 ? `New code in ${remaining}s` : "Refreshing code…";
-  }
-
-  function stopQrMonitoring() {
-    clearInterval(state.qrPollTimer);
-    clearInterval(state.qrRosterTimer);
-    clearInterval(state.qrCountdownTimer);
-    if (state.qrEventsSource) {
-      state.qrEventsSource.close();
-      state.qrEventsSource = null;
-    }
-    state.qrPollTimer = state.qrRosterTimer = state.qrCountdownTimer = null;
-  }
-
-  async function refreshQrToken() {
-    const session = state.currentSession?.session;
-    if (!session || state.page !== "qr-session") return;
-    try {
-      const next = await api(`/api/attendance/sessions/${session.id}/qr`);
-      if (next.token !== state.currentQr?.token) {
-        state.currentQr = next;
-        drawQrCode();
-      }
-      updateQrCountdown();
-    } catch (error) {
-      stopQrMonitoring();
-      toast(error.message, true);
-      await navigate("sessions");
-    }
-  }
-
-  async function refreshQrRoster() {
-    const session = state.currentSession?.session;
-    if (!session || state.page !== "qr-session") return;
-    try {
-      state.currentSession = await api(`/api/attendance/sessions/${session.id}/records`);
-      if (state.page === "qr-session") {
-        renderShell(renderQrSession());
-        drawQrCode();
-        updateQrCountdown();
-      }
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  function startQrRosterFallback() {
-    if (!state.qrRosterTimer) {
-      state.qrRosterTimer = setInterval(refreshQrRoster, 6000);
-    }
-  }
-
-  function connectQrEvents(sessionId) {
-    startQrRosterFallback();
-    if (typeof EventSource === "undefined") return;
-
-    const eventSource = new EventSource(`/api/attendance/sessions/${sessionId}/events`);
-    state.qrEventsSource = eventSource;
-
-    eventSource.onopen = () => {
-      if (state.qrEventsSource !== eventSource) return;
-      clearInterval(state.qrRosterTimer);
-      state.qrRosterTimer = null;
-    };
-
-    eventSource.onerror = () => {
-      if (state.qrEventsSource === eventSource && state.page === "qr-session") {
-        startQrRosterFallback();
-      }
-    };
-
-    eventSource.addEventListener("attendance", async (event) => {
-      if (state.qrEventsSource !== eventSource || state.page !== "qr-session") return;
-      let payload;
-      try {
-        payload = JSON.parse(event.data);
-      } catch {
-        return;
-      }
-
-      if (payload.type === "session_closed" || payload.type === "session_finalized") {
-        stopQrMonitoring();
-        toast(payload.type === "session_closed"
-          ? "This session was closed."
-          : "Attendance for this session was finalized.");
-        await navigate("sessions");
-        return;
-      }
-
-      await refreshQrRoster();
-    });
-  }
-
-  async function openQrSession(id) {
-    stopQrMonitoring();
-    stopCamera();
-    try {
-      const [qr, roster] = await Promise.all([
-        api(`/api/attendance/sessions/${id}/qr`),
-        api(`/api/attendance/sessions/${id}/records`),
-      ]);
-      state.currentQr = qr;
-      state.currentSession = roster;
-      state.page = "qr-session";
-      renderShell(renderQrSession());
-      drawQrCode();
-      updateQrCountdown();
-      state.qrPollTimer = setInterval(refreshQrToken, 2000);
-      connectQrEvents(id);
-      state.qrCountdownTimer = setInterval(updateQrCountdown, 1000);
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  async function startSession(id) {
-    try {
-      await api(`/api/attendance/sessions/${id}/start`, { method: "POST" });
-      toast("Session is live. Rotating QR check-in is enabled.");
-      await openQrSession(id);
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }
-
-  function stopCamera() {
+    function stopCamera() {
     state.scannerRunning = false;
     if (state.scanFrameId) cancelAnimationFrame(state.scanFrameId);
     state.scanFrameId = null;
