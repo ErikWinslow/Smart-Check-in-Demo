@@ -239,7 +239,7 @@ Reissue confirmation must explain that the previous printed code will stop worki
 
 ```text
 ┌─────────────────────────────────────────────┐
-│              PIC SART ACADEMY               │
+│              PICSART ACADEMY               │
 │                                             │
 │              SMART CHECK-IN                 │
 │                                             │
