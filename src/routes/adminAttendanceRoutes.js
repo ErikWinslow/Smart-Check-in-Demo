@@ -301,7 +301,12 @@ router.patch("/:id", async (req, res) => {
     const clock = roomChanged || checkInTimeChanged
       ? await buildClock(client, checkedInAt, room.expectedStartTime)
       : { attendanceDate: before.attendanceDate, expectedAt: before.expectedAt };
-    const attendance = calculateAttendance(checkedInAt, clock.expectedAt, changes.status === "Automatic" ? "" : changes.status);
+    // An omitted status keeps the current one (including an earlier manual
+    // Present/Late correction); only an explicit "Automatic" recalculates it.
+    const statusOverride = changes.status === undefined
+      ? before.status
+      : (changes.status === "Automatic" ? "" : changes.status);
+    const attendance = calculateAttendance(checkedInAt, clock.expectedAt, statusOverride);
     const updated = await client.query(
       `UPDATE room_attendance
        SET room_id = $1, attendance_date = $2, checked_in_at = $3::timestamptz,

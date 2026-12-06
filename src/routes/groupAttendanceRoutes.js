@@ -191,6 +191,15 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
       }
 
       const studentId = studentResult.rows[0].id;
+      // The roster is seeded when the session starts; a student who joined the
+      // group afterwards has no row yet, so add it before recording the scan.
+      await client.query(
+        `INSERT INTO attendance_records (session_id, student_id, status)
+         VALUES ($1, $2, 'Not checked-in')
+         ON CONFLICT (session_id, student_id) DO NOTHING`,
+        [session.id, studentId]
+      );
+
       const updated = await client.query(
         `UPDATE attendance_records AS records
          SET status = CASE

@@ -170,7 +170,7 @@ router.patch("/:id", requirePermission("students:write"), async (req, res) => {
   }
   if (changes.email) {
     try {
-      const conflict = await pool.query("SELECT id FROM app_users WHERE LOWER(email) = LOWER($1) AND student_id <> $2", [changes.email, id]);
+      const conflict = await pool.query("SELECT id FROM app_users WHERE LOWER(email) = LOWER($1) AND student_id IS DISTINCT FROM $2", [changes.email, id]);
       if (conflict.rowCount > 0) return res.status(409).json({ message: "This email is already used by another login account." });
     } catch (error) {
       return handleDatabaseError(res, error);
@@ -226,25 +226,40 @@ router.patch("/:id", requirePermission("students:write"), async (req, res) => {
 
     values.push(id);
 
-    const result = await pool.query(
-      `UPDATE students
-       SET ${setParts.join(", ")}, updated_at = NOW()
-       WHERE id = $${values.length}
-       RETURNING id`,
-      values
-    );
+    // Update the student and its linked login together, so a failure on the
+    // login side (e.g. duplicate email) does not leave the two out of sync.
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        `UPDATE students
+         SET ${setParts.join(", ")}, updated_at = NOW()
+         WHERE id = $${values.length}
+         RETURNING id`,
+        values
+      );
 
-    if (result.rowCount === 0) {
-      return res.status(404).json({ message: "Student not found." });
+      if (result.rowCount === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ message: "Student not found." });
+      }
+
+      await client.query(
+        `UPDATE app_users
+         SET email = students.email, full_name = students.full_name, updated_at = NOW()
+         FROM students
+         WHERE students.id = $1 AND app_users.student_id = students.id`,
+        [id]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch {}
+      throw error;
+    } finally {
+      client.release();
     }
 
     const updatedStudent = await getStudentById(id);
-    await pool.query(
-      `UPDATE app_users
-       SET email = $1, full_name = $2, updated_at = NOW()
-       WHERE student_id = $3`,
-      [updatedStudent.email, updatedStudent.name, id]
-    );
     await writeAudit(req.user.id, "student", id, "student.updated", currentStudent, updatedStudent, "Admin updated a student record.");
 
     res.status(200).json(updatedStudent);

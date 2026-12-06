@@ -150,14 +150,14 @@ router.patch("/:id", requirePermission("rooms:write"), async (req, res) => {
     const assignments = fields.map((field) => {
       const value = field === "roomCode" ? changes[field] : changes[field];
       values.push(value);
-      return `${allowedColumns[field]} = ${values.length}${field === "expectedStartTime" ? "::time" : ""}`;
+      return `${allowedColumns[field]} = $${values.length}${field === "expectedStartTime" ? "::time" : ""}`;
     });
     values.push(roomId);
 
     const updatedResult = await client.query(
       `UPDATE rooms
        SET ${assignments.join(", ")}, updated_at = NOW()
-       WHERE id = ${values.length}
+       WHERE id = $${values.length}
        RETURNING id::int AS id, room_code AS "roomCode", name, location,
                  TO_CHAR(expected_start_time, 'HH24:MI') AS "expectedStartTime", status`,
       values

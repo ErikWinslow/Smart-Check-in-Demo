@@ -202,17 +202,17 @@ router.patch("/:id", requirePermission("groups:write"), async (req, res) => {
           return res.status(400).json({ message: "The selected lecturer does not exist." });
         }
         values.push(lecturerId);
-        setParts.push(`lecturer_id = ${values.length}`);
+        setParts.push(`lecturer_id = $${values.length}`);
       } else if (field === "program") {
         const courseId = await findCourseId(changes.program);
         values.push(courseId);
-        setParts.push(`course_id = ${values.length}`);
+        setParts.push(`course_id = $${values.length}`);
         values.push(changes.program);
-        setParts.push(`program = ${values.length}`);
+        setParts.push(`program = $${values.length}`);
       } else {
         const value = field === "groupId" ? changes.groupId.toUpperCase() : changes[field];
         values.push(value);
-        setParts.push(`${databaseFields[field]} = ${values.length}`);
+        setParts.push(`${databaseFields[field]} = $${values.length}`);
       }
     }
 

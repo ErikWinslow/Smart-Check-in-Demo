@@ -276,7 +276,8 @@ router.delete("/:id", async (req, res) => {
     }
 
     const attendance = await client.query(
-      "SELECT COUNT(*)::int AS count FROM room_attendance WHERE user_id = $1",
+      `SELECT ((SELECT COUNT(*) FROM room_attendance WHERE user_id = $1)
+            + (SELECT COUNT(*) FROM attendance_session_checkins WHERE user_id = $1))::int AS count`,
       [id]
     );
     if (attendance.rows[0].count > 0) {
