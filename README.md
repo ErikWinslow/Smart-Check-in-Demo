@@ -21,7 +21,7 @@ Admin is the only role that can create or replace permanent group QR posters. Le
 ## Technology
 
 - Node.js and Express 5
-- PostgreSQL with `pg`
+- PostgreSQL with `pg`, plus Prisma ORM (`@prisma/client` with `@prisma/adapter-pg`) for simple CRUD routes
 - Server-side sessions with `express-session` and `connect-pg-simple`
 - Password hashing with `bcryptjs`
 - File uploads with `multer`
@@ -110,6 +110,14 @@ npm run db:setup
 ```
 
 This creates the PostgreSQL tables and adds the starter Students, Groups, Lecturers and Courses data. The setup script is designed to be re-run without duplicating the seed records.
+
+`db/schema.sql` remains the single source of truth for the schema. Prisma reads it from the database instead of running its own migrations: `npm install` runs `prisma generate` automatically, and after changing `db/schema.sql` and running `npm run db:setup` you refresh `prisma/schema.prisma` with:
+
+```bash
+npm run prisma:pull
+```
+
+Do not use `prisma migrate` or `prisma db push`: Prisma does not model the schema's CHECK constraints, expression indexes or the append-only `audit_events` trigger, so it would try to drop them.
 
 The schema includes:
 
@@ -222,6 +230,8 @@ A permanent QR token is generated for each active group. Only its SHA-256 hash i
 | GET | `/api/users` | Admin: list accounts |
 | POST | `/api/users` | Admin: provision Student or Lecturer login |
 | PATCH | `/api/users/:id/status` | Admin: activate/deactivate an account |
+| POST | `/api/users/:id/role` | Admin: change an account role (reason required; Admin role needs the acting Admin password). Student/Lecturer profiles are set Inactive, not deleted |
+| GET | `/api/users/:id/history` | Admin: role changes and attendance of an account, including former Student profiles |
 
 ### Academy records
 
@@ -324,7 +334,9 @@ Admin does not scan QR codes and does not start sessions. Admin can review the a
 │   ├── createStaffAccount.js
 │   └── createLinkedAccount.js
 ├── src/
-│   ├── db/pool.js
+│   ├── db/pool.js          # pg pool (shared with Prisma)
+│   ├── db/prisma.js        # Prisma client over the pg pool
+│   ├── db/databaseUrl.js   # builds the Prisma URL from DB_* variables
 │   ├── middleware/auth.js
 │   ├── routes/
 │   └── utils/

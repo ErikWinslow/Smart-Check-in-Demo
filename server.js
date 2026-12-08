@@ -19,6 +19,7 @@ const adminAttendanceRoutes = require("./src/routes/adminAttendanceRoutes");
 const attendanceRoutes = require("./src/routes/attendanceRoutes");
 const attendanceFinalizationRoutes = require("./src/routes/attendanceFinalizationRoutes");
 const roomRoutes = require("./src/routes/roomRoutes");
+
 const roomAttendanceRoutes = require("./src/routes/roomAttendanceRoutes");
 const performanceRoutes = require("./src/routes/performanceRoutes");
 const reportRoutes = require("./src/routes/reportRoutes");
@@ -132,6 +133,21 @@ async function startServer() {
     console.log(`Database: connected to ${process.env.DB_NAME || process.env.PGDATABASE || "smart_checkin"}`);
     console.log(`Health check: http://localhost:${PORT}/api/health`);
   });
+
+  // Optional local HTTPS so phones on the LAN can open the camera scanner
+  // (browsers only allow getUserMedia on secure origins). See `npm run dev:cert`.
+  const { HTTPS_KEY_FILE, HTTPS_CERT_FILE } = process.env;
+  if (HTTPS_KEY_FILE && HTTPS_CERT_FILE) {
+    const fs = require("fs");
+    const https = require("https");
+    const httpsPort = Number(process.env.HTTPS_PORT) || 3443;
+    https.createServer({
+      key: fs.readFileSync(HTTPS_KEY_FILE),
+      cert: fs.readFileSync(HTTPS_CERT_FILE),
+    }, app).listen(httpsPort, "0.0.0.0", () => {
+      console.log(`HTTPS (local network): https://<this-computer-ip>:${httpsPort}`);
+    });
+  }
 }
 
 startServer().catch((error) => {

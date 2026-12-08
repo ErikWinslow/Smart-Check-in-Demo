@@ -386,3 +386,55 @@ test("page load errors stay visible and can be retried", async ({ page }) => {
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".page-heading h1")).toContainText("Group QR management");
 });
+
+test("Admin changes a Student's role with a reason and reads the account history", async ({ page }) => {
+  await installMockApi(page, "admin");
+  const roleRequests = [];
+  const student = {
+    id: 42, fullName: "Ani Student", email: "ani@example.test", role: "student",
+    status: "Active", groupCode: "TEST-GROUP", assignedGroups: "Unassigned",
+  };
+  await page.route("**/api/users**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    const method = route.request().method();
+    if (pathname === "/api/users" && method === "GET") return jsonResponse(route, [student]);
+    if (pathname === "/api/users/42/role" && method === "POST") {
+      roleRequests.push(route.request().postDataJSON());
+      return jsonResponse(route, { user: { ...student, role: "mentor" } });
+    }
+    if (pathname === "/api/users/42/history") {
+      return jsonResponse(route, {
+        account: { ...student, role: "mentor" },
+        roleChanges: [{ id: 1, fromRole: "student", toRole: "mentor", reason: "Teaching assistant", changedAt: "2026-12-07T10:00:00+04:00", changedBy: "Test Admin" }],
+        attendance: [{ asRole: "student", title: "TEST-GROUP · Web Development", groupCode: "TEST-GROUP", startsAt: "2026-12-04T09:00:00+04:00", status: "Present", checkedInAt: "2026-12-04T09:03:00+04:00", source: "QR" }],
+        limit: 300,
+      });
+    }
+    return route.fallback();
+  });
+  await signIn(page, "admin");
+  await navigateMobile(page, "users");
+
+  await page.locator('[data-action="change-role"][data-id="42"]').click();
+  const form = page.locator('#modal form[data-form="role-change"]');
+  await expect(form).toBeVisible();
+  await expect(form.locator('select[name="role"] option[value="student"]')).toBeDisabled();
+  await expect(form.locator('select[name="role"] option[value="student"]')).toHaveText("Student (current)");
+  await expect(form.locator('select[name="role"] option')).toHaveCount(7);
+
+  await form.locator('select[name="role"]').selectOption("admin");
+  await expect(form.locator('input[name="currentPassword"]')).toBeVisible();
+  await form.locator('select[name="role"]').selectOption("lecturer");
+  await expect(form.locator('input[name="currentPassword"]')).toBeHidden();
+
+  await form.locator('select[name="role"]').selectOption("mentor");
+  await expect(form.locator("#role-change-note")).toContainText("attendance history is kept");
+  await form.locator('textarea[name="reason"]').fill("Teaching assistant");
+  await form.getByRole("button", { name: "Change role" }).click();
+  await expect(form).toBeHidden();
+  expect(roleRequests).toEqual([{ role: "mentor", reason: "Teaching assistant" }]);
+
+  await page.locator('[data-action="user-history"][data-id="42"]').click();
+  await expect(page.locator("#modal")).toContainText("Teaching assistant");
+  await expect(page.locator("#modal")).toContainText("TEST-GROUP · Web Development");
+});

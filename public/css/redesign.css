@@ -309,3 +309,7 @@ html[data-theme] thead tr { background: transparent; }
 html[data-theme] .nav-item.active::before { display: none; }
 html[data-theme] .search-wrap,
 html[data-theme] .table-toolbar { background: var(--ds-card); border-color: var(--ds-border); }
+
+/* Account history: role changes and attendance tables need more room. */
+.modal.modal-wide { width: min(100%, 880px); max-height: 88vh; overflow-y: auto; }
+.modal.modal-wide .h3 { margin: 18px 0 8px; }

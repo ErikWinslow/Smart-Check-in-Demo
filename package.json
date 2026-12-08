@@ -6,14 +6,20 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "dev:cert": "bash scripts/createDevCert.sh",
+    "dev:https": "HTTPS_KEY_FILE=.certs/dev-key.pem HTTPS_CERT_FILE=.certs/dev-cert.pem node --watch server.js",
     "db:setup": "node scripts/setupDatabase.js",
     "staff:create": "node scripts/createStaffAccount.js",
     "test": "node --test",
     "account:create": "node scripts/createStaffAccount.js",
     "account:link": "node scripts/createLinkedAccount.js",
-    "account:role": "node scripts/updateAccountRole.js"
+    "account:role": "node scripts/updateAccountRole.js",
+    "postinstall": "prisma generate",
+    "prisma:pull": "prisma db pull && prisma generate"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "bcryptjs": "^3.0.2",
     "connect-pg-simple": "^10.0.0",
     "dotenv": "^16.6.1",
@@ -21,6 +27,7 @@
     "express-rate-limit": "^8.0.1",
     "express-session": "^1.18.2",
     "multer": "^2.0.2",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "prisma": "7.10.1"
   }
 }

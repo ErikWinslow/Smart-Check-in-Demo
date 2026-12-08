@@ -420,7 +420,7 @@
       <td><span class="badge purple">${roleName(user.role)}</span></td>
       <td>${escapeHtml(user.role === "student" ? user.groupCode : user.role === "lecturer" ? user.assignedGroups : "Academy-wide")}</td>
       <td>${statusBadge(user.status)}</td>
-      <td><button class="btn btn-ghost btn-sm" data-action="toggle-user" data-id="${user.id}" data-status="${user.status === "Active" ? "Inactive" : "Active"}">${user.status === "Active" ? "Deactivate" : "Activate"}</button></td>
+      <td><div class="row">${Number(user.id) === Number(state.user?.id) ? "" : `<button class="btn btn-secondary btn-sm" data-action="change-role" data-id="${user.id}">Change role</button>`}<button class="btn btn-ghost btn-sm" data-action="user-history" data-id="${user.id}">History</button><button class="btn btn-ghost btn-sm" data-action="toggle-user" data-id="${user.id}" data-status="${user.status === "Active" ? "Inactive" : "Active"}">${user.status === "Active" ? "Deactivate" : "Activate"}</button></div></td>
     </tr>`);
     return `${heading("User accounts", "Provision login access for existing student and lecturer records.", `<button class="btn btn-primary" data-action="create-account">${icon("plus", 15)} Create account</button>`)}
       ${managementToolbar(state.cache.users || [], "Search accounts...")}
@@ -659,21 +659,32 @@
       return;
     }
     state.scanLastAt = now;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
     let decoded = null;
-    if (typeof window.jsQR === "function") {
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      decoded = window.jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: "dontInvert" });
-    } else if ("BarcodeDetector" in window) {
+    // Native detector first: it runs off the main thread and keeps phones responsive.
+    // state.barcodeDetector === false means "not available here, use jsQR".
+    if (!("BarcodeDetector" in window)) state.barcodeDetector = false;
+    if (state.barcodeDetector !== false) {
       try {
         if (!state.barcodeDetector) state.barcodeDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
         const codes = await state.barcodeDetector.detect(video);
-        decoded = codes[0] || null;
-      } catch { decoded = null; }
-    } else {
+        decoded = codes[0] ? { data: codes[0].rawValue } : null;
+      } catch {
+        state.barcodeDetector = false;
+      }
+    }
+    if (!state.scannerRunning) return; // camera stopped while the detector was working
+    if (!decoded && state.barcodeDetector === false && typeof window.jsQR === "function") {
+      // jsQR runs on the main thread: decode a downscaled frame (max 640px side).
+      const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+      const width = Math.round(video.videoWidth * scale);
+      const height = Math.round(video.videoHeight * scale);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(video, 0, 0, width, height);
+      const pixels = context.getImageData(0, 0, width, height);
+      decoded = window.jsQR(pixels.data, width, height, { inversionAttempts: "dontInvert" });
+    } else if (state.barcodeDetector === false && typeof window.jsQR !== "function") {
       state.cameraMessage = "QR scanner is unavailable. Reload after checking your internet connection.";
       stopCamera();
       renderShell(renderCheckin());
@@ -1555,6 +1566,109 @@
     form.dataset.lecturerOptions = JSON.stringify(lecturerOptions);
   }
 
+  const ACADEMY_ROLES = ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"];
+
+  function roleChangeNote(fromRole, toRole) {
+    const notes = [];
+    if (fromRole === "student") notes.push("The Student record becomes Inactive. Its attendance history is kept and stays visible in History.");
+    if (fromRole === "lecturer") notes.push("The Lecturer profile becomes Inactive. Groups assigned to this Lecturer must be reassigned first.");
+    if (toRole === "lecturer") notes.push("A Lecturer profile is created (or the previous one is restored). Assign groups afterwards.");
+    if (toRole === "student") notes.push("The account joins the selected group. A previous Student record is restored when one exists.");
+    if (toRole === "admin") notes.push("Admin has full access. Confirm with your own password.");
+    return notes.join(" ") || "Permissions change immediately; the change and its reason are recorded in the audit log.";
+  }
+
+  function updateRoleChangeFields(form) {
+    const toRole = form.elements.role.value;
+    const studentFields = form.querySelector("#role-student-fields");
+    const adminFields = form.querySelector("#role-admin-fields");
+    studentFields.hidden = toRole !== "student";
+    adminFields.hidden = toRole !== "admin";
+    form.elements.groupCode.required = toRole === "student";
+    form.elements.currentPassword.required = toRole === "admin";
+    form.querySelector("#role-change-note").textContent = roleChangeNote(form.dataset.fromRole, toRole);
+  }
+
+  async function openRoleChangeForm(id) {
+    const user = (state.cache.users || []).find((item) => Number(item.id) === Number(id));
+    if (!user) {
+      toast("Account was not found. Refresh the list and try again.", true);
+      return;
+    }
+    try {
+      if (!state.cache.groups) {
+        const groups = await api("/api/groups");
+        state.cache.groups = Array.isArray(groups) ? groups : groups.groups || [];
+      }
+    } catch (error) {
+      toast(error.message, true);
+      return;
+    }
+    const firstChoice = ACADEMY_ROLES.find((role) => role !== user.role);
+    // The current role stays visible but disabled, so every role is listed.
+    const roleSelect = `
+        <label class="field-label" for="form-role">New role</label>
+        <select class="select" id="form-role" name="role" required>
+          ${ACADEMY_ROLES.map((role) => role === user.role
+            ? `<option value="${escapeHtml(role)}" disabled>${escapeHtml(roleName(role))} (current)</option>`
+            : `<option value="${escapeHtml(role)}" ${role === firstChoice ? "selected" : ""}>${escapeHtml(roleName(role))}</option>`).join("")}
+        </select>`;
+    const groupOptions = (state.cache.groups || [])
+      .filter((group) => (group.status || "Active") === "Active")
+      .map((group) => [group.groupId || group.groupCode, `${group.groupId || group.groupCode} · ${group.program || ""}`]);
+    showModal(`
+      <form class="modal" data-form="role-change" data-id="${user.id}" data-from-role="${escapeHtml(user.role)}">
+        <div class="modal-head"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h2 class="h2">Change role</h2></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <section class="card"><strong>${escapeHtml(user.fullName)}</strong><p class="muted tiny">${escapeHtml(user.email)} · current role: ${roleName(user.role)}</p></section>
+        ${roleSelect}
+        <p class="field-help" id="role-change-note"></p>
+        <div id="role-student-fields" hidden>
+          ${selectField("Student group", "groupCode", groupOptions, groupOptions[0]?.[0])}
+          ${field("Student code", "studentCode", "", "text", 'maxlength="30" placeholder="Required for a new Student record"')}
+        </div>
+        <div id="role-admin-fields" hidden>
+          ${field("Your password", "currentPassword", "", "password", 'autocomplete="current-password"')}
+        </div>
+        <label class="field-label" for="role-change-reason">Reason</label>
+        <textarea class="field" id="role-change-reason" name="reason" rows="3" maxlength="500" required placeholder="Example: Graduated and joined the team as a teaching assistant"></textarea>
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Change role</button></div>
+      </form>`);
+    updateRoleChangeFields(modal.querySelector('[data-form="role-change"]'));
+  }
+
+  async function openUserHistory(id) {
+    let history;
+    try {
+      history = await api(`/api/users/${id}/history`);
+    } catch (error) {
+      toast(error.message, true);
+      return;
+    }
+    const changes = history.roleChanges.map((change) => `<tr>
+      <td>${escapeHtml(formatDate(change.changedAt))}</td>
+      <td>${roleName(change.fromRole)} → <strong>${roleName(change.toRole)}</strong></td>
+      <td>${escapeHtml(change.reason)}</td>
+      <td>${escapeHtml(change.changedBy || "—")}</td>
+    </tr>`);
+    const attendance = history.attendance.map((row) => `<tr>
+      <td>${escapeHtml(formatDate(row.startsAt))}</td>
+      <td>${escapeHtml(row.title)}</td>
+      <td>${roleName(row.asRole)}</td>
+      <td>${statusBadge(row.status)}</td>
+      <td>${escapeHtml(row.checkedInAt ? formatDate(row.checkedInAt) : "—")}</td>
+    </tr>`);
+    showModal(`
+      <div class="modal modal-wide">
+        <div class="modal-head"><div><div class="eyebrow">ACCOUNT HISTORY</div><h2 class="h2">${escapeHtml(history.account.fullName)}</h2><p class="muted tiny">${escapeHtml(history.account.email)} · ${roleName(history.account.role)} · ${escapeHtml(history.account.status)}</p></div><button type="button" class="icon-btn" data-action="close-modal">${icon("close")}</button></div>
+        <h3 class="h3">Role changes</h3>
+        ${table(["DATE", "CHANGE", "REASON", "BY"], changes, "No role changes recorded.")}
+        <h3 class="h3">Attendance</h3>
+        <p class="muted tiny">Includes attendance recorded under former Student profiles. Latest ${history.limit} entries.</p>
+        ${table(["SESSION START", "SESSION", "AS", "STATUS", "CHECKED IN"], attendance, "No attendance recorded.")}
+        <div class="modal-actions"><button class="btn btn-ghost" type="button" data-action="close-modal">Close</button></div>
+      </div>`);
+  }
+
   function dateTimeLocalValue(value) {
     const date = value ? new Date(value) : new Date();
     if (Number.isNaN(date.getTime())) return "";
@@ -2096,6 +2210,18 @@
         return;
       }
 
+      if (form.dataset.form === "role-change") {
+        const data = getFormValues(form);
+        const payload = { role: data.role, reason: data.reason };
+        if (data.role === "student") Object.assign(payload, { groupCode: data.groupCode, studentCode: data.studentCode });
+        if (data.role === "admin") payload.currentPassword = data.currentPassword;
+        await api(`/api/users/${form.dataset.id}/role`, { method: "POST", body: JSON.stringify(payload) });
+        closeModal();
+        await navigate("users");
+        toast(`Role changed to ${roleName(data.role)}.`);
+        return;
+      }
+
       if (form.dataset.form === "correction") {
         const data = getFormValues(form);
         await api(`/api/attendance/records/${form.dataset.id}`, { method: "PATCH", body: JSON.stringify(data) });
@@ -2251,6 +2377,8 @@
     if (action === "edit") openEntityForm(kind, id);
     if (action === "delete") await removeEntity(kind, id);
     if (action === "create-account") openAccountForm();
+    if (action === "change-role") await openRoleChangeForm(id);
+    if (action === "user-history") await openUserHistory(id);
     if (action === "start-camera") await startCamera();
     if (action === "stop-camera") stopCamera();
     if (action === "open-session") await openSession(id);
@@ -2291,6 +2419,9 @@
     if (event.target.id === "scan-duration-select") state.scanDurationMinutes = Number(event.target.value) || 90;
     if (event.target.matches("#table-status-filter")) filterManagementTable();
     if (event.target.matches("#attendance-role-filter, #attendance-status-filter")) filterAttendanceHistory();
+
+    const roleChangeForm = event.target.closest('form[data-form="role-change"]');
+    if (roleChangeForm && event.target.name === "role") updateRoleChangeFields(roleChangeForm);
 
     const accountForm = event.target.closest('form[data-form="account"]');
     if (accountForm && event.target.name === "role") {

@@ -1,0 +1,353 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model app_users {
+  id                                                                            BigInt                        @id @default(autoincrement())
+  email                                                                         String                        @db.VarChar(254)
+  password_hash                                                                 String
+  role                                                                          String                        @db.VarChar(16)
+  full_name                                                                     String                        @db.VarChar(120)
+  bio                                                                           String                        @default("") @db.VarChar(500)
+  avatar_url                                                                    String?
+  student_id                                                                    BigInt?                       @unique
+  lecturer_id                                                                   BigInt?                       @unique
+  status                                                                        String                        @default("Active") @db.VarChar(16)
+  created_at                                                                    DateTime                      @default(now()) @db.Timestamptz(6)
+  updated_at                                                                    DateTime                      @default(now()) @db.Timestamptz(6)
+  theme                                                                         String                        @default("dark") @db.VarChar(8)
+  account_role_changes_account_role_changes_changed_byToapp_users               account_role_changes[]        @relation("account_role_changes_changed_byToapp_users")
+  account_role_changes_account_role_changes_user_idToapp_users                  account_role_changes[]        @relation("account_role_changes_user_idToapp_users")
+  lecturers                                                                     lecturers?                    @relation(fields: [lecturer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  students                                                                      students?                     @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  attendance_records                                                            attendance_records[]
+  attendance_session_checkins_attendance_session_checkins_updated_byToapp_users attendance_session_checkins[] @relation("attendance_session_checkins_updated_byToapp_users")
+  attendance_session_checkins_attendance_session_checkins_user_idToapp_users    attendance_session_checkins[] @relation("attendance_session_checkins_user_idToapp_users")
+  attendance_sessions                                                           attendance_sessions[]
+  audit_events                                                                  audit_events[]
+  group_qr_codes                                                                group_qr_codes[]
+  retention_followups                                                           retention_followups[]
+  room_attendance                                                               room_attendance[]
+  room_qr_codes                                                                 room_qr_codes[]
+  rooms                                                                         rooms[]
+  user_notifications                                                            user_notifications[]
+
+  @@index([role], map: "app_users_role_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model attendance_breaks {
+  id                   BigInt             @id @default(autoincrement())
+  attendance_record_id BigInt             @unique(map: "attendance_breaks_one_open_per_record_unique", where: raw("(ended_at IS NULL)"))
+  started_at           DateTime           @default(now()) @db.Timestamptz(6)
+  ended_at             DateTime?          @db.Timestamptz(6)
+  start_source         String             @default("QR") @db.VarChar(16)
+  end_source           String?            @db.VarChar(16)
+  created_at           DateTime           @default(now()) @db.Timestamptz(6)
+  expected_return_at   DateTime?          @db.Timestamptz(6)
+  reminder_sent_at     DateTime?          @db.Timestamptz(6)
+  overdue_notified_at  DateTime?          @db.Timestamptz(6)
+  attendance_records   attendance_records @relation(fields: [attendance_record_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([expected_return_at], map: "attendance_breaks_expected_return_index", where: raw("(ended_at IS NULL)"))
+  @@index([attendance_record_id, started_at(sort: Desc)], map: "attendance_breaks_record_started_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model attendance_records {
+  id                  BigInt              @id @default(autoincrement())
+  session_id          BigInt
+  student_id          BigInt
+  status              String              @default("Not checked-in") @db.VarChar(20)
+  checked_in_at       DateTime?           @db.Timestamptz(6)
+  source              String              @default("System") @db.VarChar(16)
+  updated_by          BigInt?
+  updated_at          DateTime            @default(now()) @db.Timestamptz(6)
+  attendance_breaks   attendance_breaks?
+  attendance_sessions attendance_sessions @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  students            students            @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_users           app_users?          @relation(fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@unique([session_id, student_id])
+  @@index([student_id, updated_at(sort: Desc)], map: "attendance_records_student_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model attendance_session_checkins {
+  id                                                          BigInt              @id @default(autoincrement())
+  session_id                                                  BigInt
+  user_id                                                     BigInt?
+  participant_role                                            String              @db.VarChar(16)
+  participant_name                                            String              @db.VarChar(120)
+  participant_email                                           String              @db.VarChar(254)
+  status                                                      String              @db.VarChar(20)
+  checked_in_at                                               DateTime            @default(now()) @db.Timestamptz(6)
+  source                                                      String              @default("QR") @db.VarChar(16)
+  updated_by                                                  BigInt?
+  created_at                                                  DateTime            @default(now()) @db.Timestamptz(6)
+  attendance_sessions                                         attendance_sessions @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_users_attendance_session_checkins_updated_byToapp_users app_users?          @relation("attendance_session_checkins_updated_byToapp_users", fields: [updated_by], references: [id], onUpdate: NoAction)
+  app_users_attendance_session_checkins_user_idToapp_users    app_users?          @relation("attendance_session_checkins_user_idToapp_users", fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@unique([session_id, user_id])
+  @@index([session_id, checked_in_at(sort: Desc)], map: "attendance_session_checkins_session_index")
+  @@index([user_id, checked_in_at(sort: Desc)], map: "attendance_session_checkins_user_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model attendance_sessions {
+  id                          BigInt                        @id @default(autoincrement())
+  group_id                    BigInt
+  lecturer_id                 BigInt?
+  title                       String                        @db.VarChar(160)
+  starts_at                   DateTime                      @db.Timestamptz(6)
+  ends_at                     DateTime                      @db.Timestamptz(6)
+  status                      String                        @default("Scheduled") @db.VarChar(16)
+  qr_rotation_seconds         Int                           @default(30) @db.SmallInt
+  created_by                  BigInt?
+  closed_at                   DateTime?                     @db.Timestamptz(6)
+  finalized_at                DateTime?                     @db.Timestamptz(6)
+  created_at                  DateTime                      @default(now()) @db.Timestamptz(6)
+  updated_at                  DateTime                      @default(now()) @db.Timestamptz(6)
+  break_duration_minutes      Int                           @default(10) @db.SmallInt
+  break_reminder_minutes      Int                           @default(2) @db.SmallInt
+  break_grace_minutes         Int                           @default(2) @db.SmallInt
+  attendance_records          attendance_records[]
+  attendance_session_checkins attendance_session_checkins[]
+  app_users                   app_users?                    @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  groups                      groups                        @relation(fields: [group_id], references: [id], onUpdate: NoAction)
+  lecturers                   lecturers?                    @relation(fields: [lecturer_id], references: [id], onUpdate: NoAction)
+
+  @@index([group_id, starts_at(sort: Desc)], map: "attendance_sessions_group_date_index")
+  @@index([lecturer_id, starts_at(sort: Desc)], map: "attendance_sessions_lecturer_index")
+}
+
+model audit_events {
+  id            BigInt     @id @default(autoincrement())
+  actor_user_id BigInt?
+  entity_type   String     @db.VarChar(40)
+  entity_id     BigInt?
+  action        String     @db.VarChar(60)
+  before_data   Json?
+  after_data    Json?
+  reason        String     @default("") @db.VarChar(500)
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  app_users     app_users? @relation(fields: [actor_user_id], references: [id], onUpdate: NoAction)
+
+  @@index([created_at(sort: Desc)], map: "audit_events_created_at_index")
+  @@index([entity_type, entity_id], map: "audit_events_entity_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model courses {
+  id          BigInt   @id @default(autoincrement())
+  course_code String   @db.VarChar(32)
+  name        String   @db.VarChar(160)
+  description String   @default("")
+  status      String   @default("Active") @db.VarChar(16)
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime @default(now()) @db.Timestamptz(6)
+  groups      groups[]
+}
+
+model group_qr_codes {
+  id         BigInt     @id @default(autoincrement())
+  group_id   BigInt     @unique(map: "group_qr_one_active_per_group_unique", where: raw("(is_active = true)"))
+  token_hash String     @unique @db.Char(64)
+  is_active  Boolean    @default(true)
+  created_by BigInt?
+  created_at DateTime   @default(now()) @db.Timestamptz(6)
+  revoked_at DateTime?  @db.Timestamptz(6)
+  app_users  app_users? @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  groups     groups     @relation(fields: [group_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([group_id, created_at(sort: Desc)], map: "group_qr_group_history_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model groups {
+  id                  BigInt                @id @default(autoincrement())
+  group_code          String                @db.VarChar(30)
+  program             String                @db.VarChar(160)
+  lecturer_id         BigInt?
+  status              String                @default("Active") @db.VarChar(16)
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime              @default(now()) @db.Timestamptz(6)
+  course_id           BigInt?
+  attendance_sessions attendance_sessions[]
+  group_qr_codes      group_qr_codes?
+  courses             courses?              @relation(fields: [course_id], references: [id], onUpdate: NoAction)
+  lecturers           lecturers?            @relation(fields: [lecturer_id], references: [id], onUpdate: NoAction)
+  retention_followups retention_followups[]
+  students            students[]
+
+  @@index([lecturer_id], map: "groups_lecturer_id_index")
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model lecturers {
+  id                                                                    BigInt                 @id @default(autoincrement())
+  full_name                                                             String                 @db.VarChar(120)
+  email                                                                 String                 @db.VarChar(254)
+  status                                                                String                 @default("Active") @db.VarChar(16)
+  created_at                                                            DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at                                                            DateTime               @default(now()) @db.Timestamptz(6)
+  account_role_changes_account_role_changes_from_lecturer_idTolecturers account_role_changes[] @relation("account_role_changes_from_lecturer_idTolecturers")
+  account_role_changes_account_role_changes_to_lecturer_idTolecturers   account_role_changes[] @relation("account_role_changes_to_lecturer_idTolecturers")
+  app_users                                                             app_users?
+  attendance_sessions                                                   attendance_sessions[]
+  groups                                                                groups[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model retention_followups {
+  id                   BigInt     @id @default(autoincrement())
+  student_id           BigInt
+  group_id             BigInt?
+  trigger_key          String     @db.VarChar(64)
+  consecutive_absences Int        @db.SmallInt
+  status               String     @default("Open") @db.VarChar(16)
+  summary              String     @db.VarChar(300)
+  created_at           DateTime   @default(now()) @db.Timestamptz(6)
+  resolved_at          DateTime?  @db.Timestamptz(6)
+  resolved_by          BigInt?
+  updated_at           DateTime   @default(now()) @db.Timestamptz(6)
+  groups               groups?    @relation(fields: [group_id], references: [id], onUpdate: NoAction)
+  app_users            app_users? @relation(fields: [resolved_by], references: [id], onUpdate: NoAction)
+  students             students   @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([student_id, trigger_key], map: "retention_followups_open_student_trigger_unique", where: raw("((status)::text = 'Open'::text)"))
+  @@index([status, created_at(sort: Desc)], map: "retention_followups_status_created_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model room_attendance {
+  id              BigInt    @id @default(autoincrement())
+  user_id         BigInt
+  room_id         BigInt
+  attendance_date DateTime  @db.Date
+  checked_in_at   DateTime  @default(now()) @db.Timestamptz(6)
+  expected_at     DateTime  @db.Timestamptz(6)
+  status          String    @db.VarChar(12)
+  minutes_late    Int       @default(0)
+  source          String    @default("QR") @db.VarChar(12)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  rooms           rooms     @relation(fields: [room_id], references: [id], onUpdate: NoAction)
+  app_users       app_users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, room_id, attendance_date], map: "room_attendance_user_room_day_unique")
+  @@index([attendance_date(sort: Desc), checked_in_at(sort: Desc)], map: "room_attendance_date_index")
+  @@index([room_id, checked_in_at(sort: Desc)], map: "room_attendance_room_index")
+  @@index([user_id, checked_in_at(sort: Desc)], map: "room_attendance_user_index")
+}
+
+model room_qr_codes {
+  id         BigInt     @id @default(autoincrement())
+  room_id    BigInt     @unique(map: "room_qr_one_active_per_room_unique", where: raw("(is_active = true)"))
+  token_hash String     @unique @db.Char(64)
+  is_active  Boolean    @default(true)
+  created_by BigInt?
+  created_at DateTime   @default(now()) @db.Timestamptz(6)
+  revoked_at DateTime?  @db.Timestamptz(6)
+  app_users  app_users? @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  rooms      rooms      @relation(fields: [room_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([room_id, created_at(sort: Desc)], map: "room_qr_room_history_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model rooms {
+  id                  BigInt            @id @default(autoincrement())
+  room_code           String            @db.VarChar(20)
+  name                String            @db.VarChar(120)
+  location            String            @default("") @db.VarChar(160)
+  expected_start_time DateTime          @default(dbgenerated("'09:00:00'::time without time zone")) @db.Time(6)
+  status              String            @default("Active") @db.VarChar(16)
+  created_by          BigInt?
+  created_at          DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime          @default(now()) @db.Timestamptz(6)
+  room_attendance     room_attendance[]
+  room_qr_codes       room_qr_codes?
+  app_users           app_users?        @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+
+  @@index([status], map: "rooms_status_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model students {
+  id                                                                  BigInt                 @id @default(autoincrement())
+  full_name                                                           String                 @db.VarChar(120)
+  student_code                                                        String                 @db.VarChar(30)
+  group_id                                                            BigInt?
+  email                                                               String                 @db.VarChar(254)
+  status                                                              String                 @default("Active") @db.VarChar(16)
+  created_at                                                          DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at                                                          DateTime               @default(now()) @db.Timestamptz(6)
+  account_role_changes_account_role_changes_from_student_idTostudents account_role_changes[] @relation("account_role_changes_from_student_idTostudents")
+  account_role_changes_account_role_changes_to_student_idTostudents   account_role_changes[] @relation("account_role_changes_to_student_idTostudents")
+  app_users                                                           app_users?
+  attendance_records                                                  attendance_records[]
+  retention_followups                                                 retention_followups[]
+  groups                                                              groups?                @relation(fields: [group_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([group_id], map: "students_group_id_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model user_notifications {
+  id                BigInt    @id @default(autoincrement())
+  user_id           BigInt
+  notification_type String    @db.VarChar(32)
+  title             String    @db.VarChar(160)
+  body              String    @db.VarChar(500)
+  entity_type       String    @db.VarChar(40)
+  entity_id         BigInt
+  read_at           DateTime? @db.Timestamptz(6)
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  app_users         app_users @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, notification_type, entity_type, entity_id])
+  @@index([user_id, created_at(sort: Desc)], map: "user_notifications_unread_index", where: raw("(read_at IS NULL)"))
+}
+
+model user_sessions {
+  sid    String   @id @db.VarChar(128)
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "user_sessions_expire_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model account_role_changes {
+  id                                                         BigInt     @id @default(autoincrement())
+  user_id                                                    BigInt
+  from_role                                                  String     @db.VarChar(16)
+  to_role                                                    String     @db.VarChar(16)
+  from_student_id                                            BigInt?
+  from_lecturer_id                                           BigInt?
+  to_student_id                                              BigInt?
+  to_lecturer_id                                             BigInt?
+  reason                                                     String     @db.VarChar(500)
+  changed_by                                                 BigInt?
+  changed_at                                                 DateTime   @default(now()) @db.Timestamptz(6)
+  app_users_account_role_changes_changed_byToapp_users       app_users? @relation("account_role_changes_changed_byToapp_users", fields: [changed_by], references: [id], onUpdate: NoAction)
+  lecturers_account_role_changes_from_lecturer_idTolecturers lecturers? @relation("account_role_changes_from_lecturer_idTolecturers", fields: [from_lecturer_id], references: [id], onUpdate: NoAction)
+  students_account_role_changes_from_student_idTostudents    students?  @relation("account_role_changes_from_student_idTostudents", fields: [from_student_id], references: [id], onUpdate: NoAction)
+  lecturers_account_role_changes_to_lecturer_idTolecturers   lecturers? @relation("account_role_changes_to_lecturer_idTolecturers", fields: [to_lecturer_id], references: [id], onUpdate: NoAction)
+  students_account_role_changes_to_student_idTostudents      students?  @relation("account_role_changes_to_student_idTostudents", fields: [to_student_id], references: [id], onUpdate: NoAction)
+  app_users_account_role_changes_user_idToapp_users          app_users  @relation("account_role_changes_user_idToapp_users", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, changed_at(sort: Desc)], map: "account_role_changes_user_index")
+}

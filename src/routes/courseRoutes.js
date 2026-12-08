@@ -1,40 +1,57 @@
 const express = require("express");
-const pool = require("../db/pool");
+const prisma = require("../db/prisma");
 const { requirePermission } = require("../middleware/auth");
 const { handleDatabaseError } = require("../utils/databaseErrors");
 
 const router = express.Router();
 
+const courseFields = { id: true, course_code: true, name: true, description: true, status: true };
+
+function toCourse(row) {
+  const course = {
+    id: Number(row.id),
+    courseCode: row.course_code,
+    name: row.name,
+    description: row.description,
+    status: row.status,
+  };
+  if (row._count) course.groupCount = row._count.groups;
+  return course;
+}
+
+// Audit snapshots keep the raw column names, as `SELECT *` did; BigInt ids
+// are stored as strings because JSON cannot hold BigInt.
+function auditRow(row) {
+  return { ...row, id: String(row.id) };
+}
+
+// A missing profile link must never match rows whose foreign key is NULL.
+function linkedId(value) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function courseScope(user) {
+  if (user.role === "lecturer") {
+    const lecturerId = linkedId(user.lecturerId);
+    return lecturerId ? { groups: { some: { lecturer_id: lecturerId } } } : { id: { in: [] } };
+  }
+  if (user.role === "student") {
+    const studentId = linkedId(user.studentId);
+    return studentId ? { groups: { some: { students: { some: { id: studentId } } } } } : { id: { in: [] } };
+  }
+  return {};
+}
+
 router.get("/", requirePermission("courses:read", "courses:read:assigned"), async (req, res) => {
   try {
-    const scope = req.user.role === "lecturer"
-      ? "WHERE courses.id IN (SELECT groups.course_id FROM groups WHERE groups.lecturer_id = $1)"
-      : req.user.role === "student"
-        ? "WHERE courses.id IN (SELECT groups.course_id FROM groups JOIN students ON students.group_id = groups.id WHERE students.id = $1)"
-        : "";
-    const values = req.user.role === "lecturer"
-      ? [req.user.lecturerId]
-      : req.user.role === "student"
-        ? [req.user.studentId]
-        : [];
+    const rows = await prisma.courses.findMany({
+      where: courseScope(req.user),
+      select: { ...courseFields, _count: { select: { groups: true } } },
+      orderBy: { name: "asc" },
+    });
 
-    const result = await pool.query(
-      `SELECT
-         courses.id::int AS id,
-         courses.course_code AS "courseCode",
-         courses.name,
-         courses.description,
-         courses.status,
-         COUNT(DISTINCT groups.id)::int AS "groupCount"
-       FROM courses
-       LEFT JOIN groups ON groups.course_id = courses.id
-       ${scope}
-       GROUP BY courses.id
-       ORDER BY courses.name`,
-      values
-    );
-
-    res.status(200).json(result.rows);
+    res.status(200).json(rows.map(toCourse));
   } catch (error) {
     handleDatabaseError(res, error);
   }
@@ -47,46 +64,38 @@ router.get("/:id", requirePermission("courses:read", "courses:read:assigned"), a
   }
 
   try {
-    const result = await pool.query(
-      `SELECT
-         courses.id::int AS id,
-         courses.course_code AS "courseCode",
-         courses.name,
-         courses.description,
-         courses.status,
-         COUNT(DISTINCT groups.id)::int AS "groupCount"
-       FROM courses
-       LEFT JOIN groups ON groups.course_id = courses.id
-       WHERE courses.id = $1
-       GROUP BY courses.id`,
-      [id]
-    );
+    const row = await prisma.courses.findUnique({
+      where: { id },
+      select: { ...courseFields, _count: { select: { groups: true } } },
+    });
 
-    if (result.rowCount === 0) {
+    if (!row) {
       return res.status(404).json({ message: "Course not found." });
     }
 
     if (req.user.role === "lecturer") {
-      const access = await pool.query(
-        "SELECT 1 FROM groups WHERE course_id = $1 AND lecturer_id = $2",
-        [id, req.user.lecturerId]
-      );
-      if (access.rowCount === 0) {
+      const lecturerId = linkedId(req.user.lecturerId);
+      const access = lecturerId && await prisma.groups.findFirst({
+        where: { course_id: id, lecturer_id: lecturerId },
+        select: { id: true },
+      });
+      if (!access) {
         return res.status(403).json({ message: "You can view only courses from your assigned groups." });
       }
     }
 
     if (req.user.role === "student") {
-      const access = await pool.query(
-        "SELECT 1 FROM groups JOIN students ON students.group_id = groups.id WHERE groups.course_id = $1 AND students.id = $2",
-        [id, req.user.studentId]
-      );
-      if (access.rowCount === 0) {
+      const studentId = linkedId(req.user.studentId);
+      const access = studentId && await prisma.groups.findFirst({
+        where: { course_id: id, students: { some: { id: studentId } } },
+        select: { id: true },
+      });
+      if (!access) {
         return res.status(403).json({ message: "You can view only your enrolled courses." });
       }
     }
 
-    res.status(200).json(result.rows[0]);
+    res.status(200).json(toCourse(row));
   } catch (error) {
     handleDatabaseError(res, error);
   }
@@ -105,20 +114,30 @@ router.post("/", requirePermission("courses:write"), async (req, res) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO courses (course_code, name, description)
-       VALUES ($1, $2, $3)
-       RETURNING id::int AS id, course_code AS "courseCode", name, description, status`,
-      [courseCode.trim().toUpperCase(), name.trim(), description.trim()]
-    );
+    const course = await prisma.$transaction(async (tx) => {
+      const created = toCourse(await tx.courses.create({
+        data: {
+          course_code: courseCode.trim().toUpperCase(),
+          name: name.trim(),
+          description: description.trim(),
+        },
+        select: courseFields,
+      }));
 
-    await pool.query(
-      `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, after_data, reason)
-       VALUES ($1, 'course', $2, 'course.created', $3::jsonb, 'Admin created a course.')`,
-      [req.user.id, result.rows[0].id, JSON.stringify(result.rows[0])]
-    );
+      await tx.audit_events.create({
+        data: {
+          actor_user_id: req.user.id,
+          entity_type: "course",
+          entity_id: created.id,
+          action: "course.created",
+          after_data: created,
+          reason: "Admin created a course.",
+        },
+      });
+      return created;
+    });
 
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(course);
   } catch (error) {
     handleDatabaseError(res, error);
   }
@@ -153,39 +172,35 @@ router.patch("/:id", requirePermission("courses:write"), async (req, res) => {
     return res.status(400).json({ message: "Status must be Active or Inactive." });
   }
 
-  const columns = {
-    courseCode: "course_code",
-    name: "name",
-    description: "description",
-    status: "status",
-  };
+  const data = { updated_at: new Date() };
+  if (changes.courseCode !== undefined) data.course_code = changes.courseCode.toUpperCase();
+  if (changes.name !== undefined) data.name = changes.name;
+  if (changes.description !== undefined) data.description = changes.description;
+  if (changes.status !== undefined) data.status = changes.status;
 
   try {
-    const before = await pool.query("SELECT * FROM courses WHERE id = $1", [id]);
-    if (before.rowCount === 0) return res.status(404).json({ message: "Course not found." });
+    const course = await prisma.$transaction(async (tx) => {
+      const before = await tx.courses.findUnique({ where: { id } });
+      if (!before) return null;
 
-    const values = [];
-    const assignments = fields.map((field) => {
-      const value = field === "courseCode" ? changes[field].toUpperCase() : changes[field];
-      values.push(value);
-      return `${columns[field]} = $${values.length}`;
+      const updated = toCourse(await tx.courses.update({ where: { id }, data, select: courseFields }));
+
+      await tx.audit_events.create({
+        data: {
+          actor_user_id: req.user.id,
+          entity_type: "course",
+          entity_id: id,
+          action: "course.updated",
+          before_data: auditRow(before),
+          after_data: updated,
+          reason: "Admin updated course details.",
+        },
+      });
+      return updated;
     });
-    values.push(id);
 
-    const updated = await pool.query(
-      `UPDATE courses SET ${assignments.join(", ")}, updated_at = NOW()
-       WHERE id = $${values.length}
-       RETURNING id::int AS id, course_code AS "courseCode", name, description, status`,
-      values
-    );
-
-    await pool.query(
-      `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, before_data, after_data, reason)
-       VALUES ($1, 'course', $2, 'course.updated', $3::jsonb, $4::jsonb, 'Admin updated course details.')`,
-      [req.user.id, id, JSON.stringify(before.rows[0]), JSON.stringify(updated.rows[0])]
-    );
-
-    res.status(200).json(updated.rows[0]);
+    if (!course) return res.status(404).json({ message: "Course not found." });
+    res.status(200).json(course);
   } catch (error) {
     handleDatabaseError(res, error);
   }
@@ -198,25 +213,36 @@ router.delete("/:id", requirePermission("courses:write"), async (req, res) => {
   }
 
   try {
-    const result = await pool.query(
-      "SELECT id::int AS id, course_code AS \"courseCode\", name FROM courses WHERE id = $1",
-      [id]
-    );
-    if (result.rowCount === 0) return res.status(404).json({ message: "Course not found." });
+    const outcome = await prisma.$transaction(async (tx) => {
+      const row = await tx.courses.findUnique({
+        where: { id },
+        select: { id: true, course_code: true, name: true },
+      });
+      if (!row) return { status: 404 };
 
-    const groups = await pool.query("SELECT COUNT(*)::int AS count FROM groups WHERE course_id = $1", [id]);
-    if (groups.rows[0].count > 0) {
+      const groupCount = await tx.groups.count({ where: { course_id: id } });
+      if (groupCount > 0) return { status: 409 };
+
+      const course = { id: Number(row.id), courseCode: row.course_code, name: row.name };
+      await tx.courses.delete({ where: { id } });
+      await tx.audit_events.create({
+        data: {
+          actor_user_id: req.user.id,
+          entity_type: "course",
+          entity_id: id,
+          action: "course.deleted",
+          before_data: course,
+          reason: "Admin deleted a course.",
+        },
+      });
+      return { status: 200, course };
+    });
+
+    if (outcome.status === 404) return res.status(404).json({ message: "Course not found." });
+    if (outcome.status === 409) {
       return res.status(409).json({ message: "Move the linked groups to another course before deleting this course." });
     }
-
-    await pool.query("DELETE FROM courses WHERE id = $1", [id]);
-    await pool.query(
-      `INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, before_data, reason)
-       VALUES ($1, 'course', $2, 'course.deleted', $3::jsonb, 'Admin deleted a course.')`,
-      [req.user.id, id, JSON.stringify(result.rows[0])]
-    );
-
-    res.status(200).json({ message: "Course deleted.", course: result.rows[0] });
+    res.status(200).json({ message: "Course deleted.", course: outcome.course });
   } catch (error) {
     handleDatabaseError(res, error);
   }

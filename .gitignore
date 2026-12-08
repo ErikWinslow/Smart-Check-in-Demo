@@ -21,3 +21,6 @@ temp/
 # User-uploaded files; keep the directory in the repository
 public/uploads/avatars/*
 !public/uploads/avatars/.gitkeep
+
+# Local dev HTTPS certificates (npm run dev:cert)
+.certs/
