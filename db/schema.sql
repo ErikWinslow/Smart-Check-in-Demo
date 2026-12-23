@@ -168,6 +168,9 @@ CREATE TABLE IF NOT EXISTS attendance_records (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (session_id, student_id)
 );
+-- Check-out time of a Student. NULL after the session means the check-out was forgotten.
+ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ
+  CONSTRAINT attendance_records_checkout_after_checkin CHECK (checked_out_at >= checked_in_at);
 CREATE INDEX IF NOT EXISTS attendance_records_student_index
   ON attendance_records (student_id, updated_at DESC);
 
@@ -188,6 +191,9 @@ CREATE TABLE IF NOT EXISTS attendance_session_checkins (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (session_id, user_id)
 );
+-- Only Lecturers check out for now; other non-student roles keep NULL.
+ALTER TABLE attendance_session_checkins ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ
+  CONSTRAINT attendance_session_checkins_checkout_after_checkin CHECK (checked_out_at >= checked_in_at);
 CREATE INDEX IF NOT EXISTS attendance_session_checkins_session_index
   ON attendance_session_checkins (session_id, checked_in_at DESC);
 CREATE INDEX IF NOT EXISTS attendance_session_checkins_user_index

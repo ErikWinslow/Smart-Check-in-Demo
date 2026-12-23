@@ -23,6 +23,7 @@ Smart Check-In: Academy attendance app. Node.js + Express 5, PostgreSQL (`pg` + 
 ## Domain rules (don't break)
 - Admin creates/prints permanent group QR posters but never scans QR.
 - Only a Lecturer starts a session, by scanning the poster of their own assigned group (`groupAttendanceRoutes.js`); other non-admin roles check in to an active session.
+- Check-out (`src/utils/attendanceCheckout.js`) is for Student and Lecturer only: second scan of the group poster or the Check out button, until 15 minutes after the session ends. A Lecturer's check-out never closes the session.
 - `db/schema.sql` is the schema source of truth; Prisma only introspects it. Never run `prisma migrate`/`db push` (would drop CHECKs, expression indexes, audit trigger). Prisma ids are BigInt: convert with `Number()` before JSON; never filter a FK with a null id.
 - RBAC is enforced server-side; any permission change must update `tests/rbac.test.js`.
 - Room QR check-in, rotating session QR and Break Monitor are retired — don't reintroduce them. Still live: Classrooms CRUD (`roomRoutes`) and legacy room-attendance history + Admin manual edits (`roomAttendanceRoutes`, `adminAttendanceRoutes`).

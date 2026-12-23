@@ -4,6 +4,7 @@ const { requirePermission } = require("../middleware/auth");
 const { hashGroupQrToken } = require("../utils/groupQrTokens");
 const { checkNetworkAccess } = require("../utils/networkAccess");
 const { publishAttendanceEvent } = require("../utils/attendanceEvents");
+const { recordCheckOut, checkOutResponse } = require("../utils/attendanceCheckout");
 
 const router = express.Router();
 const DEFAULT_SESSION_MINUTES = 90;
@@ -21,6 +22,35 @@ function sendNetworkError(res, network) {
     return res.status(403).json({ message: "Check-in is available only from the Academy network." });
   }
   return null;
+}
+
+function canCheckOut(user) {
+  return user.permissions.includes("group-checkout:create:own");
+}
+
+function publishCheckOut(user, result) {
+  publishAttendanceEvent(result.session.id, {
+    type: "attendance_updated",
+    sessionId: result.session.id,
+    userId: user.id,
+    role: user.role,
+    action: `${user.role}_check_out`,
+  });
+}
+
+// A repeated scan of the same poster is a check-out for Students and Lecturers.
+// Other roles only check in, so their second scan stays a duplicate.
+async function finishRepeatedScan(client, req, res, sessionId) {
+  const result = canCheckOut(req.user)
+    ? await recordCheckOut(client, req.user, { sessionId, method: "group_qr" })
+    : { outcome: "none" };
+  await client.query(result.outcome === "checked_out" ? "COMMIT" : "ROLLBACK");
+  if (result.outcome === "checked_out") publishCheckOut(req.user, result);
+  const { status, body } = checkOutResponse(result, {
+    code: "ALREADY_CHECKED_IN",
+    message: "Your attendance for this session has already been recorded.",
+  });
+  return res.status(status).json(body);
 }
 
 router.post("/scan", requirePermission("group-checkin:create:own"), async (req, res) => {
@@ -118,6 +148,20 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
        FOR UPDATE`,
       [group.id]
     );
+
+    // People usually leave right after the bell: the session is over, but the
+    // poster still accepts their check-out for a short time. For a Lecturer this
+    // comes before starting a new session, so leaving never starts one by accident.
+    if (sessionResult.rowCount === 0 && canCheckOut(req.user)) {
+      const late = await recordCheckOut(client, req.user, { groupId: group.id, method: "group_qr" });
+      if (late.outcome === "checked_out") {
+        await client.query("COMMIT");
+        publishCheckOut(req.user, late);
+        const { status, body } = checkOutResponse(late);
+        if (isLecturer) body.message = "You have checked out of the finished session. Scan again to start a new one.";
+        return res.status(status).json(body);
+      }
+    }
 
     if (sessionResult.rowCount === 0 && isLecturer) {
       const created = await client.query(
@@ -222,11 +266,7 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
       );
 
       if (updated.rowCount === 0) {
-        await client.query("ROLLBACK");
-        return res.status(409).json({
-          code: "ALREADY_CHECKED_IN",
-          message: "Your attendance for this session has already been recorded.",
-        });
+        return await finishRepeatedScan(client, req, res, session.id);
       }
 
       const record = updated.rows[0];
@@ -252,6 +292,7 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
       });
       return res.status(201).json({
         message: record.status === "Late" ? "Your attendance has been recorded as late." : "Your attendance has been recorded.",
+        action: "check_in",
         sessionStarted,
         session: {
           id: session.id,
@@ -303,11 +344,7 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
     );
 
     if (inserted.rowCount === 0) {
-      await client.query("ROLLBACK");
-      return res.status(409).json({
-        code: "ALREADY_CHECKED_IN",
-        message: "Your attendance for this session has already been recorded.",
-      });
+      return await finishRepeatedScan(client, req, res, session.id);
     }
 
     const record = inserted.rows[0];
@@ -338,6 +375,7 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
       message: sessionStarted
         ? "Session started. Your Lecturer attendance has been recorded."
         : "Your attendance has been recorded.",
+      action: "check_in",
       sessionStarted,
       session: {
         id: session.id,
@@ -363,6 +401,27 @@ router.post("/scan", requirePermission("group-checkin:create:own"), async (req, 
     try { await client.query("ROLLBACK"); } catch {}
     console.error("Group QR attendance scan failed:", error.message);
     res.status(500).json({ message: "Could not complete the group QR check-in." });
+  } finally {
+    client.release();
+  }
+});
+
+router.post("/check-out", requirePermission("group-checkout:create:own"), async (req, res) => {
+  const networkError = sendNetworkError(res, checkNetworkAccess(req.ip));
+  if (networkError) return networkError;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await recordCheckOut(client, req.user, { method: "button" });
+    await client.query(result.outcome === "checked_out" ? "COMMIT" : "ROLLBACK");
+    if (result.outcome === "checked_out") publishCheckOut(req.user, result);
+    const { status, body } = checkOutResponse(result);
+    res.status(status).json(body);
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    console.error("Attendance check-out failed:", error.message);
+    res.status(500).json({ message: "Could not complete the check-out." });
   } finally {
     client.release();
   }

@@ -160,7 +160,7 @@ async function installMockApi(page, role, options = {}) {
     }
 
     if (pathname === "/api/attendance/mine") {
-      return jsonResponse(route, { records: [] });
+      return jsonResponse(route, { records: options.attendance || [] });
     }
 
     if (pathname === "/api/performance/overview") {
@@ -437,4 +437,58 @@ test("Admin changes a Student's role with a reason and reads the account history
   await page.locator('[data-action="user-history"][data-id="42"]').click();
   await expect(page.locator("#modal")).toContainText("Teaching assistant");
   await expect(page.locator("#modal")).toContainText("TEST-GROUP · Web Development");
+});
+
+for (const role of ["student", "lecturer"]) {
+  test(role + " checks out with the button and sees the check-out in the history", async ({ page }) => {
+    const record = {
+      id: 7, role, title: "TEST-GROUP · Web Development", groupCode: "TEST-GROUP", status: "Present",
+      startsAt: "2026-12-04T09:00:00+04:00", endsAt: "2026-12-04T10:30:00+04:00",
+      checkedInAt: "2026-12-04T09:05:00+04:00", checkedOutAt: null,
+      presenceState: "In class", canCheckOut: true, presentSeconds: 1800,
+    };
+    const checkedOut = { ...record, checkedOutAt: "2026-12-04T09:35:00+04:00", presenceState: "Checked out", canCheckOut: false };
+    const attendance = [record];
+    let checkOutRequests = 0;
+    await installMockApi(page, role, { attendance });
+    await page.route("**/api/group-attendance/check-out", (route) => {
+      checkOutRequests += 1;
+      attendance[0] = checkedOut;
+      return jsonResponse(route, {
+        message: "You have checked out. See you next time!", action: "check_out", sessionStarted: false,
+        session: { id: 501, title: record.title, groupCode: record.groupCode }, attendance: checkedOut,
+      });
+    });
+    await signIn(page, role);
+    await expect(page.locator(".check-out-card")).toBeVisible();
+
+    await navigateMobile(page, "checkin");
+    const card = page.locator(".check-out-card");
+    await expect(card).toContainText("YOU ARE CHECKED IN");
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await card.getByRole("button", { name: "Check out" }).click();
+    expect(checkOutRequests).toBe(0);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await card.getByRole("button", { name: "Check out" }).click();
+    await expect(page.locator(".checkin-success-card")).toContainText("CHECKED OUT");
+    await expect(page.locator(".checkin-success-card")).toContainText("Time in session 30m 00s");
+    await expect(card).toHaveCount(0);
+    expect(checkOutRequests).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await navigateMobile(page, "my-attendance");
+    await expect(page.locator("th", { hasText: "CHECKED OUT" })).toBeVisible();
+    await expect(page.locator(".check-out-card")).toHaveCount(0);
+  });
+}
+
+test("Mentor has no check-out action", async ({ page }) => {
+  await installMockApi(page, "mentor", {
+    attendance: [{ id: 8, title: "TEST-GROUP", groupCode: "TEST-GROUP", status: "Present", checkedInAt: "2026-12-04T09:05:00+04:00", presenceState: "In class", canCheckOut: false, presentSeconds: 60 }],
+  });
+  await signIn(page, "mentor");
+  await navigateMobile(page, "my-attendance");
+  await expect(page.locator(".check-out-card")).toHaveCount(0);
+  await expect(page.locator("th", { hasText: "CHECKED OUT" })).toHaveCount(0);
 });

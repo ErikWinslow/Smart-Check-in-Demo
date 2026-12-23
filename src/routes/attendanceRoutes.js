@@ -2,10 +2,18 @@ const express = require("express");
 const pool = require("../db/pool");
 const { requirePermission } = require("../middleware/auth");
 const { checkNetworkAccess } = require("../utils/networkAccess");
+const { CHECK_OUT_WINDOW_SQL } = require("../utils/attendanceCheckout");
 const { calculateAttendanceTimes, calculateAttendancePercentage } = require("../utils/attendanceBreaks");
 const { publishAttendanceEvent } = require("../utils/attendanceEvents");
 
 const router = express.Router();
+// SQL fragments shared by the personal history and the session roster.
+const SESSION_OVER_SQL = "(sessions.status = 'Closed' OR sessions.ends_at <= NOW())";
+const canCheckOutSql = (alias) => `(${alias}.checked_in_at IS NOT NULL
+  AND ${alias}.checked_out_at IS NULL
+  AND ${alias}.status IN ('Present', 'Late')
+  AND ${CHECK_OUT_WINDOW_SQL})`;
+
 const attendanceStatuses = ["Present", "Late", "Absent", "Excused", "Not checked-in"];
 
 async function getSessionScope(sessionId) {
@@ -48,6 +56,7 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
            checkins.participant_role AS role,
            checkins.status,
            checkins.checked_in_at AS "checkedInAt",
+         checkins.checked_out_at AS "checkedOutAt",
            checkins.source,
            sessions.id::int AS "sessionId",
            sessions.title,
@@ -57,7 +66,12 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
            sessions.closed_at AS "closedAt",
            groups.group_code AS "groupCode",
            groups.program,
-           'In class'::text AS "presenceState",
+           (checkins.participant_role = 'lecturer' AND ${canCheckOutSql("checkins")}) AS "canCheckOut",
+           CASE
+           WHEN checkins.checked_out_at IS NOT NULL THEN 'Checked out'
+           WHEN checkins.participant_role = 'lecturer' AND ${SESSION_OVER_SQL} THEN 'No check-out'
+           ELSE 'In class'
+         END AS "presenceState",
            0::int AS "breakCount",
            0::int AS "totalBreakSeconds",
            GREATEST(
@@ -66,7 +80,8 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
                LEAST(
                  CASE WHEN sessions.status = 'Live' THEN NOW()
                       ELSE COALESCE(sessions.closed_at, sessions.ends_at) END,
-                 sessions.ends_at
+                 sessions.ends_at,
+                 checkins.checked_out_at
                ) - checkins.checked_in_at
              ))::int
            )::int AS "presentSeconds",
@@ -93,6 +108,7 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
          records.id::int AS id,
          records.status,
          records.checked_in_at AS "checkedInAt",
+         records.checked_out_at AS "checkedOutAt",
          records.source,
          sessions.id::int AS "sessionId",
          sessions.title,
@@ -104,7 +120,10 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
          sessions.break_grace_minutes::int AS "breakGraceMinutes",
          groups.group_code AS "groupCode",
          groups.program,
+         ${canCheckOutSql("records")} AS "canCheckOut",
          CASE
+           WHEN records.checked_out_at IS NOT NULL THEN 'Checked out'
+           WHEN records.checked_in_at IS NOT NULL AND ${SESSION_OVER_SQL} THEN 'No check-out'
            WHEN COALESCE(break_summary.on_break, FALSE) THEN 'On break'
            WHEN records.checked_in_at IS NOT NULL THEN 'In class'
            ELSE 'Not checked-in'
@@ -127,7 +146,8 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
              WHEN sessions.status = 'Live' THEN NOW()
              ELSE COALESCE(sessions.closed_at, sessions.ends_at)
            END,
-           sessions.ends_at
+           sessions.ends_at,
+           records.checked_out_at
          ) AS at_time
        ) AS attendance_clock
        LEFT JOIN LATERAL (
@@ -179,6 +199,7 @@ router.get("/mine", requirePermission("attendance:read:own"), async (req, res) =
         sessionEndsAt: record.endsAt,
         sessionClosedAt: record.sessionStatus === "Live" ? null : record.closedAt,
         checkedInAt: record.checkedInAt,
+        checkedOutAt: record.checkedOutAt,
         breakIntervals: record.breakIntervals,
         breakDurationMinutes: record.breakDurationMinutes,
         breakGraceMinutes: record.breakGraceMinutes,
@@ -279,9 +300,12 @@ router.get("/sessions/:id/records", requirePermission(
          students.email,
          records.status,
          records.checked_in_at AS "checkedInAt",
+         records.checked_out_at AS "checkedOutAt",
          records.source,
          records.updated_at AS "updatedAt",
          CASE
+           WHEN records.checked_out_at IS NOT NULL THEN 'Checked out'
+           WHEN records.checked_in_at IS NOT NULL AND ${SESSION_OVER_SQL} THEN 'No check-out'
            WHEN COALESCE(break_summary.on_break, FALSE) THEN 'On break'
            WHEN records.checked_in_at IS NOT NULL THEN 'In class'
            ELSE 'Not checked-in'
@@ -304,7 +328,8 @@ router.get("/sessions/:id/records", requirePermission(
              WHEN sessions.status = 'Live' THEN NOW()
              ELSE COALESCE(sessions.closed_at, sessions.ends_at)
            END,
-           sessions.ends_at
+           sessions.ends_at,
+           records.checked_out_at
          ) AS at_time
        ) AS attendance_clock
        LEFT JOIN LATERAL (
@@ -354,9 +379,14 @@ router.get("/sessions/:id/records", requirePermission(
          NULL::text AS "studentCode",
          checkins.status,
          checkins.checked_in_at AS "checkedInAt",
+         checkins.checked_out_at AS "checkedOutAt",
          checkins.source,
          checkins.created_at AS "updatedAt",
-         'In class'::text AS "presenceState",
+         CASE
+           WHEN checkins.checked_out_at IS NOT NULL THEN 'Checked out'
+           WHEN checkins.participant_role = 'lecturer' AND ${SESSION_OVER_SQL} THEN 'No check-out'
+           ELSE 'In class'
+         END AS "presenceState",
          0::int AS "breakCount",
          0::int AS "totalBreakSeconds",
          GREATEST(
@@ -365,7 +395,8 @@ router.get("/sessions/:id/records", requirePermission(
              LEAST(
                CASE WHEN sessions.status = 'Live' THEN NOW()
                     ELSE COALESCE(sessions.closed_at, sessions.ends_at) END,
-               sessions.ends_at
+               sessions.ends_at,
+               checkins.checked_out_at
              ) - checkins.checked_in_at
            ))::int
          )::int AS "presentSeconds",
@@ -387,6 +418,7 @@ router.get("/sessions/:id/records", requirePermission(
         sessionEndsAt: session.endsAt,
         sessionClosedAt: session.status === "Live" ? null : session.closedAt,
         checkedInAt: record.checkedInAt,
+        checkedOutAt: record.checkedOutAt,
         breakIntervals: record.breakIntervals,
         breakDurationMinutes: session.breakDurationMinutes,
         breakGraceMinutes: session.breakGraceMinutes,
@@ -467,12 +499,13 @@ router.patch("/records/:id", requirePermission(
 
     const updatedResult = await client.query(
       `UPDATE attendance_records
-       SET status = $1,
+       SET status = $1::varchar,
            checked_in_at = CASE
-             WHEN $1 IN ('Present', 'Late') AND checked_in_at IS NULL THEN NOW()
-             WHEN $1 IN ('Absent', 'Excused', 'Not checked-in') THEN NULL
+             WHEN $1::varchar IN ('Present', 'Late') AND checked_in_at IS NULL THEN NOW()
+             WHEN $1::varchar IN ('Absent', 'Excused', 'Not checked-in') THEN NULL
              ELSE checked_in_at
            END,
+           checked_out_at = CASE WHEN $1::varchar IN ('Present', 'Late') THEN checked_out_at END,
            source = 'Manual',
            updated_by = $2,
            updated_at = NOW()

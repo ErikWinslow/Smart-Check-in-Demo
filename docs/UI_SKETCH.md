@@ -58,7 +58,8 @@ QR modules on the posters are a design placeholder and are labelled "not a scann
 
 - **Admin** creates and prints permanent group QR posters, manages records, accounts and sessions, and never scans a QR.
 - **Lecturer** starts a session only by scanning the poster of their own assigned group, after choosing the group and a duration of **60, 90 (default), 120, 180 or 240 minutes**.
-- **Student, Staff, Mentor, Intern and Administration** check in by scanning the same group poster while that group's session is active. A second scan reports that attendance is already recorded.
+- **Student, Staff, Mentor, Intern and Administration** check in by scanning the same group poster while that group's session is active. For Staff, Mentor, Intern and Administration a second scan reports that attendance is already recorded.
+- **Student and Lecturer check out** by scanning the same poster again or pressing **Check out**, from one minute after check-in until 15 minutes after the session ends. The check-out card is shown on Overview, Scan group QR and My attendance; My attendance has a **Checked out** column. A forgotten check-out is shown as **No check-out**. A Lecturer's check-out does not close the session.
 - **Admin role changes** require a reason; a Student or Lecturer profile is set Inactive (not deleted) so attendance history stays linked to the account.
 
 ## Scanner states
@@ -69,11 +70,12 @@ QR modules on the posters are a design placeholder and are labelled "not a scann
 - Invalid group QR — the code is not a Smart Check-In group poster.
 - Group QR verified — the session starts for the selected duration.
 - Not your group — the Lecturer scanned another group's poster.
+- You are checked in — **Check out** button while the Lecturer's check-in is open.
 
 **25 Student Check-in — Mobile** (390 px wide):
 - Camera permission denied, Invalid group QR.
 - Session not active — the Lecturer has not started this group's session yet.
-- Duplicate check-in — attendance for this session is already recorded.
+- Duplicate check-in — attendance for this session is already recorded (Student: only after check-out).
 - Loading, Disabled.
 
 Camera viewport colours match the site: `#08080D` in the dark theme, `#EEEDF5` with a `#DEDCE9` border in the light theme.
@@ -126,7 +128,9 @@ Rules shown on the concept page:
 
 Lunacy pages **Dark / 30 Concept — Building Check-in & Check-out** and **Light / 30 Concept — Building Check-in & Check-out**: phone frames 30.1–30.5, the permanent entrance QR poster (30.6), the Admin "Building presence" table (30.7) and the rules panel (30.8). Each page header carries a "Not in the product yet" badge.
 
-### Check-out & Forgotten Check-out — Design only
+### Check-out & Forgotten Check-out — Partly implemented
+
+In the product for **Student and Lecturer** only: second scan or **Check out** button, check-out time, time in session and the **No check-out** mark. Still design only: other roles, reminders, stored auto check-out, correction requests, Lecturer confirmation and the repeated-forgetting flag.
 
 Students and the other non-admin roles check out of a lecture by scanning the same QR again (or tapping **Check out** in the app on the Academy network). A forgotten check-out is closed automatically, flagged, and can be corrected with a reason.
 

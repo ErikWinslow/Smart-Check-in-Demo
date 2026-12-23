@@ -198,6 +198,7 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 | Generate or replace permanent group QR posters | Yes | No | No | No | No | No | No |
 | Select an assigned group and start a session by scanning its QR | No | No | No | Yes | No | No | No |
 | Scan the permanent group QR to check into an active session | No | Yes | Yes | Yes | Yes | Yes | Yes |
+| Check out of the session (scan again or **Check out** button) | No | No | No | Yes | No | No | Yes |
 | Close / review / finalize attendance sessions | Yes | No | No | No | No | No | No |
 | View own attendance history | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Manually manage legacy attendance records | Yes | No | No | No | No | No | No |
@@ -207,6 +208,8 @@ RBAC is enforced by Express middleware on the server. Hiding a navigation item o
 A permanent QR token is generated for each active group. Only its SHA-256 hash is stored in PostgreSQL; the raw token is returned only when Admin generates or reissues the code. Reissuing a group's QR invalidates the old poster. The QR identifies the group, while the signed-in Academy account identifies the person.
 
 **Group QR workflow:** Admin opens **Groups**, generates one permanent QR poster per group, and prints it for placement with that group. When class begins, the Lecturer selects one of their assigned groups in **Scan group QR** and scans that group's poster. The server verifies that the selected group matches the QR and belongs to the Lecturer, then creates and starts a session (90 minutes by default; the Lecturer can choose 60, 90, 120, 180 or 240 minutes) and records the Lecturer's check-in. Students scan the same poster after the session is live; the server verifies their linked Student profile and group membership, then records one check-in per Student per session. A scan before the Lecturer starts the session returns `409`. Other non-Admin Academy roles can scan the same group QR to record their own check-in during the live session.
+
+**Check-out (Students and Lecturers only):** scanning the same group poster again, or pressing **Check out**, records the leaving time once per session. It is accepted from one minute after check-in until 15 minutes after the session ends, unless attendance has been finalized; time after the session end is not counted. A forgotten check-out is shown as **No check-out** and time in session is counted to the session end. A Lecturer's check-out does not close the session. If a Lecturer scans within those 15 minutes without having checked out, the scan checks them out; the next scan starts a new session.
 
 `POST /api/groups/:id/qr` is Admin-only. `POST /api/group-attendance/scan` is available to the six non-Admin roles. Admin has no group, room or session check-in permission. Admin manages and closes sessions from **Sessions**; the session does not have a second rotating QR code.
 
@@ -281,6 +284,7 @@ The server derives the Academy date and expected arrival using `Asia/Yerevan`. A
 | GET | `/api/groups` | Admin: list groups; Lecturer: list assigned groups |
 | POST | `/api/groups/:id/qr` | Admin: generate or replace the permanent group QR token |
 | POST | `/api/group-attendance/scan` | Signed-in non-Admin user: Lecturer starts a session, or participant checks in |
+| POST | `/api/group-attendance/check-out` | Student or Lecturer: check out of the current session |
 | GET | `/api/attendance/mine` | Read the current user's personal session attendance history |
 | GET | `/api/attendance/sessions` | Admin: list attendance sessions |
 | GET | `/api/attendance/sessions/:id/records` | Admin: review a session roster |
@@ -289,7 +293,7 @@ The server derives the Academy date and expected arrival using `Asia/Yerevan`. A
 
 Each active group can have one current permanent QR code. The token is stored as a hash; the raw token is returned only when Admin generates a new poster. Replacing the QR deactivates the previous token, so the old poster must be removed.
 
-The Lecturer scanner loads only the Lecturer's assigned groups. The selected group ID is sent alongside the scanned token; the server verifies the QR's group ID, the selected group ID, and the Lecturer's linked profile assignment. Only a Lecturer can create and start a session through this scan action. A Student cannot start a session: the scan returns `409` until the Lecturer has started that group's session. Students can check in only when their active Student profile belongs to the QR's group. Each Student has one check-in per session; repeat scans return `409` and do not change attendance.
+The Lecturer scanner loads only the Lecturer's assigned groups. The selected group ID is sent alongside the scanned token; the server verifies the QR's group ID, the selected group ID, and the Lecturer's linked profile assignment. Only a Lecturer can create and start a session through this scan action. A Student cannot start a session: the scan returns `409` until the Lecturer has started that group's session. Students can check in only when their active Student profile belongs to the QR's group. Each Student has one check-in and one check-out per session: the second scan checks the Student out, further scans return `409`.
 
 The default session duration is 90 minutes. Lecturer can choose 60, 90, 120, 180 or 240 minutes in the scanner. The server validates a 30–240 minute range, creates roster rows from active Students assigned to the group, starts the session immediately, and records the Lecturer's check-in. Other non-Admin Academy roles can scan the permanent poster to check in while the session remains live.
 

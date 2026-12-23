@@ -9,12 +9,13 @@ function calculateAttendanceTimes(checkedInAt, totalBreakSeconds, nowMs = Date.n
   return { elapsedSeconds, totalBreakSeconds: normalizedBreakSeconds, presentSeconds: Math.max(0, elapsedSeconds - normalizedBreakSeconds) };
 }
 /**
- * Approved break time is not a penalty. Only time before check-in and time
- * beyond the per-break allowance plus grace period reduce the session score.
+ * Approved break time is not a penalty. Only time before check-in, time after
+ * check-out and time beyond the per-break allowance plus grace period reduce
+ * the session score.
  * Excused records are excluded from percentage averages (null).
  */
 function calculateAttendancePercentage({
-  status, sessionStartsAt, sessionEndsAt, sessionClosedAt = null, checkedInAt,
+  status, sessionStartsAt, sessionEndsAt, sessionClosedAt = null, checkedInAt, checkedOutAt = null,
   breakIntervals = [], breakDurationMinutes = 10, breakGraceMinutes = 2, nowMs = Date.now(),
 }) {
   if (status === "Excused") return null;
@@ -30,13 +31,17 @@ function calculateAttendancePercentage({
   const missedBeforeCheckIn = Number.isFinite(checkInMs)
     ? Math.max(0, Math.min(elapsedSeconds, Math.floor((checkInMs - startMs) / 1000)))
     : elapsedSeconds;
+  const checkOutMs = checkedOutAt ? new Date(checkedOutAt).getTime() : NaN;
+  const missedAfterCheckOut = Number.isFinite(checkInMs) && Number.isFinite(checkOutMs)
+    ? Math.max(0, Math.floor((atMs - Math.max(checkOutMs, startMs)) / 1000))
+    : 0;
   const allowanceSeconds = Math.max(1, Number(breakDurationMinutes) || 10) * 60;
   const graceSeconds = Math.max(0, Number(breakGraceMinutes) || 0) * 60;
   const breakPenaltySeconds = breakIntervals.reduce((total, interval) => {
     const duration = Math.max(0, Number(interval.durationSeconds) || 0);
     return total + Math.max(0, duration - allowanceSeconds - graceSeconds);
   }, 0);
-  const creditedSeconds = Math.max(0, elapsedSeconds - missedBeforeCheckIn - breakPenaltySeconds);
+  const creditedSeconds = Math.max(0, elapsedSeconds - missedBeforeCheckIn - missedAfterCheckOut - breakPenaltySeconds);
   return Math.round((creditedSeconds / elapsedSeconds) * 1000) / 10;
 }
 module.exports = { calculateAttendanceTimes, calculateAttendancePercentage };

@@ -75,6 +75,7 @@ erDiagram
         BIGINT student_id FK
         VARCHAR status
         TIMESTAMPTZ checked_in_at
+        TIMESTAMPTZ checked_out_at
         VARCHAR source
     }
     attendance_session_checkins {
@@ -83,6 +84,7 @@ erDiagram
         BIGINT user_id FK
         VARCHAR status
         TIMESTAMPTZ checked_in_at
+        TIMESTAMPTZ checked_out_at
     }
     rooms {
         BIGINT id PK
@@ -206,12 +208,14 @@ Admin-ի գործողությունները գրանցվում են `app_users.i
 | | `student_id` | BIGINT | FK → students, CASCADE |
 | | `status` | VARCHAR(20) | Present / Late / Absent / Excused / Not checked-in |
 | | `checked_in_at` | TIMESTAMPTZ | |
+| | `checked_out_at` | TIMESTAMPTZ | ելքի ժամը. `checked_out_at >= checked_in_at` |
 | | `source` | VARCHAR(16) | QR / Manual / System |
 | | `updated_by`, `updated_at` | | |
 | | | | UNIQUE (`session_id`, `student_id`) |
 | **attendance_session_checkins** (մնացած դերերի նշումները) | `id`, `session_id`, `user_id` | BIGINT | FK |
 | | `participant_role`, `participant_name`, `participant_email` | VARCHAR | |
 | | `status` | VARCHAR(20) | Present / Late |
+| | `checked_out_at` | TIMESTAMPTZ | միայն Lecturer-ի համար. `checked_out_at >= checked_in_at` |
 | | `checked_in_at`, `source`, `updated_by` | | UNIQUE (`session_id`, `user_id`) |
 | **retention_followups** (3 անընդմեջ բացակայություն) | `id`, `student_id`, `group_id` | BIGINT | FK |
 | | `consecutive_absences` | SMALLINT | ≥ 3 |

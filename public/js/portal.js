@@ -297,7 +297,7 @@
     const styles = {
       Active: "success", Present: "success", Closed: "neutral", Finalized: "success", Scheduled: "warning",
       Live: "success", Late: "warning", Absent: "danger", Excused: "info",
-      "In class": "success",
+      "In class": "success", "Checked in": "success", "Checked out": "info", "No check-out": "warning",
       Inactive: "danger", "Not checked-in": "neutral", "QR active": "success", "Not generated": "neutral",
     };
     return `<span class="badge ${styles[status] || "purple"}">${escapeHtml(status || "—")}</span>`;
@@ -476,6 +476,34 @@
     return table(["CLASS SESSION", "DATE", "ATTENDANCE", "TIME IN SESSION"], rows, "Your attendance history will appear here after your first session.");
   }
 
+  // Only Students and Lecturers check out; other roles have a check-in only.
+  function usesCheckOut(role = state.user.role) {
+    return role === "student" || role === "lecturer";
+  }
+
+  function presenceCell(record) {
+    if (!record.checkedInAt) return statusBadge("Not checked-in");
+    if (record.checkedOutAt) return `${statusBadge("Checked out")}<small class="cell-subtitle">${escapeHtml(formatDate(record.checkedOutAt))}</small>`;
+    return statusBadge(record.presenceState === "No check-out" ? "No check-out" : "Checked in");
+  }
+
+  function renderCheckOutCard() {
+    if (!usesCheckOut()) return "";
+    const open = (state.cache.mySessionAttendance || []).find((record) => record.canCheckOut);
+    if (!open) return "";
+    const over = open.presenceState === "No check-out";
+    return `<section class="card checkin-success-card check-out-card">
+      <div class="checkin-success-icon">${icon("clock", 26)}</div>
+      <div class="checkin-result-copy">
+        <div class="eyebrow">${over ? "SESSION ENDED" : "YOU ARE CHECKED IN"}</div>
+        <h2 class="h2">${escapeHtml(open.title)}</h2>
+        <p class="muted small">Checked in ${escapeHtml(formatDate(open.checkedInAt))}</p>
+        <p class="muted tiny">${over ? "You can still check out for 15 minutes after the session ends." : "Leaving? Scan the group QR again or use the button."}</p>
+      </div>
+      <button class="btn btn-primary" data-action="check-out">Check out</button>
+    </section>`;
+  }
+
     function renderSession() {
     const session = state.currentSession?.session;
     const records = state.currentSession?.records || [];
@@ -486,7 +514,7 @@
       return `<tr>
         <td>${participant}</td>
         <td>${statusBadge(record.status)}<small class="cell-subtitle">${escapeHtml(record.checkedInAt ? formatDate(record.checkedInAt) : "Not checked in")}</small></td>
-        <td>${statusBadge(record.checkedInAt ? "Checked in" : "Not checked-in")}</td>
+        <td>${presenceCell(record)}</td>
         <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
         <td>${isStudent ? `<button class="btn btn-ghost btn-sm" data-action="correct-attendance" data-id="${record.id}">Correct</button>` : "—"}</td>
       </tr>`;
@@ -559,20 +587,22 @@
         </div>`
       : `<p class="muted tiny checkin-camera-help">Scan the permanent QR poster for your group. Your Lecturer must scan it first to start the class.</p>`;
     const session = result?.session;
+    const checkedOut = result?.action === "check_out";
     return `${heading("Scan group QR", isLecturer
       ? "Choose the group you are teaching, then scan its permanent QR poster to start the session."
       : "Scan the permanent QR poster for your group to record attendance in the live session.")}
       ${result ? `<section class="card checkin-success-card">
         <div class="checkin-success-icon">${icon("check", 26)}</div>
         <div class="checkin-result-copy">
-          <div class="eyebrow">${result.sessionStarted ? "SESSION STARTED" : "ATTENDANCE RECORDED"}</div>
+          <div class="eyebrow">${checkedOut ? "CHECKED OUT" : result.sessionStarted ? "SESSION STARTED" : "ATTENDANCE RECORDED"}</div>
           <h2 class="h2">${escapeHtml(result.message || "Attendance recorded.")}</h2>
           <p class="muted small">${escapeHtml(session?.groupCode || attendance?.groupCode || "Academy group")}</p>
-          <p class="muted tiny">${escapeHtml(formatDate(attendance?.checkedInAt || session?.startsAt))}</p>
-          ${attendance?.status ? statusBadge(attendance.status) : ""}
+          <p class="muted tiny">${escapeHtml(formatDate(checkedOut ? attendance.checkedOutAt : attendance?.checkedInAt || session?.startsAt))}${checkedOut ? ` · Time in session ${escapeHtml(formatDuration(attendance.presentSeconds))}` : ""}</p>
+          ${checkedOut ? statusBadge("Checked out") : attendance?.status ? statusBadge(attendance.status) : ""}
         </div>
         <button class="btn btn-secondary" data-page="my-attendance">View my attendance</button>
       </section>` : ""}
+      ${renderCheckOutCard()}
       <div class="checkin-page-grid">
         <section class="card checkin-camera-card">
           <div class="card-title-row"><div><h2 class="h2">${isLecturer ? "Start a session" : "Check in"}</h2>${isLecturer ? `<p class="muted small">Select your group, set the duration, then scan the group QR.</p>` : ""}</div></div>
@@ -591,6 +621,7 @@
             <div class="checkin-step"><span>01</span><div><strong>Admin prepares the group poster</strong><small>One permanent QR code is created for each group.</small></div></div>
             <div class="checkin-step"><span>02</span><div><strong>Lecturer starts the class</strong><small>Lecturer selects the assigned group and scans its poster.</small></div></div>
             <div class="checkin-step"><span>03</span><div><strong>Students scan to check in</strong><small>Their account and group membership are verified by the server.</small></div></div>
+            ${usesCheckOut() ? `<div class="checkin-step"><span>04</span><div><strong>Check out when you leave</strong><small>Scan the same poster again or press Check out. Open for 15 minutes after the session ends.</small></div></div>` : ""}
           </section>
           <section class="card"><div class="card-title-row"><h2 class="h2">Privacy & security</h2>${icon("lock", 19)}</div><p class="muted small">The printed QR identifies the group, not the person. Every attendance record is linked to the signed-in Academy account.</p></section>
         </aside>
@@ -633,6 +664,7 @@
       });
       state.checkinResult = result;
       state.cameraMessage = "";
+      await refreshMyAttendance();
       renderShell(renderCheckin());
       toast(result.message || "Attendance recorded.");
     } catch (error) {
@@ -643,6 +675,35 @@
     } finally {
       state.scannerBusy = false;
     }
+  }
+
+  // The scan itself already succeeded, so a failed refresh only hides the check-out card.
+  async function refreshMyAttendance() {
+    if (!usesCheckOut()) return;
+    try {
+      const records = await api("/api/attendance/mine");
+      state.cache.mySessionAttendance = Array.isArray(records) ? records : records.records || [];
+    } catch {
+      state.cache.mySessionAttendance = [];
+    }
+  }
+
+  async function checkOut() {
+    if (state.scannerBusy) return;
+    if (!window.confirm("Check out of this session? You cannot check in to it again.")) return;
+    state.scannerBusy = true;
+    stopCamera();
+    try {
+      const result = await api("/api/group-attendance/check-out", { method: "POST" });
+      state.checkinResult = result;
+      state.cameraMessage = "";
+      toast(result.message);
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      state.scannerBusy = false;
+    }
+    await navigate(state.page);
   }
 
   async function scanCameraFrame() {
@@ -979,6 +1040,7 @@
     const late = records.filter((record) => record.status === "Late").length;
     const latest = records[0];
     return `${heading("Welcome, " + escapeHtml(state.user.fullName.split(" ")[0]) + ".", "Your group session attendance at a glance.", `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan group QR</button>`)}
+      ${renderCheckOutCard()}
       <div class="grid stats-grid">
         ${statCard("Sessions", records.length, "calendar", "Your attendance history")}
         ${statCard("Present", onTime, "check", "Recorded on time", "success")}
@@ -1000,12 +1062,14 @@
     const rows = records.map((record) => `<tr>
       <td><strong>${escapeHtml(record.title)}</strong><small class="cell-subtitle">${escapeHtml(record.groupCode || "Academy group")}</small></td>
       <td>${escapeHtml(formatDate(record.checkedInAt))}</td>
+      ${usesCheckOut() ? `<td>${record.checkedOutAt ? escapeHtml(formatDate(record.checkedOutAt)) : record.checkedInAt ? statusBadge(record.presenceState) : "—"}</td>` : ""}
       <td>${statusBadge(record.status)}</td>
       <td>${escapeHtml(formatDuration(record.presentSeconds))}</td>
     </tr>`);
     const scanAction = state.user.role === "admin" ? "" : `<button class="btn btn-primary" data-page="checkin">${icon("scan", 15)} Scan group QR</button>`;
     return `${heading("My attendance", "Your personal attendance in Academy group sessions.", scanAction)}
-      ${table(["GROUP / SESSION", "CHECKED IN", "STATUS", "TIME IN SESSION"], rows, "No group-session check-ins have been recorded for your account yet.")}`;
+      ${renderCheckOutCard()}
+      ${table(["GROUP / SESSION", "CHECKED IN", ...(usesCheckOut() ? ["CHECKED OUT"] : []), "STATUS", "TIME IN SESSION"], rows, "No group-session check-ins have been recorded for your account yet.")}`;
   }
 
     function renderRooms() {
@@ -1354,6 +1418,7 @@
       const data = await api("/api/rooms");
       state.cache.rooms = data.rooms || [];
     }
+    if (page === "checkin") await refreshMyAttendance();
     if (page === "checkin" && user.role === "lecturer") {
       const groups = await api("/api/groups");
       state.cache.scanGroups = Array.isArray(groups) ? groups : groups.groups || [];
@@ -2381,6 +2446,7 @@
     if (action === "user-history") await openUserHistory(id);
     if (action === "start-camera") await startCamera();
     if (action === "stop-camera") stopCamera();
+    if (action === "check-out") await checkOut();
     if (action === "open-session") await openSession(id);
     if (action === "close-session") await closeSession(id);
     if (action === "refresh-page") await navigate(state.page);

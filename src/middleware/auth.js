@@ -29,6 +29,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   ],
   lecturer: [
     "group-checkin:create:own",
+    "group-checkout:create:own",
     "dashboard:read:own",
     "groups:read:assigned", "attendance:read:assigned",
     "attendance:read:own",
@@ -48,6 +49,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   ],
   student: [
     "group-checkin:create:own",
+    "group-checkout:create:own",
     "dashboard:read:own",
     "attendance:read:own",
     "profile:read:own", "profile:update:own",

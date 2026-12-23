@@ -77,6 +77,17 @@ for (const role of ["administration", "staff", "lecturer", "mentor", "intern", "
   });
 }
 
+test("Only Students and Lecturers can check out of a session", () => {
+  for (const role of ["admin", "administration", "staff", "lecturer", "mentor", "intern", "student"]) {
+    const res = responseMock();
+    let nextCalled = false;
+    requirePermission("group-checkout:create:own")({ user: { role } }, res, () => { nextCalled = true; });
+    const allowed = role === "student" || role === "lecturer";
+    assert.equal(nextCalled, allowed, role);
+    assert.equal(res.statusCode, allowed ? null : 403, role);
+  }
+});
+
 test("Admin cannot scan permanent room, group or live-session QR codes", () => {
   for (const permission of ["room-checkin:create:own", "group-checkin:create:own", "session-checkin:create:own"]) {
     const res = responseMock();
